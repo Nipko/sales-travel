@@ -1,13 +1,20 @@
 import type { BookingContactInfo, Passenger } from '@sales-travel/domain';
-import { catalogSelection } from '../price/price.request.builder';
+import { buildFromCatalogRequest } from '../price/price.request.builder';
 import type { TravelportOfferRef } from '../shop/search.response.mapper';
+
+/*
+ * Formas de los cuerpos según el DevKit oficial «GDS Air Reference Payload Path v26.11.1»
+ * (docs/travelport/02 §2): `@type` en la raíz y sin clave envolvente.
+ */
 
 export const WORKBENCH_PATH = 'air/book/session/reservationworkbench';
 export const workbenchPath = (id: string): string => `${WORKBENCH_PATH}/${encodeURIComponent(id)}`;
 export const addOfferPath = (id: string): string =>
   `air/book/airoffer/reservationworkbench/${encodeURIComponent(id)}/offers/buildfromcatalogproductofferings`;
-export const addTravelersPath = (id: string): string =>
-  `air/book/traveler/reservationworkbench/${encodeURIComponent(id)}/travelers/list`;
+export const addTravelerPath = (id: string): string =>
+  `air/book/traveler/reservationworkbench/${encodeURIComponent(id)}/travelers`;
+export const primaryContactPath = (id: string): string =>
+  `air/book/primarycontact/reservationworkbench/${encodeURIComponent(id)}/primarycontacts`;
 export const commitPath = (id: string): string =>
   `air/book/reservation/reservations/${encodeURIComponent(id)}`;
 export const reservationPath = (locator: string): string =>
@@ -17,28 +24,16 @@ export const POST_COMMIT_WORKBENCH_PATH = `${WORKBENCH_PATH}/buildfromlocator`;
 export const cancelItemsPath = (id: string): string =>
   `book/reservationworkbench/${encodeURIComponent(id)}/reservations/cancelitems`;
 
-/** El cuerpo de creación del workbench es un contenedor vacío (`APIRef_WorkbenchNewCreate`). */
 export function buildCreateWorkbenchRequest(): Record<string, unknown> {
-  return { ReservationID: {} };
+  return { '@type': 'ReservationID' };
 }
 
 /**
- * Alta de la oferta por referencia. Si la oferta pasó por AirPrice se usa el identificador de la
- * lista tarifada (sin `_PC`), que es el que Travelport pide después de un AirPrice; si no, el del
- * catálogo de la búsqueda.
+ * Alta de la oferta por referencia, con el catálogo de la BÚSQUEDA aunque haya habido AirPrice:
+ * así lo hace el flujo principal del DevKit.
  */
 export function buildAddOfferRequest(ref: TravelportOfferRef): Record<string, unknown> {
-  return {
-    OfferQueryBuildFromCatalogProductOfferings: {
-      BuildFromCatalogProductOfferingsRequest: {
-        '@type': 'BuildFromCatalogProductOfferingsRequestAir',
-        CatalogProductOfferingsIdentifier: {
-          Identifier: { value: ref.pricedCatalogId ?? ref.catalogId },
-        },
-        CatalogProductOfferingSelection: catalogSelection(ref),
-      },
-    },
-  };
+  return buildFromCatalogRequest(ref);
 }
 
 /** Un dato del pasajero que no pasa el builder. Sólo la ruta y el motivo, nunca el valor. */
@@ -74,8 +69,8 @@ const PTC: Readonly<Record<Passenger['paxType'], string>> = { ADT: 'ADT', CHD: '
 const GENDER: Readonly<Record<Passenger['gender'], string>> = { M: 'Male', F: 'Female' };
 
 /**
- * `docType` de Travelport. `NationalIdentityDocument` sólo lo documentan para NDC (Iberia); en
- * GDS va igual y el sandbox dirá si lo rechaza (docs/travelport/02 §Pendientes).
+ * `docType` de Travelport. El DevKit sólo muestra `Passport` (y licencia de conducir);
+ * `NationalIdentityDocument` sale de la ayuda (NDC/Iberia). Para cédula en GDS, el sandbox dirá.
  */
 function docType(t: Passenger['identityDoc']['type']): string {
   return t === 'P' ? 'Passport' : 'NationalIdentityDocument';
@@ -95,24 +90,29 @@ function phoneOf(contact: BookingContactInfo): Record<string, unknown> | undefin
   };
 }
 
-/**
- * `TravelerListRequest`: todos los viajeros en una llamada (máx. 9). El contacto de la reserva va
- * en el primer adulto: la API de contacto primario no está documentada en las páginas leídas.
- */
-export function buildTravelersRequest(
-  passengers: readonly Passenger[],
-  contact: BookingContactInfo,
-): Record<string, unknown> {
-  if (passengers.length === 0 || passengers.length > 9) {
-    throw new TravelportPassengerInputError('passengers', 'entre 1 y 9');
-  }
-  const contactIndex = Math.max(
+/** Índice del viajero que lleva el contacto de la reserva: el primer adulto. */
+export function contactTravelerIndex(passengers: readonly Passenger[]): number {
+  return Math.max(
     0,
     passengers.findIndex((p) => p.paxType === 'ADT'),
   );
+}
+
+/**
+ * Un `Traveler` por pedido (`POST …/travelers`), como el DevKit. Se valida todo antes de llamar a
+ * nadie: un nombre inválido no puede dejar un workbench a medias.
+ */
+export function buildTravelerRequests(
+  passengers: readonly Passenger[],
+  contact: BookingContactInfo,
+): Record<string, unknown>[] {
+  if (passengers.length === 0 || passengers.length > 9) {
+    throw new TravelportPassengerInputError('passengers', 'entre 1 y 9');
+  }
+  const contactIndex = contactTravelerIndex(passengers);
   const phone = phoneOf(contact);
 
-  const travelers = passengers.map((p, i) => {
+  return passengers.map((p, i) => {
     const path = `passengers[${i}]`;
     const given = gdsName(p.givenName, `${path}.givenName`);
     const surname = gdsName(p.surname, `${path}.surname`);
@@ -123,18 +123,17 @@ export function buildTravelersRequest(
         'alfanumérico de 3 a 20',
       );
     }
-    const personName = { '@type': 'PersonNameDetail', Given: given, Surname: surname };
     return {
       '@type': 'Traveler',
       id: `trav_${i + 1}`,
       passengerTypeCode: PTC[p.paxType],
       birthDate: p.birthdate,
       gender: GENDER[p.gender],
-      PersonName: personName,
+      PersonName: { '@type': 'PersonNameDetail', Given: given, Surname: surname },
       ...(i === contactIndex
         ? {
             Email: [{ value: contact.email }],
-            ...(phone === undefined ? {} : { Telephone: [{ ...phone, id: `tel_${i + 1}` }] }),
+            ...(phone === undefined ? {} : { Telephone: [{ ...phone, id: `telephone_${i + 1}` }] }),
           }
         : {}),
       TravelDocument: [
@@ -143,11 +142,11 @@ export function buildTravelersRequest(
           docNumber: doc.number.toUpperCase(),
           docType: docType(doc.type),
           issueCountry: doc.issuingCountryCode,
+          ...(doc.issueDate === undefined ? {} : { issueDate: doc.issueDate }),
           ...(doc.expiryDate === undefined ? {} : { expireDate: doc.expiryDate }),
           birthDate: p.birthdate,
           Gender: GENDER[p.gender],
-          Nationality: p.citizenshipCountryCode,
-          PersonName: personName,
+          PersonName: { '@type': 'PersonName', Given: given, Surname: surname },
         },
       ],
       ...(p.loyaltyProgramAccount === undefined ||
@@ -163,7 +162,23 @@ export function buildTravelersRequest(
           }),
     };
   });
-  return { TravelerListRequest: { '@type': 'TravelerListRequest', Traveler: travelers } };
+}
+
+/**
+ * Contacto primario (CTCE/CTCM), atado al viajero que lo lleva por el identificador que devolvió
+ * su alta (`TravelerResponse.Traveler.Identifier.value`).
+ */
+export function buildPrimaryContactRequest(
+  contact: BookingContactInfo,
+  travelerIdentifier: string,
+): Record<string, unknown> {
+  const phone = phoneOf(contact);
+  return {
+    '@type': 'PrimaryContact',
+    Email: { value: contact.email },
+    ...(phone === undefined ? {} : { Telephone: phone }),
+    TravelerIdentifier: { Identifier: { value: travelerIdentifier } },
+  };
 }
 
 /**
@@ -171,15 +186,13 @@ export function buildTravelersRequest(
  * cambio vuelve como «Not Processed» y se descarta el workbench en vez de aceptarlo en silencio.
  * NDC no lo admite (docs/travelport/01 §4.3).
  */
-export function buildCommitRequest(contentSource: string): Record<string, unknown> | undefined {
-  if (contentSource !== 'GDS') return undefined;
+export function buildCommitRequest(contentSource?: string): Record<string, unknown> {
+  if (contentSource !== 'GDS') return { '@type': 'ReservationQueryCommitReservation' };
   return {
-    ReservationQueryCommitReservation: {
-      '@type': 'ReservationQueryCommitReservation',
-      enableTwoStepCommitInd: true,
-      errorWhenOfferPriceChangesInd: true,
-      errorWhenScheduleChangesInd: true,
-    },
+    '@type': 'ReservationQueryCommitReservation',
+    enableTwoStepCommitInd: true,
+    errorWhenOfferPriceChangesInd: true,
+    errorWhenScheduleChangesInd: true,
   };
 }
 

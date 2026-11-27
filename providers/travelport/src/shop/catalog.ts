@@ -342,7 +342,8 @@ export function inclusionsOf(brand: JsonObject | undefined): FareInclusion[] {
   const seen = new Set<string>();
   for (const attr of objs(brand?.['BrandAttribute'])) {
     const kind = INCLUSION_KIND[str(attr['classification']) ?? ''];
-    const status = INCLUSION_STATUS[str(attr['inclusion']) ?? ''];
+    // El DevKit trae `"Not Offered"` con espacio; la guía, `NotOffered`.
+    const status = INCLUSION_STATUS[(str(attr['inclusion']) ?? '').replace(/\s+/g, '')];
     if (kind === undefined || status === undefined || seen.has(kind)) continue;
     seen.add(kind);
     out.push({ kind, status, label: INCLUSION_LABEL[kind] });

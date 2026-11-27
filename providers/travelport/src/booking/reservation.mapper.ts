@@ -99,6 +99,8 @@ function segmentStatusCodes(reservation: JsonObject | undefined): string[] {
 export interface ReservationOfferSummary {
   /** `Offer.Identifier.value`, lo que piden el pago y la cancelación selectiva. */
   readonly id: string;
+  /** `Offer.id` local de la reserva (`offer_1`); el pago lo repite como `id` y `offerRef`. */
+  readonly localId?: string;
   readonly totalMajor: number;
   readonly currency: string;
 }
@@ -111,7 +113,8 @@ export function offersOf(reservation: JsonObject | undefined): ReservationOfferS
     const total = num(price?.['TotalPrice']);
     const currency = currencyOf(price);
     if (id !== undefined && total !== undefined && currency !== undefined) {
-      out.push({ id, totalMajor: total, currency });
+      const localId = str(offer['id']);
+      out.push({ id, totalMajor: total, currency, ...(localId === undefined ? {} : { localId }) });
     }
   }
   return out;
@@ -145,11 +148,14 @@ export function statusOf(reservation: JsonObject | undefined): TravelportOrderSt
   );
   const codes = segmentStatusCodes(reservation);
   const allCancelled = codes.length > 0 && codes.every((c) => CANCELLED_CODES.has(c));
-  const liveTickets = docs.filter((d) => d.kind === 'TICKET' && d.status === 'ISSUED');
-  if (liveTickets.length > 0) return 'ticketed';
-  if (cancelledReceipt || allCancelled || objs(reservation['Offer']).length === 0)
+  // Cancelada primero: en el DevKit, una reserva emitida y luego cancelada queda sin `Offer`,
+  // con `ReceiptCancellation` y con el tiquete todavía en `ReceiptPayment`, sin estado. Los
+  // segmentos ya no existen aunque el tiquete siga abierto (se reembolsa o se cambia aparte).
+  if (cancelledReceipt || allCancelled || objs(reservation['Offer']).length === 0) {
     return 'cancelled';
-  return 'confirmed';
+  }
+  const liveTickets = docs.filter((d) => d.kind === 'TICKET' && d.status === 'ISSUED');
+  return liveTickets.length > 0 ? 'ticketed' : 'confirmed';
 }
 
 export function mapReservationView(body: unknown, warnings: readonly string[] = []): OrderView {

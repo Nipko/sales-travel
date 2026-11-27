@@ -1,0 +1,563 @@
+{
+  "OfferListResponse": {
+    "@type": "OfferListResponse",
+    "transactionId": "03b165b7e0eec32b374911e62a51682a",
+    "OfferID": [
+      {
+        "@type": "Offer",
+        "id": "o0",
+        "ContentSource": "GDS",
+        "Product": [
+          {
+            "@type": "ProductAir",
+            "totalDuration": "PT2H48M",
+            "id": "p0",
+            "FlightSegment": [
+              {
+                "@type": "FlightSegment",
+                "id": "s1",
+                "sequence": 1,
+                "Flight": {
+                  "@type": "FlightDetail",
+                  "distance": 903,
+                  "duration": "PT2H48M",
+                  "carrier": "AA",
+                  "number": "2833",
+                  "operatingCarrier": "AA",
+                  "operatingCarrierName": "American Airlines",
+                  "equipment": "738",
+                  "id": "f1",
+                  "Departure": {
+                    "@type": "DepartureDetail",
+                    "terminal": "3",
+                    "location": "ORD",
+                    "date": "2026-01-02",
+                    "time": "08:20:00"
+                  },
+                  "Arrival": {
+                    "@type": "ArrivalDetail",
+                    "location": "DEN",
+                    "date": "2026-01-02",
+                    "time": "10:08:00"
+                  },
+                  "AvailabilitySourceCode": "S"
+                }
+              }
+            ],
+            "PassengerFlight": [
+              {
+                "@type": "PassengerFlight",
+                "passengerQuantity": 2,
+                "passengerTypeCode": "ADT",
+                "FlightProduct": [
+                  {
+                    "@type": "FlightProduct",
+                    "segmentSequence": [1],
+                    "classOfService": "G",
+                    "cabin": "Economy",
+                    "fareBasisCode": "GVAIZNM3",
+                    "fareType": "PublicFare",
+                    "fareTypeCode": "SIP",
+                    "Brand": {
+                      "@type": "Brand",
+                      "BrandRef": "b1"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "@type": "ProductAir",
+            "totalDuration": "PT2H36M",
+            "id": "p1",
+            "FlightSegment": [
+              {
+                "@type": "FlightSegment",
+                "id": "s2",
+                "sequence": 1,
+                "Flight": {
+                  "@type": "FlightDetail",
+                  "distance": 903,
+                  "duration": "PT2H36M",
+                  "carrier": "AA",
+                  "number": "2833",
+                  "operatingCarrier": "AA",
+                  "operatingCarrierName": "American Airlines",
+                  "equipment": "738",
+                  "id": "f2",
+                  "Departure": {
+                    "@type": "DepartureDetail",
+                    "location": "DEN",
+                    "date": "2026-01-09",
+                    "time": "12:34:00"
+                  },
+                  "Arrival": {
+                    "@type": "ArrivalDetail",
+                    "terminal": "3",
+                    "location": "ORD",
+                    "date": "2026-01-09",
+                    "time": "16:10:00"
+                  },
+                  "AvailabilitySourceCode": "S"
+                }
+              }
+            ],
+            "PassengerFlight": [
+              {
+                "@type": "PassengerFlight",
+                "passengerQuantity": 2,
+                "passengerTypeCode": "ADT",
+                "FlightProduct": [
+                  {
+                    "@type": "FlightProduct",
+                    "segmentSequence": [1],
+                    "classOfService": "O",
+                    "cabin": "Economy",
+                    "fareBasisCode": "OWAUZNM3",
+                    "fareType": "PublicFare",
+                    "fareTypeCode": "SIP",
+                    "Brand": {
+                      "@type": "Brand",
+                      "BrandRef": "b1"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "Price": {
+          "@type": "PriceDetail",
+          "id": "price0",
+          "CurrencyCode": {
+            "decimalPlace": 2,
+            "value": "AUD"
+          },
+          "Base": 770,
+          "TotalTaxes": 151.8,
+          "TotalFees": 0,
+          "TotalPrice": 921.8,
+          "PriceBreakdown": [
+            {
+              "@type": "PriceBreakdownAir",
+              "quantity": 2,
+              "requestedPassengerType": "ADT",
+              "Amount": {
+                "@type": "Amount",
+                "CurrencyCode": {
+                  "decimalPlace": 2,
+                  "value": "AUD"
+                },
+                "Base": 385,
+                "Taxes": {
+                  "@type": "TaxesDetail",
+                  "TotalTaxes": 75.9,
+                  "Tax": [
+                    {
+                      "taxCode": "AY",
+                      "description": "PASSENGER CIVIL AVIATION SECURITY SERVICE FEE",
+                      "value": 17.2
+                    },
+                    {
+                      "taxCode": "US",
+                      "description": "TRANSPORTATION TAX DOMESTIC WHOLLY WITHIN US AND 225 MILE BUFFER ZONE",
+                      "value": 28.9
+                    },
+                    {
+                      "taxCode": "XF",
+                      "description": "US PASSENGER FACILITY CHARGE",
+                      "value": 13.8
+                    },
+                    {
+                      "taxCode": "ZP",
+                      "description": "FLIGHT SEGMENT TAX DOMESTIC",
+                      "value": 16
+                    }
+                  ]
+                },
+                "Fees": {
+                  "@type": "FeesDetail",
+                  "TotalFees": 0
+                },
+                "Total": 460.9
+              },
+              "FiledAmount": {
+                "currencyCode": "USD",
+                "decimalPlace": 2,
+                "value": 250.57
+              },
+              "FareCalculation": "CHI AA DEN Q0.17 160.00GVAIZNM3 AA CHI Q0.17 90.23OWAUZNM3 USD250.57END"
+            }
+          ]
+        },
+        "TermsAndConditionsFull": [
+          {
+            "@type": "TermsAndConditionsFullAir",
+            "secureFlightPassengerDataRequiredInd": true,
+            "ExpiryDate": "2025-12-06T23:59:00Z",
+            "BaggageAllowance": [
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "FirstCheckedBag",
+                "ProductRef": ["p0"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "No",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 61.4
+                    },
+                    "Text": "UPTO50LB/23KG AND UPTO62LI/158LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["0P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "SecondCheckedBag",
+                "ProductRef": ["p0"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "No",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 69.08
+                    },
+                    "Text": "UPTO50LB/23KG AND UPTO62LI/158LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["0P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "FirstCheckedBag",
+                "ProductRef": ["p1"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "No",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 61.4
+                    },
+                    "Text": "UPTO50LB/23KG AND UPTO62LI/158LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["0P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "SecondCheckedBag",
+                "ProductRef": ["p1"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "No",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 69.08
+                    },
+                    "Text": "UPTO50LB/23KG AND UPTO62LI/158LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["0P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "CarryOn",
+                "ProductRef": ["p0"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "Yes",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 0
+                    },
+                    "Text": "UPTO45LI/115LCM"
+                  },
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "Yes",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 0
+                    },
+                    "Text": "UPTO40LI/101LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["2P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "CarryOn",
+                "ProductRef": ["p1"],
+                "BaggageItem": [
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "Yes",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 0
+                    },
+                    "Text": "UPTO45LI/115LCM"
+                  },
+                  {
+                    "@type": "BaggageItem",
+                    "quantity": 1,
+                    "includedInOfferPrice": "Yes",
+                    "soldByPieceInd": true,
+                    "BaggageFee": {
+                      "code": "AUD",
+                      "approximateInd": true,
+                      "value": 0
+                    },
+                    "Text": "UPTO40LI/101LCM"
+                  }
+                ],
+                "SegmentSequenceList": [1],
+                "Text": ["2P"]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "BaggageEmbargo",
+                "ProductRef": ["p0"],
+                "SegmentSequenceList": [1]
+              },
+              {
+                "@type": "BaggageAllowanceDetail",
+                "url": "http://VIEWTRIP.TRAVELPORT.COM/BAGGAGEPOLICY/AA",
+                "passengerTypeCodes": ["ADT"],
+                "baggageType": "BaggageEmbargo",
+                "ProductRef": ["p1"],
+                "SegmentSequenceList": [1]
+              }
+            ],
+            "Restriction": [
+              {
+                "value": "NONREF/FAREDIF/"
+              },
+              {
+                "value": "CXL BY FLT TIME OR NOVALUE"
+              }
+            ],
+            "ValidatingAirline": [
+              {
+                "@type": "ValidatingAirline",
+                "ValidatingAirline": "AA"
+              }
+            ],
+            "TicketingAgency": [
+              {
+                "@type": "TicketingAgency",
+                "Code": "PCC"
+              }
+            ],
+            "PaymentTimeLimit": "2025-12-06T23:59:00Z",
+            "Penalties": [
+              {
+                "@type": "Penalties",
+                "Change": [
+                  {
+                    "@type": "ChangePermitted",
+                    "penaltyTypes": ["Anytime"],
+                    "PenaltyAppliesTo": "PerTicket",
+                    "Penalty": [
+                      {
+                        "@type": "PenaltyAmount",
+                        "Amount": {
+                          "value": 0
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "Cancel": [
+                  {
+                    "@type": "CancelPermitted",
+                    "penaltyTypes": ["Anytime"],
+                    "PenaltyAppliesTo": "PerTicket",
+                    "Penalty": [
+                      {
+                        "@type": "PenaltyPercent",
+                        "Percent": 100
+                      }
+                    ]
+                  }
+                ],
+                "PassengerTypeCodes": ["ADT"]
+              }
+            ],
+            "FareGuaranteePolicy": [
+              {
+                "@type": "FareGuaranteePolicy",
+                "Code": {
+                  "value": "G"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "Identifier": {
+      "value": "e1ac2382-e5cf-488c-8095-eef9f79622a3_PC"
+    },
+    "ReferenceList": [
+      {
+        "@type": "ReferenceListBrand",
+        "Brand": [
+          {
+            "@type": "Brand",
+            "name": "Main Cabin",
+            "tier": 4,
+            "code": "MAIN",
+            "id": "b1",
+            "Identifier": {
+              "authority": "Travelport",
+              "value": "1752032"
+            },
+            "BrandAttribute": [
+              {
+                "@type": "BrandAttribute",
+                "classification": "Refund",
+                "inclusion": "Not Offered",
+                "groupCode": "BF",
+                "subGroupCode": "RF",
+                "subCode": "056"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "Rebooking",
+                "inclusion": "Included",
+                "groupCode": "BF",
+                "subGroupCode": "VC",
+                "subCode": "059"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "Meals",
+                "inclusion": "Chargeable",
+                "groupCode": "ML",
+                "subGroupCode": "SN",
+                "subCode": "0AT"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "CheckedBag",
+                "inclusion": "Chargeable",
+                "groupCode": "BG",
+                "subCode": "0CC"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "WiFi",
+                "inclusion": "Included",
+                "groupCode": "IE",
+                "subGroupCode": "IT",
+                "subCode": "032"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "CarryOn",
+                "inclusion": "Included",
+                "groupCode": "BG",
+                "subGroupCode": "CY",
+                "subCode": "0MM"
+              },
+              {
+                "@type": "BrandAttribute",
+                "classification": "SeatAssignment",
+                "inclusion": "Included",
+                "groupCode": "SA",
+                "subCode": "PSA"
+              }
+            ],
+            "AdditionalBrandAttribute": [
+              {
+                "@type": "AdditionalBrandAttribute",
+                "groupCode": "BF",
+                "subGroupCode": "FR",
+                "subCode": "057",
+                "Classification": "Mileage Accrual",
+                "Inclusion": "Included"
+              },
+              {
+                "@type": "AdditionalBrandAttribute",
+                "groupCode": "IE",
+                "subCode": "0B1",
+                "Classification": "In Flight Entertainment",
+                "Inclusion": "Included"
+              },
+              {
+                "@type": "AdditionalBrandAttribute",
+                "groupCode": "LG",
+                "subCode": "0BX",
+                "Classification": "Lounge Access",
+                "Inclusion": "Chargeable"
+              },
+              {
+                "@type": "AdditionalBrandAttribute",
+                "groupCode": "TS",
+                "subGroupCode": "PR",
+                "subCode": "0G6",
+                "Classification": "Priority Boarding",
+                "Inclusion": "Chargeable"
+              },
+              {
+                "@type": "AdditionalBrandAttribute",
+                "groupCode": "TS",
+                "subGroupCode": "PO",
+                "subCode": "03P",
+                "Classification": "Priority CheckIn",
+                "Inclusion": "Chargeable"
+              }
+            ],
+            "ImageURL": ["https://cdn.travelport.com/americanairlines/AA_general_medium_210976.jpg"]
+          }
+        ]
+      }
+    ]
+  }
+}

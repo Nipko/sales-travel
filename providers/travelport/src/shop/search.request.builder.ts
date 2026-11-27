@@ -69,10 +69,9 @@ export function buildSearchRequest(
     maxNumberOfUpsellsToReturn: MAX_UPSELLS,
     contentSourceList: [...cfg.contentSources],
     PassengerCriteria: passengerCriteria(criteria),
-    SearchCriteriaFlight: legs.map((leg, i) => ({
+    SearchCriteriaFlight: legs.map((leg) => ({
       '@type': 'SearchCriteriaFlight',
       departureDate: leg.departureDate,
-      legSequence: i + 1,
       From: { value: leg.origin },
       To: { value: leg.destination },
     })),
@@ -97,5 +96,9 @@ export function buildSearchRequest(
       ],
     };
   }
-  return { CatalogProductOfferingsQueryRequest: { CatalogProductOfferingsRequest: request } };
+  // Forma del DevKit oficial (v26.11.1): `@type` en la raíz, sin clave envolvente.
+  return {
+    '@type': 'CatalogProductOfferingsQueryRequest',
+    CatalogProductOfferingsRequest: request,
+  };
 }

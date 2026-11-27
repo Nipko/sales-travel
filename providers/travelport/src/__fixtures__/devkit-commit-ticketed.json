@@ -1,0 +1,382 @@
+{
+  "ReservationResponse": {
+    "@type": "ReservationResponse",
+    "Reservation": {
+      "@type": "Reservation",
+      "Offer": [
+        {
+          "@type": "Offer",
+          "id": "offer_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "b4f2a134-d02f-41b1-a979-f507b9136b6a"
+          },
+          "ContentSource": "GDS",
+          "Product": [
+            {
+              "@type": "ProductAir",
+              "id": "product_1",
+              "FlightSegment": [
+                {
+                  "@type": "FlightSegment",
+                  "id": "FlightSegment_01",
+                  "sequence": 1,
+                  "Flight": {
+                    "@type": "Flight",
+                    "duration": "PT5H",
+                    "carrier": "UA",
+                    "number": "2424",
+                    "id": "Flight_01",
+                    "Departure": {
+                      "@type": "Departure",
+                      "location": "DEN",
+                      "date": "2026-01-01",
+                      "time": "10:15:00"
+                    },
+                    "Arrival": {
+                      "@type": "Arrival",
+                      "location": "ATL",
+                      "date": "2026-01-01",
+                      "time": "15:15:00"
+                    }
+                  }
+                }
+              ],
+              "PassengerFlight": [
+                {
+                  "@type": "PassengerFlight",
+                  "passengerQuantity": 1,
+                  "passengerTypeCode": "ADT",
+                  "FlightProduct": [
+                    {
+                      "@type": "FlightProduct",
+                      "segmentSequence": [1],
+                      "classOfService": "Z",
+                      "cabin": "First"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "Price": {
+            "@type": "PriceDetail",
+            "id": "PriceDetail_1",
+            "CurrencyCode": {
+              "value": "AUD"
+            },
+            "Base": 662,
+            "TotalTaxes": 73.2,
+            "TotalFees": 0,
+            "TotalPrice": 735.2,
+            "PriceBreakdown": [
+              {
+                "@type": "PriceBreakdownAir",
+                "quantity": 1,
+                "requestedPassengerType": "ADT",
+                "Amount": {
+                  "@type": "Amount",
+                  "CurrencyCode": {
+                    "decimalPlace": 2,
+                    "value": "USD"
+                  },
+                  "Base": 430.87
+                },
+                "TravelerRefs": ["travelerRefId_1"]
+              },
+              {
+                "@type": "PriceBreakdownAir",
+                "quantity": 1,
+                "requestedPassengerType": "ADT",
+                "Amount": {
+                  "@type": "Amount",
+                  "currencySource": "Charged",
+                  "approximateInd": true,
+                  "CurrencyCode": {
+                    "decimalPlace": 2,
+                    "value": "AUD"
+                  },
+                  "Base": 662,
+                  "Taxes": {
+                    "@type": "TaxesDetail",
+                    "TotalTaxes": 73.2,
+                    "TaxInfo": [
+                      {
+                        "@type": "TaxInfo",
+                        "TaxCode": "XF",
+                        "Amount": 6.9,
+                        "TaxBreakdown": [
+                          {
+                            "@type": "TaxBreakdown",
+                            "AirportCode": "DEN",
+                            "CurrencyCode": {
+                              "value": "USD"
+                            },
+                            "Amount": 4.5
+                          }
+                        ]
+                      },
+                      {
+                        "@type": "TaxInfo",
+                        "TaxCode": "ZP",
+                        "Amount": 8,
+                        "TaxBreakdown": [
+                          {
+                            "@type": "TaxBreakdown",
+                            "AirportCode": "DEN",
+                            "CurrencyCode": {
+                              "value": "USD"
+                            },
+                            "Amount": 5.2
+                          }
+                        ]
+                      }
+                    ],
+                    "Tax": [
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "AY",
+                        "value": 8.6
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "US",
+                        "value": 49.7
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "XF",
+                        "value": 6.9
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "ZP",
+                        "value": 8
+                      }
+                    ]
+                  },
+                  "Total": 735.2
+                },
+                "FiledAmount": {
+                  "currencyCode": "USD",
+                  "decimalPlace": 2,
+                  "value": 430.87
+                },
+                "TravelerRefs": ["travelerRefId_1"],
+                "FareCalculation": "DEN UA ATL Q0.17 430.70VAA4OKFN USD430.87END ZP DEN XF 6.90 DEN4.50"
+              }
+            ]
+          },
+          "TermsAndConditionsFull": [
+            {
+              "@type": "TermsAndConditionsFullAir",
+              "Identifier": {
+                "authority": "Travelport",
+                "value": "abbb535a-3d3c-444c-9f3c-774560471ca8"
+              },
+              "ExpiryDate": "2025-12-01T23:59:00Z",
+              "PaymentTimeLimit": "2025-12-02T23:59:00Z"
+            }
+          ]
+        }
+      ],
+      "Traveler": [
+        {
+          "@type": "Traveler",
+          "birthDate": "1986-11-11",
+          "gender": "Male",
+          "passengerTypeCode": "ADT",
+          "id": "travelerRefId_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "48947f4d-1ce2-486b-944b-c9dfff39d29b"
+          },
+          "PersonName": {
+            "@type": "PersonName",
+            "Given": "TESTFIRST",
+            "Surname": "TESTLAST"
+          },
+          "Telephone": [
+            {
+              "@type": "TelephoneDetail",
+              "countryAccessCode": "1",
+              "phoneNumber": "123456789",
+              "id": "telephone_1",
+              "cityCode": "ORD",
+              "role": "Home"
+            }
+          ],
+          "Email": [
+            {
+              "emailType": "TO",
+              "value": "TravelerOne@gmail.com"
+            }
+          ],
+          "TravelDocument": [
+            {
+              "@type": "TravelDocumentDetail",
+              "docNumber": "A123123",
+              "docType": "Passport",
+              "expireDate": "2035-12-01",
+              "issueCountry": "US",
+              "birthDate": "1986-11-11",
+              "Gender": "Male",
+              "PersonName": {
+                "@type": "PersonName",
+                "Given": "TESTFIRST",
+                "Surname": "TESTLAST"
+              }
+            }
+          ]
+        }
+      ],
+      "FormOfPayment": [
+        {
+          "@type": "FormOfPaymentCash",
+          "id": "formOfPayment_1",
+          "FormOfPaymentRef": "formOfPayment_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "44293556-16f8-408c-ac7d-631dc343be32"
+          }
+        }
+      ],
+      "Payment": [
+        {
+          "@type": "Payment",
+          "id": "payment_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "7849e3de-f894-4fa4-b6d1-a2e6b304c90a"
+          },
+          "Amount": {
+            "code": "USD",
+            "minorUnit": 2,
+            "currencySource": "Charged",
+            "value": 735.2
+          },
+          "FormOfPaymentIdentifier": {
+            "FormOfPaymentRef": "formOfPayment_1",
+            "Identifier": {
+              "authority": "Travelport",
+              "value": "0292f544-6311-42e6-988b-95d0cccd7ce7"
+            }
+          },
+          "OfferIdentifier": [
+            {
+              "id": "offer_1",
+              "offerRef": "offer_1",
+              "Identifier": {
+                "authority": "Travelport",
+                "value": "01bed028-bda7-4bb2-8248-eb8c00d46333"
+              }
+            }
+          ]
+        }
+      ],
+      "Receipt": [
+        {
+          "@type": "ReceiptConfirmation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "8d1354ef-cd71-4077-9a91-c9ab57d7568c"
+          },
+          "Confirmation": {
+            "@type": "ConfirmationHold",
+            "OfferStatus": {
+              "@type": "OfferStatusAir",
+              "StatusAir": [
+                {
+                  "flightRefs": ["Flight_01"],
+                  "code": "HK",
+                  "value": "Confirmed"
+                }
+              ]
+            },
+            "Locator": {
+              "source": "1G",
+              "creationDate": "2025-12-01",
+              "value": "DVYN6N"
+            }
+          }
+        },
+        {
+          "@type": "ReceiptConfirmation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "113b84e9-69d4-4918-a58f-aa72afc4c44c"
+          },
+          "Confirmation": {
+            "@type": "ConfirmationHold",
+            "Locator": {
+              "source": "UA",
+              "value": "PZJN75"
+            }
+          }
+        },
+        {
+          "@type": "ReceiptPayment",
+          "Document": [
+            {
+              "@type": "DocumentTicket",
+              "Number": "0169905444527",
+              "TravelerIdentifierRef": {
+                "id": "travelerRefId_1",
+                "value": "48947f4d-1ce2-486b-944b-c9dfff39d29b"
+              },
+              "Amount": {
+                "@type": "Amount",
+                "Total": 735.2
+              }
+            }
+          ]
+        }
+      ],
+      "SpecialService": [
+        {
+          "@type": "SpecialService",
+          "id": "SpecialService_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "e77ca34c-5f60-43fa-8bee-e496497f2478"
+          },
+          "AppliesTo": {
+            "@type": "AppliesToOfferProductSegment",
+            "OfferIdentifier": {
+              "offerRef": "offer_1"
+            },
+            "ProductIdentifier": {
+              "productRef": "product_1"
+            },
+            "SegmentSequenceList": [1]
+          },
+          "Status": {
+            "value": "Confirmed"
+          },
+          "TravelerIdentifier": {
+            "TravelerRef": "travelerRefId_1",
+            "Identifier": {
+              "authority": "Travelport",
+              "value": "48947f4d-1ce2-486b-944b-c9dfff39d29b"
+            }
+          },
+          "Quantity": 1,
+          "FreeText": "UA/FIRSTORBUS",
+          "SSRCode": "BFFF"
+        }
+      ],
+      "ReservationDisplaySequence": {
+        "@type": "ReservationDisplaySequence",
+        "DisplaySequence": [
+          {
+            "@type": "DisplaySequence",
+            "displaySequence": 1,
+            "OfferRef": "offer_1",
+            "ProductRef": "product_1",
+            "Sequence": 1
+          }
+        ]
+      }
+    }
+  }
+}

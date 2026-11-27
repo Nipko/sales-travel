@@ -1,7 +1,7 @@
 ---
 titulo: 'Travelport JSON Air v11: referencia usada por el ACL y pendientes de sandbox'
 fecha: 2026-11-26
-estado: implementado sin credenciales — todo lo de abajo sale de la ayuda pública, nada de una llamada real
+estado: implementado sin credenciales; contrastado con el DevKit oficial v26.11.1 (2026-11-27), sin llamadas reales
 ---
 
 # Travelport: referencia de la API y pendientes de sandbox
@@ -95,30 +95,55 @@ CatalogProductOfferingSelection[]{CatalogProductOfferingIdentifier, ProductIdent
 - Void: `POST /11/documents/void` con `{locator{value}, documentVoid[{documentType}]}`. **Se usa el lote y no
   `PUT ticket/tickets/updatestatus/{n}` porque la doc dice que el individual es sólo ARC, y LATAM liquida por BSP.**
 
-## 3. Pendientes de sandbox (en orden)
+## 3. Contraste con el DevKit oficial (2026-11-27)
 
-Cada uno tiene un test con fixture sintético que lo fija; si el sandbox dice otra cosa, se cambia el fixture
-por la captura real y se corrige el mapper.
+Travelport mandó los enlaces del portal. Los DevKits son públicos: se descargó «V11 JSON API Dev Kit GDS
+Air Reference Payload Path v26.11.1» (colección Postman con 96 respuestas de ejemplo) y el de NDC v25.11.2.
+Las respuestas recortadas que usan los tests están en `providers/travelport/src/__fixtures__/devkit-*.json`
+y `src/devkit.test.ts` las recorre.
 
-1. **Host `.net` vs `.com`.** El código usa `.net`.
-2. **Formato de hora** en `Departure/Arrival.time`: ¿trae offset? Si no, se usa la tabla de zonas de
-   `shop/airport-time.ts` y, si falta el aeropuerto, la duración del vuelo. Un segmento sin forma de calcular
-   el offset se descarta con aviso `missing-utc-offset`.
-3. **`BestCombinablePrice`**: el código asume que es el precio del viaje completo, y que el desglose por
-   pasajero es por persona con `quantity`. Si no cuadra, el desglose se omite y AirPrice corrige el total.
-4. **Combinación de ida y vuelta por `CombinabilityCode`**: se arma una oferta por ida con la vuelta
-   combinable más barata. Confirmar que así se obtiene el precio que luego da AirPrice.
-5. **Valores de cabina** (`Economy`, `PremiumEconomy`, `Business`, `First`) en `CabinPreference.cabins`.
-6. **Viajeros**: forma de `Nationality`, si GDS acepta `NationalIdentityDocument` (cédula) y cómo asocia un
-   INF a su ADT.
-7. **Commit en dos pasos**: forma exacta de la respuesta «Not Processed» con cambio de precio.
-8. **Contacto**: va en el primer adulto (`Email`, `Telephone`); no se encontró la API de contacto primario.
-9. **Void en lote con BSP** y su respuesta `DocumentVoidListResponse.documentStatus[]`.
-10. **Códigos de error reales** (`SourceCode`) de «sin disponibilidad», «oferta vencida» y «reserva no
-    encontrada»: hoy cualquier `Result/Error` es un rechazo de negocio 422.
-11. **Opciones por cuenta** que rompan en producción, como el TJR de Sabre (H-07). Preguntarlo a Travelport.
+**Confirmado con datos reales:**
 
-## 4. Qué falta construir
+- Horas locales **sin offset** (`"time": "08:20:00"`): la tabla de zonas de `shop/airport-time.ts` era
+  necesaria. ORD/DEN salen con -06:00/-07:00.
+- `BestCombinablePrice` es el precio **del viaje completo**: la ida y su vuelta combinable (mismo
+  `CombinabilityCode`) traen el mismo total.
+- El desglose es **por pasajero** con `quantity` (2 × 460,90 = 921,80).
+- Cabinas `Economy`, `Business`, `First`; PTC `CNN` con edad e `INF`.
+- Localizadores: `Receipt[].Confirmation.Locator` con `source: 1G` y el de la aerolínea aparte;
+  `PaymentTimeLimit` en UTC con `Z`; tiquete en `ReceiptPayment.Document[].Number`.
+- Cancelación: `cancelitems` sin `/air` con `{"@type":"CancelRequest","cancelAllInd":true}` + commit.
+- Errores: `ErrorDetail{category, StatusCode, Message, SourceID, SourceCode}` dentro de HTTP 200.
+
+**Corregido en el código** (habría fallado en el sandbox):
+
+1. Los cuerpos llevan `"@type"` **en la raíz**, sin clave envolvente: búsqueda
+   (`CatalogProductOfferingsQueryRequest`), AirPrice y alta de oferta (`OfferQueryBuildFromCatalogProductOfferings`),
+   workbench (`{"@type":"ReservationID"}`), commit (`ReservationQueryCommitReservation`), forma de pago y pago.
+2. AirPrice y alta de oferta van bajo **`BuildFromCatalogProductOfferingsRequestAir`** (no `…Request`), y el alta
+   usa el catálogo **de la búsqueda** aunque haya habido AirPrice.
+3. Viajeros **uno por pedido** en `…/travelers` (no `/list`), **antes** de la oferta; el documento usa
+   `PersonName`, sin `Nationality`. Se agrega el **contacto primario** (`…/primarycontacts`) con el identificador
+   del viajero que devuelve su alta.
+4. El ID de la forma de pago vuelve en **`FormOfPaymentResponse.FormOfPayment.Identifier`**; el pago lleva
+   `minorUnit`, `currencySource: Charged` y el `id` local de la oferta (`offer_1`).
+5. `BrandAttribute.inclusion` llega como **`"Not Offered"`** con espacio; la marca trae `code` (`MAIN`).
+6. Una reserva **emitida y luego cancelada** queda sin `Offer`, con `ReceiptCancellation` y el tiquete aún en
+   `ReceiptPayment`: se lee como cancelada, no emitida.
+
+## 4. Pendientes de sandbox (necesitan credenciales)
+
+1. **Host** `.net` (el DevKit usa variables; las URLs de autenticación son `.net`).
+2. **Viajeros**: si GDS acepta `NationalIdentityDocument` (cédula) y cómo se asocia un INF a su ADT (el DevKit no
+   lo muestra).
+3. **Commit en dos pasos**: forma exacta de «Not Processed» con cambio de precio (sin ejemplo en el DevKit).
+4. **Void en lote con BSP** y `DocumentVoidListResponse` (el DevKit sólo trae el void individual, ARC).
+5. **Códigos de error reales** de «sin disponibilidad», «oferta vencida», «reserva no encontrada».
+6. **Opciones por cuenta** que rompan en producción, como el TJR de Sabre (H-07).
+7. **Credenciales**: Travelport manda sólo `client_id`/`client_secret`; usuario y contraseña los crea el admin
+   en MyTravelport → Credential Access Manager, y el access group/PCC sale con el aprovisionamiento.
+
+## 5. Qué falta construir
 
 - Asientos (`search/seat/catalogofferingsancillaries/seatavailabilities`) y su reserva en el workbench.
 - Ancillaries/EMD, cambios GDS y NDC, reembolso NDC.

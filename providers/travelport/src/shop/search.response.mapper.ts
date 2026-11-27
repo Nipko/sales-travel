@@ -222,7 +222,7 @@ function buildOffer(
     const refsOfLeg = leg.segments.map(() => segmentIndex++);
     const brand = brands[i];
     const brandName = str(brand?.['name']);
-    const brandCode = valueOf(brand?.['Identifier']) ?? str(brand?.['id']);
+    const brandCode = str(brand?.['code']) ?? valueOf(brand?.['Identifier']) ?? str(brand?.['id']);
     const includes = inclusionsOf(brand);
     const firstSeg = leg.segments[0]!;
     const lastSeg = leg.segments[leg.segments.length - 1]!;

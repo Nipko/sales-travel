@@ -32,14 +32,17 @@ import {
   TravelportPassengerInputError,
   WORKBENCH_PATH,
   addOfferPath,
-  addTravelersPath,
+  addTravelerPath,
   buildAddOfferRequest,
   buildCancelAllRequest,
   buildCommitRequest,
   buildCreateWorkbenchRequest,
-  buildTravelersRequest,
+  buildPrimaryContactRequest,
+  buildTravelerRequests,
   cancelItemsPath,
   commitPath,
+  contactTravelerIndex,
+  primaryContactPath,
   reservationPath,
   workbenchPath,
 } from './booking/booking.request.builder';
@@ -73,7 +76,7 @@ import {
   type TravelportRequest,
   type TravelportResponse,
 } from './http/travelport-http.client';
-import { identifierOf, objs, str, unwrap, valueOf } from './json';
+import { identifierOf, obj, objs, str, unwrap } from './json';
 import { PRICE_PATH, buildPriceRequest } from './price/price.request.builder';
 import { mapPriceResponse } from './price/price.response.mapper';
 import { SEARCH_PATH, buildSearchRequest } from './shop/search.request.builder';
@@ -182,7 +185,7 @@ export class TravelportFlightAdapter
     const res = await this.http.sendOk({
       method: 'POST',
       path: PRICE_PATH,
-      body: buildPriceRequest(ref, criteria),
+      body: buildPriceRequest(ref),
       ...trace(ctx),
     });
     return mapPriceResponse(res.data, offer, ref, this.now());
@@ -198,9 +201,9 @@ export class TravelportFlightAdapter
         'Travelport: la selección de asientos aún no está integrada',
       );
     }
-    let travelers: Record<string, unknown>;
+    let travelers: Record<string, unknown>[];
     try {
-      travelers = buildTravelersRequest(request.passengers, request.contactInfo);
+      travelers = buildTravelerRequests(request.passengers, request.contactInfo);
     } catch (err) {
       if (err instanceof TravelportPassengerInputError) {
         throw new OrderCreateNotSentError(err.message, { cause: err });
@@ -210,16 +213,30 @@ export class TravelportFlightAdapter
 
     const workbenchId = await this.openWorkbench(ctx);
     try {
+      // Orden del DevKit: viajeros (uno por pedido), contacto primario y después la oferta.
+      const contactIndex = contactTravelerIndex(request.passengers);
+      for (const [i, traveler] of travelers.entries()) {
+        const res = await this.http.sendOk({
+          method: 'POST',
+          path: addTravelerPath(workbenchId),
+          body: traveler,
+          ...trace(ctx),
+        });
+        if (i !== contactIndex) continue;
+        const travelerId = identifierOf(obj(unwrap(res.data, 'TravelerResponse')?.['Traveler']));
+        if (travelerId !== undefined) {
+          await this.http.sendOk({
+            method: 'POST',
+            path: primaryContactPath(workbenchId),
+            body: buildPrimaryContactRequest(request.contactInfo, travelerId),
+            ...trace(ctx),
+          });
+        }
+      }
       await this.http.sendOk({
         method: 'POST',
         path: addOfferPath(workbenchId),
         body: buildAddOfferRequest(ref),
-        ...trace(ctx),
-      });
-      await this.http.sendOk({
-        method: 'POST',
-        path: addTravelersPath(workbenchId),
-        body: travelers,
         ...trace(ctx),
       });
     } catch (err) {
@@ -259,7 +276,7 @@ export class TravelportFlightAdapter
       res = await this.http.send({
         method: 'POST',
         path: commitPath(workbenchId),
-        ...bodyOf(buildCommitRequest(ref.contentSource)),
+        body: buildCommitRequest(ref.contentSource),
         ...trace(ctx),
       });
     } catch (err) {
@@ -432,7 +449,12 @@ export class TravelportFlightAdapter
       await this.discardWorkbench(workbenchId, ctx);
       throw err;
     }
-    await this.http.sendOk({ method: 'POST', path: commitPath(workbenchId), ...trace(ctx) });
+    await this.http.sendOk({
+      method: 'POST',
+      path: commitPath(workbenchId),
+      body: buildCommitRequest(),
+      ...trace(ctx),
+    });
     const view = await this.retrieveForDisplay(locator, ctx);
     const cancelled = !view.found || view.status === 'cancelled';
     return cancelled
@@ -527,6 +549,7 @@ export class TravelportFlightAdapter
       commit = await this.http.send({
         method: 'POST',
         path: commitPath(workbenchId),
+        body: buildCommitRequest(),
         ...trace(ctx),
       });
     } catch (err) {
@@ -614,10 +637,6 @@ function trace(ctx: SearchContext): Pick<TravelportRequest, 'traceId'> {
   return ctx.requestId === undefined ? {} : { traceId: ctx.requestId };
 }
 
-function bodyOf(body: Record<string, unknown> | undefined): Pick<TravelportRequest, 'body'> {
-  return body === undefined ? {} : { body };
-}
-
 function issueCode(i: TravelportIssue): string {
   return `travelport-${i.severity.toLowerCase()}-${i.sourceCode ?? 'unknown'}`;
 }
@@ -628,12 +647,11 @@ function summarize(codes: readonly string[]): Record<string, number> {
   return out;
 }
 
-/** `FormofPaymentResponse` (así, con minúscula, en la doc) o `FormOfPaymentResponse`. */
+/** `FormOfPaymentResponse.FormOfPayment.Identifier.value` (DevKit v26.11.1). */
 function formOfPaymentIdOf(data: unknown): string | undefined {
-  for (const key of ['FormofPaymentResponse', 'FormOfPaymentResponse']) {
+  for (const key of ['FormOfPaymentResponse', 'FormofPaymentResponse']) {
     const root = unwrap(data, key);
-    const id =
-      identifierOf(root) ?? identifierOf(root?.[key]) ?? valueOf(root?.['FormOfPaymentIdentifier']);
+    const id = identifierOf(obj(root?.['FormOfPayment'])) ?? identifierOf(obj(root?.[key]));
     if (id !== undefined) return id;
   }
   return undefined;

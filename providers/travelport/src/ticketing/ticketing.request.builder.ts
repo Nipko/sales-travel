@@ -16,25 +16,28 @@ export const BATCH_VOID_PATH = 'documents/void';
 export const TRAVELPORT_TICKETING_FOPS = ['CASH', 'INVOICE'] as const;
 export type TravelportTicketingFop = (typeof TRAVELPORT_TICKETING_FOPS)[number];
 
+const FOP_ID = 'formOfPayment_1';
+
+/** Forma del DevKit v26.11.1: `@type` en la raíz (`FormOfPaymentCash` / `FormOfPaymentInvoice`). */
 export function buildFormOfPaymentRequest(
   fop: TravelportTicketingFop,
   invoiceNumber?: string,
 ): Record<string, unknown> {
   if (fop === 'INVOICE') {
     return {
-      FormOfPaymentInvoice: {
-        '@type': 'FormOfPaymentInvoice',
-        id: 'fop_1',
-        ...(invoiceNumber === undefined ? {} : { InvoiceNumber: invoiceNumber }),
-      },
+      '@type': 'FormOfPaymentInvoice',
+      id: FOP_ID,
+      FormOfPaymentRef: FOP_ID,
+      ...(invoiceNumber === undefined ? {} : { InvoiceNumber: invoiceNumber }),
     };
   }
-  return { FormOfPaymentCash: { '@type': 'FormOfPaymentCash', id: 'fop_1' } };
+  return { '@type': 'FormOfPaymentCash', id: FOP_ID, FormOfPaymentRef: FOP_ID };
 }
 
 /**
  * Un pago por el total de las ofertas de la reserva, con la forma de pago recién agregada. Una
- * FOP por pedido (regla de Travelport).
+ * FOP por pedido (regla de Travelport). Cada oferta va con su `id` local (`offer_1`) y su
+ * identificador, como en el DevKit.
  */
 export function buildPaymentRequest(
   formOfPaymentId: string,
@@ -43,13 +46,22 @@ export function buildPaymentRequest(
   const currency = offers[0]!.currency;
   const totalMinor = offers.reduce((s, o) => s + Math.round(o.totalMajor * 100), 0);
   return {
-    Payment: {
-      '@type': 'Payment',
-      id: 'pay_1',
-      Amount: { code: currency, value: totalMinor / 100 },
-      FormOfPaymentIdentifier: { Identifier: { value: formOfPaymentId } },
-      OfferIdentifier: offers.map((o, i) => ({ id: `off_${i + 1}`, Identifier: { value: o.id } })),
+    '@type': 'Payment',
+    id: 'payment_1',
+    Amount: { code: currency, minorUnit: 2, currencySource: 'Charged', value: totalMinor / 100 },
+    FormOfPaymentIdentifier: {
+      id: FOP_ID,
+      FormOfPaymentRef: FOP_ID,
+      Identifier: { authority: 'Travelport', value: formOfPaymentId },
     },
+    OfferIdentifier: offers.map((o, i) => {
+      const localId = o.localId ?? `offer_${i + 1}`;
+      return {
+        id: localId,
+        offerRef: localId,
+        Identifier: { authority: 'Travelport', value: o.id },
+      };
+    }),
   };
 }
 

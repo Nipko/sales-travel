@@ -179,12 +179,9 @@ describe('priceOffer', () => {
       pricedOfferIds: ['o0'],
     });
     expect(result.offer.expiresAtSource).toBe('provider');
-    const body = calls[1]!.body as Record<string, Record<string, Record<string, unknown>>>;
-    expect(
-      body['OfferQueryBuildFromCatalogProductOfferings']![
-        'BuildFromCatalogProductOfferingsRequest'
-      ],
-    ).toMatchObject({
+    const body = calls[1]!.body as Record<string, unknown>;
+    expect(body['@type']).toBe('OfferQueryBuildFromCatalogProductOfferings');
+    expect(body['BuildFromCatalogProductOfferingsRequestAir']).toMatchObject({
       CatalogProductOfferingsIdentifier: { Identifier: { value: 'cat-synthetic-0001' } },
       CatalogProductOfferingSelection: [
         {
@@ -206,7 +203,16 @@ describe('createOrder', () => {
         match: '/offers/buildfromcatalogproductofferings',
         body: { OfferListResponse: {} },
       },
-      { method: 'POST', match: '/travelers/list', body: { TravelerListResponse: {} } },
+      {
+        method: 'POST',
+        match: '/travelers',
+        body: { TravelerResponse: { Traveler: { Identifier: { value: 'TRV-1' } } } },
+      },
+      {
+        method: 'POST',
+        match: '/primarycontacts',
+        body: { PrimaryContactResponse: { '@type': 'PrimaryContactResponse' } },
+      },
       {
         method: 'POST',
         match: '/book/reservation/reservations/wb-synthetic-1',
@@ -217,25 +223,37 @@ describe('createOrder', () => {
     expect(result).toMatchObject({ outcome: 'CONFIRMED', orderId: 'ABC123', pnr: 'ABC123' });
     expect(calls.slice(1).map((c) => `${c.method} ${new URL(c.url).pathname}`)).toEqual([
       'POST /11/air/book/session/reservationworkbench',
+      'POST /11/air/book/traveler/reservationworkbench/wb-synthetic-1/travelers',
+      'POST /11/air/book/primarycontact/reservationworkbench/wb-synthetic-1/primarycontacts',
       'POST /11/air/book/airoffer/reservationworkbench/wb-synthetic-1/offers/buildfromcatalogproductofferings',
-      'POST /11/air/book/traveler/reservationworkbench/wb-synthetic-1/travelers/list',
       'POST /11/air/book/reservation/reservations/wb-synthetic-1',
     ]);
-    const travelers = calls[3]!.body as {
-      TravelerListRequest: { Traveler: Record<string, unknown>[] };
-    };
-    expect(travelers.TravelerListRequest.Traveler[0]).toMatchObject({
+    expect(calls[1]!.body).toEqual({ '@type': 'ReservationID' });
+    expect(calls[2]!.body).toMatchObject({
+      '@type': 'Traveler',
       passengerTypeCode: 'ADT',
       gender: 'Male',
       PersonName: { Given: 'JOSE', Surname: 'PEREZ GOMEZ' },
       Email: [{ value: 'agente@example.com' }],
+      TravelDocument: [{ docType: 'Passport', PersonName: { '@type': 'PersonName' } }],
+    });
+    expect(calls[3]!.body).toMatchObject({
+      '@type': 'PrimaryContact',
+      Email: { value: 'agente@example.com' },
+      TravelerIdentifier: { Identifier: { value: 'TRV-1' } },
+    });
+    // El alta usa el catálogo de la BÚSQUEDA, como el DevKit.
+    expect(calls[4]!.body).toMatchObject({
+      '@type': 'OfferQueryBuildFromCatalogProductOfferings',
+      BuildFromCatalogProductOfferingsRequestAir: {
+        CatalogProductOfferingsIdentifier: { Identifier: { value: 'cat-synthetic-0001' } },
+      },
     });
     // GDS: commit en dos pasos con error ante cambio de precio.
-    expect(calls[4]!.body).toMatchObject({
-      ReservationQueryCommitReservation: {
-        enableTwoStepCommitInd: true,
-        errorWhenOfferPriceChangesInd: true,
-      },
+    expect(calls[5]!.body).toMatchObject({
+      '@type': 'ReservationQueryCommitReservation',
+      enableTwoStepCommitInd: true,
+      errorWhenOfferPriceChangesInd: true,
     });
   });
 
@@ -252,6 +270,16 @@ describe('createOrder', () => {
     const offer = await searchedOffer();
     const { a, calls } = adapter([
       { method: 'POST', match: /reservationworkbench$/, body: WORKBENCH_CREATED },
+      {
+        method: 'POST',
+        match: '/travelers',
+        body: { TravelerResponse: { Traveler: { Identifier: { value: 'TRV-1' } } } },
+      },
+      {
+        method: 'POST',
+        match: '/primarycontacts',
+        body: { PrimaryContactResponse: { '@type': 'PrimaryContactResponse' } },
+      },
       {
         method: 'POST',
         match: '/offers/buildfromcatalogproductofferings',
@@ -272,7 +300,16 @@ describe('createOrder', () => {
     const { a, calls } = adapter([
       { method: 'POST', match: /reservationworkbench$/, body: WORKBENCH_CREATED },
       { method: 'POST', match: '/offers/buildfromcatalogproductofferings', body: {} },
-      { method: 'POST', match: '/travelers/list', body: {} },
+      {
+        method: 'POST',
+        match: '/travelers',
+        body: { TravelerResponse: { Traveler: { Identifier: { value: 'TRV-1' } } } },
+      },
+      {
+        method: 'POST',
+        match: '/primarycontacts',
+        body: { PrimaryContactResponse: { '@type': 'PrimaryContactResponse' } },
+      },
       {
         method: 'POST',
         match: '/book/reservation/reservations/',
@@ -296,7 +333,16 @@ describe('createOrder', () => {
     const { a, calls } = adapter([
       { method: 'POST', match: /reservationworkbench$/, body: WORKBENCH_CREATED },
       { method: 'POST', match: '/offers/buildfromcatalogproductofferings', body: {} },
-      { method: 'POST', match: '/travelers/list', body: {} },
+      {
+        method: 'POST',
+        match: '/travelers',
+        body: { TravelerResponse: { Traveler: { Identifier: { value: 'TRV-1' } } } },
+      },
+      {
+        method: 'POST',
+        match: '/primarycontacts',
+        body: { PrimaryContactResponse: { '@type': 'PrimaryContactResponse' } },
+      },
       { method: 'POST', match: '/book/reservation/reservations/', throws: abort },
     ]);
     const err = await a.createOrder(bookingRequest(offer), ctx).catch((e: unknown) => e);
@@ -377,7 +423,9 @@ describe('emisión', () => {
     {
       method: 'POST',
       match: '/formofpayment',
-      body: { FormofPaymentResponse: { Identifier: { value: 'FOP-1' } } },
+      body: {
+        FormOfPaymentResponse: { FormOfPayment: { Identifier: { value: 'FOP-1' } } },
+      },
     },
     {
       method: 'POST',
@@ -406,14 +454,17 @@ describe('emisión', () => {
       documents: [{ number: '1341234567890', kind: 'TICKET', status: 'ISSUED' }],
     });
     const fop = calls.find((c) => c.url.includes('/formofpayment'))!;
-    expect(fop.body).toEqual({ FormOfPaymentCash: { '@type': 'FormOfPaymentCash', id: 'fop_1' } });
+    expect(fop.body).toEqual({
+      '@type': 'FormOfPaymentCash',
+      id: 'formOfPayment_1',
+      FormOfPaymentRef: 'formOfPayment_1',
+    });
     const pay = calls.find((c) => c.url.includes('/paymentoffer/'))!;
     expect(pay.body).toMatchObject({
-      Payment: {
-        Amount: { code: 'USD', value: 330.5 },
-        FormOfPaymentIdentifier: { Identifier: { value: 'FOP-1' } },
-        OfferIdentifier: [{ Identifier: { value: 'OFR-1' } }],
-      },
+      '@type': 'Payment',
+      Amount: { code: 'USD', minorUnit: 2, currencySource: 'Charged', value: 330.5 },
+      FormOfPaymentIdentifier: { Identifier: { value: 'FOP-1' } },
+      OfferIdentifier: [{ id: 'offer_1', offerRef: 'offer_1', Identifier: { value: 'OFR-1' } }],
     });
     expect(JSON.stringify(calls.map((c) => c.body))).not.toMatch(/CardNumber|SeriesCode/);
   });

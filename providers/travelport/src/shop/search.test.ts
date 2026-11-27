@@ -31,9 +31,8 @@ describe('buildSearchRequest', () => {
       }),
       { contentSources: ['GDS'], offersPerPage: 50 },
     );
-    const req = (
-      body['CatalogProductOfferingsQueryRequest'] as Record<string, Record<string, unknown>>
-    )['CatalogProductOfferingsRequest']!;
+    expect(body['@type']).toBe('CatalogProductOfferingsQueryRequest');
+    const req = body['CatalogProductOfferingsRequest'] as Record<string, unknown>;
     expect(req['@type']).toBe('CatalogProductOfferingsRequestAir');
     expect(req['offersPerPage']).toBe(50);
     expect(req['contentSourceList']).toEqual(['GDS']);
