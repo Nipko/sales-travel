@@ -40,6 +40,7 @@ import {
 } from './search.service.js';
 import { LatamNdcExceptionFilter } from '../providers-latam/latam-ndc-exception.filter.js';
 import { SabreExceptionFilter } from '../providers-sabre/sabre-exception.filter.js';
+import { TravelportExceptionFilter } from '../providers-travelport/travelport-exception.filter.js';
 import { currentTenantId } from '../request-context/request-context.js';
 import type { ProviderStatus } from './provider-status.fold.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
@@ -121,7 +122,7 @@ export function monedaDeLaOferta(venta: SaleCurrencyPolicy, offer: Offer): strin
 
 @Roles(...SELLING_ROLES)
 @Controller('search')
-@UseFilters(LatamNdcExceptionFilter, SabreExceptionFilter)
+@UseFilters(LatamNdcExceptionFilter, SabreExceptionFilter, TravelportExceptionFilter)
 export class SearchController {
   private readonly logger = new Logger(SearchController.name);
 

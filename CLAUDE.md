@@ -114,7 +114,7 @@ sales-travel/
 
 Detalle en `docs/platform/10-mapa-completo-plataforma.md` §10.
 
-**Existe hoy (2026-11-05):** `apps/api`, `apps/web-b2b`; `packages/{canonical,core,domain,validation}`; `providers/{latam-ndc,sabre,tbo-hotels,despegar-hotels,agent-cars}`; `db/migrations`; `infrastructure/hostinger`; `tools/*`. El resto del árbol es objetivo, no código.
+**Existe hoy (2026-11-05):** `apps/api`, `apps/web-b2b`; `packages/{canonical,core,domain,validation}`; `providers/{latam-ndc,sabre,travelport,tbo-hotels,despegar-hotels,agent-cars}`; `db/migrations`; `infrastructure/hostinger`; `tools/*`. El resto del árbol es objetivo, no código.
 
 ---
 

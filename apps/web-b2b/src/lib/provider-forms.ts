@@ -126,6 +126,102 @@ export interface ProviderForm {
   readonly fallsBackToPlatformCredentials: boolean;
 }
 
+/**
+ * Travelport TripServices (docs/travelport/01 §3). OAuth password grant con los cuatro datos que
+ * entrega Travelport al aprovisionar; la oficina es el PCC (con su GDS) o el access group.
+ * BYOC puro: sin cuenta resoluble, Travelport no aparece en las búsquedas.
+ */
+const TRAVELPORT: ProviderForm = {
+  label: 'Travelport',
+  note: 'Usuario, contraseña, client ID y client secret llegan en la carta de bienvenida de Travelport (o en el correo de la cuenta de prueba). La oficina se identifica con el PCC o con el access group.',
+  credentials: [
+    {
+      key: 'username',
+      label: 'Usuario',
+      required: true,
+      requiredMessage: 'Sin usuario no se puede pedir el token de Travelport.',
+    },
+    {
+      key: 'password',
+      label: 'Contraseña',
+      secret: true,
+      verbatim: true,
+      required: true,
+      requiredMessage: 'Sin contraseña la cuenta nunca autentica.',
+    },
+    {
+      key: 'clientId',
+      label: 'Client ID',
+      required: true,
+      requiredMessage: 'Travelport exige el client ID en cada pedido de token.',
+    },
+    {
+      key: 'clientSecret',
+      label: 'Client secret',
+      secret: true,
+      verbatim: true,
+      required: true,
+      requiredMessage: 'Sin client secret no hay token.',
+    },
+  ],
+  config: [
+    {
+      key: 'environment',
+      label: 'Entorno',
+      options: [
+        { value: 'pp', label: 'Preproducción (pruebas)' },
+        { value: 'prod', label: 'Producción' },
+      ],
+      defaultValue: 'pp',
+      help: 'Preproducción no emite ni factura: sus reservas se marcan como de prueba.',
+    },
+    { key: 'pcc', label: 'PCC', minLength: 3, maxLength: 4, placeholder: '79JP' },
+    {
+      key: 'gds',
+      label: 'Sistema',
+      options: [
+        { value: '1G', label: 'Galileo (1G)' },
+        { value: '1P', label: 'Worldspan (1P)' },
+        { value: '1V', label: 'Apollo (1V)' },
+      ],
+      defaultValue: '1G',
+    },
+    {
+      key: 'accessGroup',
+      label: 'Access group',
+      help: 'Opcional. Si se carga, Travelport lo usa en lugar del PCC.',
+    },
+    {
+      key: 'contentSources',
+      label: 'Contenido',
+      options: [
+        { value: 'GDS', label: 'Sólo GDS (ATPCO)' },
+        { value: 'GDS,NDC', label: 'GDS + NDC (requiere provisión NDC)' },
+      ],
+      defaultValue: 'GDS',
+    },
+    {
+      key: 'ticketingFormOfPayment',
+      label: 'Forma de pago de emisión',
+      options: [
+        { value: 'CASH', label: 'Efectivo (BSP)' },
+        { value: 'INVOICE', label: 'Factura (sólo GDS)' },
+      ],
+      defaultValue: 'CASH',
+    },
+  ],
+  initialStatus: 'sandbox',
+  draftIssues: (payload) => {
+    const issues: Record<string, string> = {};
+    if (!payload.config['pcc'] && !payload.config['accessGroup']) {
+      issues['pcc'] =
+        'Carga el PCC o el access group: Travelport exige uno de los dos en cada llamada.';
+    }
+    return issues;
+  },
+  fallsBackToPlatformCredentials: false,
+};
+
 const LATAM_NDC: ProviderForm = {
   label: 'LATAM NDC',
   credentials: [
@@ -733,6 +829,7 @@ export const PROVIDERS: Readonly<Record<string, ProviderForm>> = {
   'latam-ndc': LATAM_NDC,
   'agent-cars': AGENT_CARS,
   sabre: SABRE,
+  travelport: TRAVELPORT,
   'tbo-hotels': TBO_HOTELS,
   'despegar-hotels': DESPEGAR_HOTELS,
 };

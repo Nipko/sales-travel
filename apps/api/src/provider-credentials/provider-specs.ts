@@ -15,6 +15,7 @@
 
 import { SABRE_HOSTS, sabreHostEnvironment } from '@sales-travel/sabre';
 import { TboConfigError, parseTboConfig } from '@sales-travel/tbo-hotels';
+import { travelportHostEnvironment } from '@sales-travel/travelport';
 
 /** De dónde puede venir el valor de un campo. */
 export type FieldOrigin =
@@ -451,6 +452,114 @@ const TBO_HOTELS: ProviderSpec = {
   accountIdentity: { credentialKeys: ['username'], configKeys: ['environment', 'baseUrl'] },
 };
 
+function travelportAccountIssues(account: {
+  readonly credentials: Record<string, unknown>;
+  readonly config: Record<string, unknown>;
+}): readonly ProviderAccountIssue[] {
+  const { config } = account;
+  const issues: ProviderAccountIssue[] = [];
+  const env = config['environment'];
+  if (env !== undefined && env !== 'pp' && env !== 'prod') {
+    issues.push({
+      path: ['config', 'environment'],
+      message:
+        '`environment` vale `pp` (preproducción) o `prod`. Decide a qué Travelport va la credencial y si la cuenta es de pruebas.',
+    });
+  }
+  const declared = env === 'prod' ? 'prod' : 'pp';
+  for (const key of ['apiHost', 'authUrl'] as const) {
+    const url = config[key];
+    if (url === undefined || url === '') continue;
+    const hostEnv = typeof url === 'string' ? travelportHostEnvironment(url) : undefined;
+    if (hostEnv !== declared) {
+      issues.push({
+        path: ['config', key],
+        message: `\`${key}\` no es un host de Travelport del entorno declarado. Déjalo vacío para usar el del entorno.`,
+      });
+    }
+  }
+  const gds = config['gds'];
+  if (gds !== undefined && gds !== '' && gds !== '1G' && gds !== '1P' && gds !== '1V') {
+    issues.push({
+      path: ['config', 'gds'],
+      message: '`gds` vale `1G` (Galileo), `1P` (Worldspan) o `1V` (Apollo).',
+    });
+  }
+  const pcc = config['pcc'] ?? account.credentials['pcc'];
+  const accessGroup = config['accessGroup'] ?? account.credentials['accessGroup'];
+  if (!nonEmptyString(pcc) && !nonEmptyString(accessGroup)) {
+    issues.push({
+      path: ['config', 'pcc'],
+      message:
+        'Falta `pcc` o `accessGroup`. Travelport exige uno de los dos en cada llamada (XAUTH_TRAVELPORT_ACCESSGROUP o TVP-PCC-CORE); sin ellos la cuenta autentica pero toda búsqueda falla.',
+    });
+  }
+  return issues;
+}
+
+/**
+ * Travelport TripServices (docs/travelport/01 §3). OAuth password grant: `username` + `password`
+ * + `clientId` + `clientSecret`. Los dos secretos son `encrypted-only`. El PCC o el access group
+ * decide la oficina, las tarifas privadas y la moneda: es la identidad de la cuenta.
+ */
+const TRAVELPORT: ProviderSpec = {
+  label: 'Travelport',
+  fields: [
+    {
+      key: 'username',
+      origin: 'encrypted-or-config',
+      required: true,
+      reason:
+        'Falta `username` (usuario de TripServices). Sin él no se puede pedir el token OAuth.',
+    },
+    {
+      key: 'password',
+      origin: 'encrypted-only',
+      required: true,
+      reason:
+        'Falta `password`. Es el secreto del usuario en el token OAuth; sin ella la cuenta nunca autentica.',
+    },
+    {
+      key: 'clientId',
+      origin: 'encrypted-or-config',
+      required: true,
+      reason:
+        'Falta `clientId`. Travelport lo entrega al aprovisionar la cuenta y va en cada pedido de token.',
+    },
+    {
+      key: 'clientSecret',
+      origin: 'encrypted-only',
+      required: true,
+      reason: 'Falta `clientSecret`. Es la mitad secreta del cliente OAuth; sin él no hay token.',
+    },
+    {
+      key: 'pcc',
+      origin: 'encrypted-or-config',
+      minLength: 3,
+      maxLength: 4,
+      reason: 'El PCC de Travelport es un pseudo-city de 3 o 4 caracteres.',
+    },
+  ],
+  safeConfigKeys: [
+    'environment',
+    'apiHost',
+    'authUrl',
+    'pcc',
+    'gds',
+    'accessGroup',
+    'contentSources',
+    'ticketingFormOfPayment',
+    'invoiceNumber',
+  ],
+  accountIssues: travelportAccountIssues,
+  accountIdentity: {
+    credentialKeys: [],
+    configKeys: ['environment', 'apiHost', 'gds'],
+    eitherKeys: ['pcc', 'accessGroup'],
+    configDefaults: { environment: 'pp', gds: '1G' },
+  },
+};
+
 /** BYO-email. `host`/`port`/`secure`/`from*` son datos de servidor; usuario y clave van cifrados. */
 const EMAIL: ProviderSpec = {
   label: 'Email (SMTP)',
@@ -463,6 +572,7 @@ export const PROVIDER_SPECS: Readonly<Record<string, ProviderSpec>> = {
   'agent-cars': AGENT_CARS,
   'despegar-hotels': DESPEGAR_HOTELS,
   'tbo-hotels': TBO_HOTELS,
+  travelport: TRAVELPORT,
   email: EMAIL,
 };
 

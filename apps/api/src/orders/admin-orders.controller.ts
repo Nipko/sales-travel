@@ -23,6 +23,7 @@ import { AgentCarsExceptionFilter } from '../cars/agent-cars-exception.filter.js
 import { SuperadminGuard } from '../network/superadmin.guard.js';
 import { LatamNdcExceptionFilter } from '../providers-latam/latam-ndc-exception.filter.js';
 import { SabreExceptionFilter } from '../providers-sabre/sabre-exception.filter.js';
+import { TravelportExceptionFilter } from '../providers-travelport/travelport-exception.filter.js';
 import { TboHotelsExceptionFilter } from '../providers-tbo/tbo-hotels-exception.filter.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import {
@@ -60,6 +61,7 @@ import type { OrderConfirmationSent } from './order-confirmation.service.js';
 @UseFilters(
   LatamNdcExceptionFilter,
   SabreExceptionFilter,
+  TravelportExceptionFilter,
   AgentCarsExceptionFilter,
   TboHotelsExceptionFilter,
 )
