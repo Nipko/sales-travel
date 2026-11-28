@@ -6,6 +6,8 @@ import {
   type AgentCarsConfig,
 } from '@sales-travel/agent-cars';
 import { ProviderCredentialsService } from '../provider-credentials/provider-credentials.service.js';
+import { FakeCarsAdapter } from '../providers-fake/fake-cars.js';
+import { fakeProvidersEnabled } from '../providers-fake/fake-flights.js';
 
 const PROVIDER_CODE = 'agent-cars';
 
@@ -18,10 +20,17 @@ const PROVIDER_CODE = 'agent-cars';
 @Injectable()
 export class AgentCarsProviderFactory {
   private readonly cache = new Map<string, AgentCarsAdapter>();
+  /**
+   * INF-4: en el stack E2E (`fakeProvidersEnabled`, que lanza en cualquier otro ambiente) todos los
+   * nodos alquilan con la arrendadora falsa. Uno para el proceso: la reserva que hizo una llamada
+   * la tiene que encontrar la siguiente.
+   */
+  private readonly fake = fakeProvidersEnabled() ? new FakeCarsAdapter() : undefined;
 
   constructor(private readonly creds: ProviderCredentialsService) {}
 
   async forTenant(tenantId: string): Promise<AgentCarsAdapter> {
+    if (this.fake) return this.fake;
     let key: string;
     let cfg: AgentCarsConfig;
 

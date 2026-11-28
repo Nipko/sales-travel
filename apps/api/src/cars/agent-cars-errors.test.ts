@@ -107,6 +107,17 @@ describe('humanizeAgentCarsError', () => {
     expect(humanizeAgentCarsError(404, body, '/get-matrix')).not.toContain('expiró');
   });
 
+  it('QA-H-70: un 422 en la confirmación rechaza la reserva, no «la búsqueda»', () => {
+    const body = '{"message":"Vehicle not available"}';
+    const reserva = humanizeAgentCarsError(422, body, '/confirmation');
+    expect(reserva).toBe(
+      'AgentCars no aceptó la reserva: Vehicle not available. No quedó hecha: revisa los datos del conductor o elige otro auto.',
+    );
+    expect(humanizeAgentCarsError(422, body, '/get-matrix')).toContain(
+      'no aceptó los datos de la búsqueda',
+    );
+  });
+
   it('"not found" al consultar o cancelar una reserva → revisar apellido y código', () => {
     const body = '{"name":"Not Found","message":"Reservation not found","status":404}';
     for (const path of ['/my-reservation', '/cancel', '/release-reservation']) {

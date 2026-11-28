@@ -238,6 +238,11 @@ export function humanizeAgentCarsError(status: number, body: string, path?: stri
   // campo en el propio `error`.
   if (status === 422 || detail.code === INVALID_SEARCH_CODE || detail.fromFields) {
     const why = detail.text && !isHtml(detail.text) ? `: ${detail.text.slice(0, 200)}` : '';
+    // En la confirmación lo rechazado es la reserva, no la búsqueda (QA-H-70): es un rechazo cierto,
+    // no quedó hecha.
+    if (op === '/confirmation') {
+      return `AgentCars no aceptó la reserva${why}. No quedó hecha: revisa los datos del conductor o elige otro auto.`;
+    }
     return `AgentCars no aceptó los datos de la búsqueda${why}. Revísalos y busca de nuevo.`;
   }
 
