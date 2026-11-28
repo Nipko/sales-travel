@@ -31,8 +31,8 @@
       "donde": ".github/workflows/ci.yml, .github/workflows/deploy.yml"
     },
     "INF-4": {
-      "estado": "en_curso",
-      "nota": "Vuelos y hoteles listos. fake-flights: SMR sin vuelos, ADZ caído, segunda oferta +5 % al revalidar; apellido RECHAZO/PARCIAL/INCIERTO/OCUPADO. fake-hotels: Medellín (MDE) con FK-1 estable (OK y no reembolsable), FK-2 sólo paquete, FK-3 cargos en el hotel, FK-4 sube/baja 5 % en la revalidación del Book; apellido RECHAZO/INCIERTO/PENDIENTE; 7 adultos = búsqueda de 40 s; tope 2 niños por habitación. Su cuenta es una fila de provider_accounts del consolidador (seed.sql), sin secreto. Sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e. Faltan autos falsos.",
+      "estado": "listo",
+      "nota": "Vuelos y hoteles listos. fake-flights: SMR sin vuelos, ADZ caído, segunda oferta +5 % al revalidar; apellido RECHAZO/PARCIAL/INCIERTO/OCUPADO. fake-hotels: Medellín (MDE) con FK-1 estable (OK y no reembolsable), FK-2 sólo paquete, FK-3 cargos en el hotel, FK-4 sube/baja 5 % en la revalidación del Book; apellido RECHAZO/INCIERTO/PENDIENTE; 7 adultos = búsqueda de 40 s; tope 2 niños por habitación. Su cuenta es una fila de provider_accounts del consolidador (seed.sql), sin secreto. Sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e. Autos: AgentCarsProviderFactory entrega FakeCarsAdapter (apps/api/src/providers-fake/fake-cars.ts) con Bogotá, Medellín y Santa Marta (sin autos), tres autos en USD (el SUV +5 % al elegirlo, el compacto paga en destino) y apellido RECHAZO/INCIERTO/ESPERA; onHold queda en espera y se activa.",
       "donde": "apps/api/src/providers-fake"
     },
     "INF-7": {
@@ -121,10 +121,11 @@
     "AUT-05": {
       "fase": "corregido",
       "arreglo": "vps",
-      "prueba": "apps/api/src/cars/cars-book-net-price.test.ts",
-      "fecha": "2026-11-27",
+      "prueba": "apps/api/src/cars/cars-book-net-price.test.ts, apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "fecha": "2026-11-28",
       "hallazgo": "QA-H-29",
-      "nota": "El Book reserva con el neto que la API guardó en la selección; el del cuerpo sólo se compara (409 si difiere). Prueba unitaria; por HTTP sigue bloqueado (AgentCars no acepta la IP de la Mac)."
+      "nota": "El Book reserva con el neto que la API guardó en la selección; el del cuerpo sólo se compara. HTTP con la arrendadora falsa: un total tocado (1 USD) o el de la búsqueda → 409 CAR_PRICE_MISMATCH; el de la selección reserva.",
+      "corrida": "mac"
     },
     "TRV-06": {
       "cobertura": "parcial",
@@ -1663,6 +1664,43 @@
       "corrida": "mac",
       "hallazgo": "QA-H-69",
       "arreglo": "vps"
+    },
+    "AUT-01": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "Con la arrendadora falsa: sugerencias sin tildes (medellin → MDE), tres autos por la búsqueda, Santa Marta → lista vacía; en el navegador Bogotá de la lista y prepago trae los dos prepagos. Falta devolver en otro lugar y las fechas/horas pasadas en el formulario.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-02": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "nota": "HTTP: edad 0 o 120, correo sin dominio y apellido vacío → 400 en su campo. Falta en el navegador el aviso de conductor joven y la cuenta regresiva de 15 min.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-03": {
+      "fase": "parcial",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-70",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "HTTP: al momento → orden confirmada; en espera (onHold) y «on request» → pendiente; la de espera se activa (Confirmed). Rechazo de la arrendadora → 502 «no aceptó la reserva… No quedó hecha» (antes hablaba de la búsqueda); sin respuesta → «pudo quedar hecha». f62: «Confirmar ahora» → «Reserva confirmada». Falta que «en espera» no se ofrezca a < 48 h.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-04": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "nota": "HTTP: el SUV falso sube al elegirlo y reservar con el precio de la búsqueda → 409 CAR_PRICE_MISMATCH con el cotizado. Falta ver en el navegador el Antes/Ahora/Diferencia.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "HTTP: consultar por apellido (en minúsculas) y código, activar la de espera, cancelar (la orden queda cancelada); otra agencia con el mismo código → 404 «No encontramos esa reserva entre las de tu agencia». f62: «Gestionar reserva» la consulta y la cancela («Cancelada», «Reserva cancelada.»).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
     }
   },
   "hallazgos": {
@@ -2060,6 +2098,11 @@
       "estado": "en_vps",
       "fecha": "2026-11-28",
       "nota": "El total de POST /hotels/book sale como número también en las confirmadas y fallidas (hoteles-falsos.api.ts)."
+    },
+    "QA-H-70": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Prueba unitaria en agent-cars-errors.test.ts y HTTP en autos-falsos.api.ts."
     }
   },
   "ultimaCorrida": {

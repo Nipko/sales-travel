@@ -690,6 +690,16 @@
   "fecha": "2026-11-28"
  },
  {
+  "id": "QA-H-70",
+  "gravedad": "Baja",
+  "que": "Si la arrendadora rechazaba la confirmación de un auto (422), el panel decía «AgentCars no aceptó los datos de la búsqueda… busca de nuevo»: el mensaje no distinguía la reserva de la búsqueda ni decía que no quedó hecha",
+  "donde": "cars/agent-cars-errors.ts",
+  "casos": "AUT-03",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en agent-cars-errors.test.ts y HTTP en autos-falsos.api.ts.",
+  "fecha": "2026-11-28"
+ },
+ {
   "id": "QA-M-01",
   "gravedad": "Mejora",
   "que": "Llevar a la base la regla «lo que referencio es de mi agencia» (FK compuestas (tenant_id, id) o un trigger) en vez de chequearla en cada servicio. Cuándo: migración de la Ola 3",
