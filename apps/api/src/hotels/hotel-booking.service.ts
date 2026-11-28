@@ -1347,7 +1347,8 @@ export class HotelBookingService {
       ...this.base(run),
       status: order.status,
       providerBookingId: order.provider_order_id,
-      total: { amountMinor: order.total_amount, currency: order.currency },
+      // `total_amount` es BIGINT: pg lo entrega como texto aunque el tipo diga `number`.
+      total: { amountMinor: Number(order.total_amount), currency: order.currency },
     };
   }
 

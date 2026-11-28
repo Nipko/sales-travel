@@ -202,6 +202,28 @@ ON CONFLICT (tenant_id, user_id) DO UPDATE
    SET role = EXCLUDED.role, platform_supervised = EXCLUDED.platform_supervised,
        status = 'active', removed_at = NULL, removed_by = NULL;
 
+-- INF-4: el proveedor de hoteles falso (apps/api/src/providers-fake/fake-hotels.ts). Su cuenta es del
+-- consolidador y se hereda en su red; sin secreto, que el falso no descifra. Las órdenes la
+-- referencian por FK. El catálogo es Medellín con un hotel por perilla.
+INSERT INTO provider_accounts (id, tenant_id, provider_code, label, credentials_enc, config, is_inheritable, status)
+SELECT '00000000-0000-4000-8000-0000000fa4e1', id, 'fake-hotels', 'default', decode('00', 'hex'), '{}'::jsonb, true, 'active'
+  FROM tenants WHERE slug = 'e2e-consolidador'
+ON CONFLICT DO NOTHING;
+UPDATE provider_accounts SET status = 'active', is_inheritable = true
+ WHERE id = '00000000-0000-4000-8000-0000000fa4e1' AND (status <> 'active' OR NOT is_inheritable);
+
+INSERT INTO hotel_provider_city (provider_code, provider_city_code, country_code, name, name_norm, hotel_count)
+VALUES ('fake-hotels', 'MDE', 'CO', 'Medellín', 'medellin', 4)
+ON CONFLICT (provider_code, provider_city_code) DO UPDATE SET hotel_count = EXCLUDED.hotel_count;
+
+INSERT INTO hotel_inventory (provider_code, hotel_id, provider_city_code, country_code, name, stars, latitude, longitude, address, active)
+VALUES
+  ('fake-hotels', 'FK-1', 'MDE', 'CO', 'Hotel Falso Estable', 4, 6.2087, -75.5679, 'Calle 10 # 40-20, El Poblado', true),
+  ('fake-hotels', 'FK-2', 'MDE', 'CO', 'Hotel Falso Paquete', 3, 6.2101, -75.5712, 'Carrera 43A # 1-50, El Poblado', true),
+  ('fake-hotels', 'FK-3', 'MDE', 'CO', 'Hotel Falso Cargos', 3, 6.2442, -75.5912, 'Calle 33 # 65-10, Laureles', true),
+  ('fake-hotels', 'FK-4', 'MDE', 'CO', 'Hotel Falso Cambia', 5, 6.2518, -75.5884, 'Carrera 70 # 44-30, Laureles', true)
+ON CONFLICT (provider_code, hotel_id) DO UPDATE SET active = true, provider_city_code = EXCLUDED.provider_city_code;
+
 -- Estados de los casos especiales (después de dejar todo activo arriba).
 UPDATE users SET status = 'suspended' WHERE email = 'api-suspendido@e2e.test';
 UPDATE users SET password_reset_required_at = now()

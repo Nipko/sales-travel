@@ -32,7 +32,7 @@
   "desbloquea": "Venta completa en CI (VUE, CHK, POS, HOT, AUT, PAQ)",
   "ola": 4,
   "estado": "en_curso",
-  "nota": "Vuelos listo: fake-flights (apps/api/src/providers-fake) sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e (si no, el arranque falla), ofertas de prueba y perillas (SMR sin vuelos, ADZ caído, segunda oferta +5 % una vez al revalidar; apellido RECHAZO/PARCIAL/INCIERTO). Faltan hoteles y autos falsos.",
+  "nota": "Vuelos y hoteles listos. fake-flights: SMR sin vuelos, ADZ caído, segunda oferta +5 % al revalidar; apellido RECHAZO/PARCIAL/INCIERTO/OCUPADO. fake-hotels: Medellín (MDE) con FK-1 estable (OK y no reembolsable), FK-2 sólo paquete, FK-3 cargos en el hotel, FK-4 sube/baja 5 % en la revalidación del Book; apellido RECHAZO/INCIERTO/PENDIENTE; 7 adultos = búsqueda de 40 s; tope 2 niños por habitación. Su cuenta es una fila de provider_accounts del consolidador (seed.sql), sin secreto. Sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e. Faltan autos falsos.",
   "donde": "apps/api/src/providers-fake"
  },
  {

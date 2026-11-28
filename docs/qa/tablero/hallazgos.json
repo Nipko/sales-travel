@@ -680,6 +680,16 @@
   "fecha": "2026-11-28"
  },
  {
+  "id": "QA-H-69",
+  "gravedad": "Baja",
+  "que": "POST /hotels/book devolvía el total de una reserva confirmada o fallida con amountMinor como texto («50000000»): la orden lo guarda en BIGINT y el resumen lo pasaba sin convertir; la pendiente salía como número",
+  "donde": "hotels/hotel-booking.service.ts",
+  "casos": "HOT-12",
+  "estado": "en_vps",
+  "nota": "El total de POST /hotels/book sale como número también en las confirmadas y fallidas (hoteles-falsos.api.ts).",
+  "fecha": "2026-11-28"
+ },
+ {
   "id": "QA-M-01",
   "gravedad": "Mejora",
   "que": "Llevar a la base la regla «lo que referencio es de mi agencia» (FK compuestas (tenant_id, id) o un trigger) en vez de chequearla en cada servicio. Cuándo: migración de la Ola 3",

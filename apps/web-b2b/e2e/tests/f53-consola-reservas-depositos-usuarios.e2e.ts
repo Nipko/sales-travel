@@ -103,7 +103,8 @@ async function pasarStepUp(page: Page, listo: ReturnType<Page['getByText']>): Pr
  */
 async function elegirAccion(page: Page, fila: Locator, item: string): Promise<void> {
   await expect(async () => {
-    await page.keyboard.press('Escape');
+    // Sólo con un menú abierto: con el foco en el buscador (type=search), Escape lo vacía.
+    if (await page.getByRole('menu').isVisible()) await page.keyboard.press('Escape');
     await fila.getByRole('button', { name: /^Acciones sobre / }).click({ timeout: 5_000 });
     await page.getByRole('menuitem', { name: item }).click({ timeout: 5_000 });
   }).toPass({ timeout: 45_000 });
