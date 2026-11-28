@@ -86,6 +86,11 @@ const BOOK_PERMITIDO: Readonly<
     veces: 1,
     motivo: 'el envoltorio de TBO delegando el puerto neutral en su ACL',
   },
+  'providers-fake/fake-hotels.ts': {
+    veces: 1,
+    motivo:
+      '`bookWithContext` del proveedor falso (sólo E2E) delegando en su propio `book`; lo llama la saga con órdenes',
+  },
 };
 
 describe('ninguna ruta reserva en TBO sin orden detrás', () => {

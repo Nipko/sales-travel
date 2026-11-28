@@ -32,7 +32,7 @@
     },
     "INF-4": {
       "estado": "en_curso",
-      "nota": "Vuelos listo: fake-flights (apps/api/src/providers-fake) sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e (si no, el arranque falla), ofertas de prueba y perillas (SMR sin vuelos, ADZ caído, segunda oferta +5 % una vez al revalidar; apellido RECHAZO/PARCIAL/INCIERTO). Faltan hoteles y autos falsos.",
+      "nota": "Vuelos y hoteles listos. fake-flights: SMR sin vuelos, ADZ caído, segunda oferta +5 % al revalidar; apellido RECHAZO/PARCIAL/INCIERTO/OCUPADO. fake-hotels: Medellín (MDE) con FK-1 estable (OK y no reembolsable), FK-2 sólo paquete, FK-3 cargos en el hotel, FK-4 sube/baja 5 % en la revalidación del Book; apellido RECHAZO/INCIERTO/PENDIENTE; 7 adultos = búsqueda de 40 s; tope 2 niños por habitación. Su cuenta es una fila de provider_accounts del consolidador (seed.sql), sin secreto. Sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e. Faltan autos falsos.",
       "donde": "apps/api/src/providers-fake"
     },
     "INF-7": {
@@ -1146,9 +1146,9 @@
       "corrida": "mac"
     },
     "HOT-08": {
-      "fase": "parcial",
-      "prueba": "apps/web-b2b/src/app/(app)/hoteles/checkout/_components/guest-form-view.test.ts",
-      "nota": "Cubierto por pruebas unitarias (guest-form-view, booking-view GUESTS_INVALID → campos, book.request.builder de TBO y hotel-booking-errors). El E2E necesita hoteles falsos (INF-4): GUESTS_INVALID corre después del prebook, y un prebookRef inventado se frena antes.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts, apps/web-b2b/e2e/tests/f61-hoteles-falsos.e2e.ts",
+      "nota": "HTTP: nombre con números o dos huéspedes iguales → 400 GUESTS_INVALID con rooms.0.guests.N.campo. f61: «El nombre no puede tener números.» y José/Jose → «Hay otro huésped con el mismo nombre y apellido…» en su campo, sin reservar.",
       "fecha": "2026-11-28",
       "corrida": "mac"
     },
@@ -1401,9 +1401,9 @@
       "corrida": "mac"
     },
     "CAR-12": {
-      "fase": "parcial",
-      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts",
-      "nota": "HTTP: motivo corto → 400; la propia agencia → 403 BOOKING_PERMISSIONS_FINANCIER_REQUIRED; el consolidador bloquea, la sub-agencia lo hereda y se vuelve a permitir. El bloqueo sólo aplica a hoteles (NON_REFUNDABLE_BLOCKED) y el stack no tiene hoteles falsos (INF-4): falta la mitad E.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts, apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: motivo corto → 400; la propia agencia → 403 BOOKING_PERMISSIONS_FINANCIER_REQUIRED; el consolidador bloquea, la sub-agencia lo hereda y se vuelve a permitir. Mitad E con el falso de hoteles: bloqueadas por el consolidador, una no reembolsable aceptada → 403 NON_REFUNDABLE_BLOCKED.",
       "fecha": "2026-11-28",
       "corrida": "mac"
     },
@@ -1633,6 +1633,36 @@
       "nota": "/api/health responde 503 {status:'fail', checks:{db:'fail'}} si el ping a la base falla (health.controller). Probarlo exige apagar el Postgres del stack, que tumba todas las pruebas en paralelo y quizá la API (el pool no tiene manejador de error): queda como prueba manual. El deploy espera /api/health (deploy.yml).",
       "fecha": "2026-11-28",
       "corrida": "mac"
+    },
+    "HOT-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: con 3 niños en una habitación, fake-hotels (tope 2) sale skipped/occupancy-limits «Admite hasta 2 niños por habitación.» y los demás proveedores siguen.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-10": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP con el falso: sólo paquete → 409 PACKAGE_ONLY_RATE; cargos en el hotel y no reembolsable sin aceptar → 400; total aceptado distinto → 409 ACCEPTED_TOTAL_MISMATCH; aceptados → 201; PreBook a < 30 s de vencer (perilla 7 adultos, búsqueda de 40 s) → 409 PREBOOK_EXPIRED.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-11": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts, apps/web-b2b/e2e/tests/f61-hoteles-falsos.e2e.ts",
+      "nota": "HTTP: SUBE → 409 PRICE_INCREASED con details (acceptedTotal, currentTotal, prebookRef) y con el precio nuevo reserva; BAJA → 201 con PRICE_DECREASED. f61: «Acepto el precio nuevo de …» y «Reserva confirmada» por 682.500,00 COP.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-12": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: la misma Idempotency-Key → 409 duplicateRequest con la orden de la primera y una sola orden; PENDIENTE e INCIERTO → 202 pending; RECHAZO → 201 failed provider-rejected. Falta ver en el navegador el «Verificando con el proveedor…» de un 202.",
+      "fecha": "2026-11-28",
+      "corrida": "mac",
+      "hallazgo": "QA-H-69",
+      "arreglo": "vps"
     }
   },
   "hallazgos": {
@@ -2025,6 +2055,11 @@
       "estado": "en_vps",
       "fecha": "2026-11-28",
       "nota": "Reenviar sólo en confirmadas o emitidas (prueba unitaria y f60); «Falta 1 dato» en singular."
+    },
+    "QA-H-69": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El total de POST /hotels/book sale como número también en las confirmadas y fallidas (hoteles-falsos.api.ts)."
     }
   },
   "ultimaCorrida": {
