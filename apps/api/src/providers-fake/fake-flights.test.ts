@@ -77,7 +77,9 @@ describe('FakeFlightsAdapter — perillas', () => {
     const p = await a.priceOffer(tocada, criteria('MDE'), CTX);
     expect(p.offer.total.amountMinor).toBe(fija!.total.amountMinor);
     const inventada = { ...fija!, provider: { ...fija!.provider, offerRef: 'FAKE-FIJO-nada' } };
-    await expect(a.priceOffer(inventada, criteria('MDE'), CTX)).rejects.toThrow(/ya no existe/);
+    await expect(a.priceOffer(inventada, criteria('MDE'), CTX)).rejects.toThrow(
+      /ya no está disponible/,
+    );
   });
 
   it('reserva según el apellido: confirmada, rechazada, parcial o incierta', async () => {

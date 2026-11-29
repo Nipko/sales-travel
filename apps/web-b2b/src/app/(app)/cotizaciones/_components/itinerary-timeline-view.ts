@@ -348,7 +348,8 @@ export function buildTimeline(
           ...point(last.arrivalAt, last.destination),
           dayOffset: calendarDayOffset(first.departureAt, last.arrivalAt),
         },
-        longDate: flightDate(first.departureAt, 'long'),
+        // Sólo la primera letra: en castellano «de» y el mes van en minúscula (QA-H-71).
+        longDate: capitalizeFirst(flightDate(first.departureAt, 'long')),
         durationMinutes: duration,
         stops: Math.max(leg.stops ?? 0, leg.segments.length - 1),
         items,
@@ -382,4 +383,8 @@ export function travelDates(legs: readonly Pick<TimelineLegView, 'departure'>[])
   return legs.length > 1 && last.departure.date !== first.departure.date
     ? `${first.departure.date} – ${last.departure.date}`
     : first.departure.date;
+}
+
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }

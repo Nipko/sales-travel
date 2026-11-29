@@ -1701,6 +1701,50 @@
       "nota": "HTTP: consultar por apellido (en minúsculas) y código, activar la de espera, cancelar (la orden queda cancelada); otra agencia con el mismo código → 404 «No encontramos esa reserva entre las de tu agencia». f62: «Gestionar reserva» la consulta y la cancela («Cancelada», «Reserva cancelada.»).",
       "fecha": "2026-11-28",
       "corrida": "mac"
+    },
+    "VUE-02": {
+      "fase": "parcial",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-71",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "Con el falso: paso 1 «Ida y vuelta desde», «Elegir ida», paso 2 con «Cambiar ida» y el aviso de que el proveedor no ancla, «Elegir vuelta y continuar» → cotización con los dos trayectos. La mitad R (Anchored Search de Sabre) sigue pendiente de CERT. La fecha larga del trayecto decía «Jueves, 28 De Enero De 2027» (QA-H-71).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "El tramo 2 (y el 3 al agregarlo) sale de donde llegó el anterior; mismo origen y destino → «El tramo 2 tiene el mismo origen y destino.»; el calendario del tramo 2 no ofrece días antes del 1 y mover el 1 después → «El tramo 2 no puede salir antes que el tramo 1.»; «Quitar el tramo 3»; la búsqueda trae vuelos.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-09": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "«Más barato» pone primero el de escala y «Más rápido» el directo; el filtro Directo deja 1 vuelo y Cualquiera vuelve a 2; «Por hora de salida» queda presionado. Faltan aerolíneas, franjas, duración, equipaje, aeropuertos excluidos y precio máximo (el falso trae una sola aerolínea).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-03": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "Al abrir la cotización revalida y dice «Precio confirmado». Falta que pasados 5 min «Reservar» revalide antes de reservar.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-21": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f64-cotizacion-vencida-y-postventa-hotel.e2e.ts",
+      "nota": "Vigencia del proveedor vencida y tarifa que el proveedor ya no tiene: «Precio expirado», «Precio vencido el …» y «La tarifa ya no está disponible en el proveedor. Vuelve a buscar.»; reservar igual no crea orden. El falso devuelve ahora 410 con motivo (antes un 500 «error inesperado»).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "POS-16": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f64-cotizacion-vencida-y-postventa-hotel.e2e.ts",
+      "nota": "Con el hotel falso: la ficha baja voucher-hotel-N.pdf, «Cancelar reserva» muestra «Penalidad estimada · Sin cargo», confirma «Reserva cancelada. El proveedor confirmó la cancelación.» y la ficha pasa a «Cancelada» (HCN «No disponible»). La mitad R (TBO) sigue bloqueada por Q-31.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
     }
   },
   "hallazgos": {
@@ -2103,6 +2147,11 @@
       "estado": "en_vps",
       "fecha": "2026-11-28",
       "nota": "Prueba unitaria en agent-cars-errors.test.ts y HTTP en autos-falsos.api.ts."
+    },
+    "QA-H-71": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Prueba unitaria en itinerary-timeline-view.test.ts."
     }
   },
   "ultimaCorrida": {
