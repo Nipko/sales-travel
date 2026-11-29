@@ -39,6 +39,7 @@ import type {
  * - reserva según el apellido del primer pasajero: RECHAZO → rechazo cierto (FAILED, sin PNR),
  *   PARCIAL → PARTIAL con un ítem caído, INCIERTO → el proveedor no contesta (desenlace incierto),
  *   OCUPADO → el pedido no sale (`sentToProvider: false`, como la cola de Sabre llena: 429 reintentable);
+ *   NOCANCELA → se confirma, pero su cancelación no contesta (desenlace incierto);
  *   cualquier otro → confirmada.
  */
 export const FAKE_FLIGHTS_CODE = 'fake-flights';
@@ -50,6 +51,7 @@ export const FAKE_KNOBS = {
   partialSurname: 'PARCIAL',
   uncertainSurname: 'INCIERTO',
   busySurname: 'OCUPADO',
+  uncertainCancelSurname: 'NOCANCELA',
 } as const;
 
 /** ¿El proveedor falso se registra? Lanza si lo piden fuera del stack E2E. */
@@ -142,7 +144,10 @@ function paxTotal(criteria: FlightSearchCriteria): number {
 
 export class FakeFlightsAdapter implements FlightProviderAdapter {
   /** Lo que se reservó en este proceso: la relectura y la cancelación lo consultan. */
-  private readonly orders = new Map<string, { status: string; pnr: string }>();
+  private readonly orders = new Map<
+    string,
+    { status: string; pnr: string; cancelHangs?: boolean }
+  >();
   /**
    * Las ofertas que se dieron, por referencia: la revalidación sale de acá y no de lo que manda el
    * cliente, como en un proveedor real (CHK-06: un total tocado en el navegador no pasa).
@@ -290,7 +295,11 @@ export class FakeFlightsAdapter implements FlightProviderAdapter {
         compensation: { cancellableItemIds: ['1'] },
       });
     }
-    this.orders.set(orderId, { status: 'CONFIRMED', pnr });
+    this.orders.set(orderId, {
+      status: 'CONFIRMED',
+      pnr,
+      ...(surname === FAKE_KNOBS.uncertainCancelSurname ? { cancelHangs: true } : {}),
+    });
     return Promise.resolve({
       outcome: 'CONFIRMED',
       orderId,
@@ -312,6 +321,9 @@ export class FakeFlightsAdapter implements FlightProviderAdapter {
 
   cancelOrder(orderId: string, _ctx: SearchContext): Promise<OrderCancelResult> {
     const o = this.orders.get(orderId);
+    if (o?.cancelHangs === true) {
+      return Promise.reject(new Error('fake-flights: el proveedor no contestó la cancelación'));
+    }
     if (o === undefined)
       return Promise.resolve({ success: false, warnings: [], error: 'no existe' });
     o.status = 'CANCELLED';

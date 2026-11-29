@@ -710,6 +710,36 @@
   "fecha": "2026-11-28"
  },
  {
+  "id": "QA-H-72",
+  "gravedad": "Media",
+  "que": "Cartera B2B → «Reservas retenidas» salía siempre vacía: GET /orders devolvía totalAmount como texto (BIGINT) y el panel descarta las órdenes sin total numérico, así que ninguna agencia podía «Cancelar y liberar» desde ahí. Lo mismo en el total de los correos de confirmación",
+  "donde": "orders/orders.controller.ts, orders/order-confirmation*.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "f66 comprueba que /orders trae el total como número y que la reserva aparece en «Reservas retenidas».",
+  "fecha": "2026-11-29"
+ },
+ {
+  "id": "QA-H-73",
+  "gravedad": "Baja",
+  "que": "En «Reservas retenidas» una reserva de vuelo decía «Pasajeros» en vez de los nombres: se leían firstName/lastName y los vuelos guardan givenName/surname",
+  "donde": "lib/held-orders.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en held-orders.test.ts y f66.",
+  "fecha": "2026-11-29"
+ },
+ {
+  "id": "QA-H-74",
+  "gravedad": "Baja",
+  "que": "«Cancelar y liberar» con el proveedor sin respuesta (timeout, 5xx) respondía 400 y el panel decía «No se canceló la reserva.», aunque la cancelación pudo quedar hecha; ahora es 502 PORTFOLIO_CANCEL_UNCONFIRMED y el panel pide revisarla antes de reintentar",
+  "donde": "portfolios/portfolios.service.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA).",
+  "fecha": "2026-11-29"
+ },
+ {
   "id": "QA-M-01",
   "gravedad": "Mejora",
   "que": "Llevar a la base la regla «lo que referencio es de mi agencia» (FK compuestas (tenant_id, id) o un trigger) en vez de chequearla en cada servicio. Cuándo: migración de la Ola 3",
