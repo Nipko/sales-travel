@@ -1,4 +1,4 @@
-import { NotFoundException } from '@nestjs/common';
+import { GoneException, NotFoundException } from '@nestjs/common';
 import type { Itinerary, Offer, Segment } from '@sales-travel/canonical';
 import type {
   FlightSearchCriteria,
@@ -215,7 +215,10 @@ export class FakeFlightsAdapter implements FlightProviderAdapter {
     // no la vuelve a subir (si no, «Aceptar y reservar» chocaría siempre con otro precio).
     const original = this.given.get(offer.provider.offerRef);
     if (original === undefined) {
-      return Promise.reject(new Error('fake-flights: la oferta ya no existe; vuelve a buscar'));
+      // Como Sabre o LATAM con una oferta vencida: un rechazo con motivo, no un 500 sin explicar.
+      return Promise.reject(
+        new GoneException('La tarifa ya no está disponible en el proveedor. Vuelve a buscar.'),
+      );
     }
     if (!offer.provider.offerRef.startsWith('FAKE-CAMBIA-')) {
       return Promise.resolve({ offer: original, priceChanged: false, warnings: [] });
