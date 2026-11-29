@@ -1745,6 +1745,22 @@
       "nota": "Con el hotel falso: la ficha baja voucher-hotel-N.pdf, «Cancelar reserva» muestra «Penalidad estimada · Sin cargo», confirma «Reserva cancelada. El proveedor confirmó la cancelación.» y la ficha pasa a «Cancelada» (HCN «No disponible»). La mitad R (TBO) sigue bloqueada por Q-31.",
       "fecha": "2026-11-28",
       "corrida": "mac"
+    },
+    "INI-01": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f65-panel-hoy.e2e.ts",
+      "nota": "Con reservas del vuelo falso y fechas movidas en la base: plazo de emisión vencido (primero, y lleva a la reserva), plazo de menos de 24 h, más de 30 min en creación, reserva fallida, cotización por vencer y cartera COP suspendida aparecen en «Hoy». El vacío lo cubre la prueba unitaria (en el stack siempre falla algún proveedor real). Proveedor en pausa: no hay cómo pausarlo desde la prueba.",
+      "fecha": "2026-11-29",
+      "corrida": "mac"
+    },
+    "CAR-11": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-72",
+      "prueba": "apps/web-b2b/e2e/tests/f66-cartera-cancelar-y-liberar.e2e.ts",
+      "nota": "Como admin de la agencia, sobre un vuelo falso retenido y pendiente: «Cancelar y liberar» → «Cancelación confirmada por el proveedor y saldo retenido liberado.», el saldo vuelve y la orden queda cancelada; si el proveedor no contesta (NOCANCELA) → «No pudimos confirmar cómo quedó la reserva… Revisa la reserva en Mis Reservas antes de reintentar.» y el saldo sigue retenido. «Reservas retenidas» salía siempre vacía (QA-H-72), los vuelos decían «Pasajeros» (QA-H-73) y la cancelación sin respuesta se informaba como rechazo cierto (QA-H-74).",
+      "fecha": "2026-11-29",
+      "corrida": "mac"
     }
   },
   "hallazgos": {
@@ -2152,6 +2168,21 @@
       "estado": "en_vps",
       "fecha": "2026-11-28",
       "nota": "Prueba unitaria en itinerary-timeline-view.test.ts."
+    },
+    "QA-H-72": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "f66 comprueba que /orders trae el total como número y que la reserva aparece en «Reservas retenidas»."
+    },
+    "QA-H-73": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "Prueba unitaria en held-orders.test.ts y f66."
+    },
+    "QA-H-74": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA)."
     }
   },
   "ultimaCorrida": {

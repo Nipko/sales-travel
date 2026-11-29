@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { OrdersService } from '../orders/orders.service.js';
@@ -197,13 +197,16 @@ describe('PortfoliosService — acciones sobre reservas retenidas', () => {
     expect(h.balance()).toBe(500_000 - HELD);
   });
 
-  it('un error del proveedor al cancelar tampoco libera', async () => {
+  it('un error del proveedor al cancelar tampoco libera, y es incierto (502), no un rechazo', async () => {
     const h = harness();
     h.cancelOrder.mockRejectedValueOnce(new Error('timeout'));
 
-    await expect(h.service.rejectBooking(TENANT, ORDER, ADMIN)).rejects.toThrow(
-      /No fue posible confirmar la cancelación/i,
-    );
+    const err = await h.service.rejectBooking(TENANT, ORDER, ADMIN).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadGatewayException);
+    expect((err as BadGatewayException).getResponse()).toMatchObject({
+      reason: 'PORTFOLIO_CANCEL_UNCONFIRMED',
+      message: expect.stringMatching(/No fue posible confirmar la cancelación/i) as unknown,
+    });
     expect(h.settles()).toHaveLength(0);
   });
 

@@ -33,8 +33,9 @@ export function passengerNames(passengers: unknown): string {
   const names = list
     .map((p) => {
       const r = asRecord(p);
-      const first = typeof r?.['firstName'] === 'string' ? r['firstName'].trim() : '';
-      const last = typeof r?.['lastName'] === 'string' ? r['lastName'].trim() : '';
+      // Hotel y autos guardan firstName/lastName; vuelos, givenName/surname (QA-H-73).
+      const first = textOf(r?.['firstName']) || textOf(r?.['givenName']);
+      const last = textOf(r?.['lastName']) || textOf(r?.['surname']);
       return `${first} ${last}`.trim();
     })
     .filter((n) => n !== '');
@@ -67,4 +68,8 @@ export function heldOrdersOf(value: unknown): HeldOrder[] {
       },
     ];
   });
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
 }

@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
 import type { Money } from '@sales-travel/canonical';
 import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
@@ -418,10 +418,15 @@ export class PortfoliosService {
         }
       } catch (error) {
         if (error instanceof BadRequestException) throw error;
-        throw new BadRequestException(
-          'No fue posible confirmar la cancelación con el proveedor. No se liberó el saldo ni ' +
+        // Sin respuesta (timeout, 5xx): la cancelación pudo quedar hecha del lado del proveedor. No
+        // es un «no se canceló» cierto: un 502 hace que el panel pida revisar la reserva antes de
+        // reintentar (QA-H-74).
+        throw new BadGatewayException({
+          message:
+            'No fue posible confirmar la cancelación con el proveedor. No se liberó el saldo ni ' +
             'se cambió el estado de la reserva.',
-        );
+          reason: 'PORTFOLIO_CANCEL_UNCONFIRMED',
+        });
       }
     }
 

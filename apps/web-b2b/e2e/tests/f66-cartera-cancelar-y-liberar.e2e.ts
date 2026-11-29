@@ -1,0 +1,97 @@
+import { expect, test, type Page } from '@playwright/test';
+import { como, sql } from '../api/support/cliente';
+import { storageStateFile } from '../support/auth';
+import { prepararRedParaVender } from '../support/venta';
+import { reservaDeVueloFalso } from '../support/vuelo-falso';
+
+/**
+ * Tanda 41 en el navegador (docs/qa/01 §5 CAR): CAR-11, «Cancelar y liberar» una reserva retenida
+ * desde Cartera B2B, con el vuelo falso. «Reservas retenidas» lista las órdenes pendientes de emitir
+ * que retienen saldo: la reserva se retiene por HTTP y se deja pendiente, como una real a la espera
+ * de la emisión.
+ *
+ * - QA-H-72: la lista salía siempre vacía porque `GET /orders` mandaba el total como texto.
+ * - QA-H-73: la tarjeta decía «Pasajeros» en vez de los nombres de un vuelo.
+ * - El proveedor confirma la cancelación: el aviso lo dice y el saldo vuelve.
+ * - El proveedor no contesta (apellido NOCANCELA): «No pudimos confirmar cómo quedó la reserva…» y
+ *   el saldo sigue retenido.
+ */
+test.skip(process.env['E2E_REAL'] === '1', 'el proveedor falso sólo vive en el stack E2E');
+// Cancelar y liberar es de quien administra la agencia (lib/wallet-access).
+test.use({ storageState: storageStateFile('adminA') });
+
+async function retenida(apellido: string): Promise<{ id: string; numero: number }> {
+  const api = await como('vendedorA');
+  const id = (await reservaDeVueloFalso(api, apellido))!;
+  const retener = await api.post('/portfolios/hold-booking', { orderId: id });
+  expect(retener.status, retener.text.slice(0, 200)).toBeLessThan(300);
+  const [o] = await sql<{ order_number: number }>(
+    `UPDATE orders SET status = 'pending' WHERE id = $1 RETURNING order_number`,
+    [id],
+  );
+  // QA-H-72: el total salía como texto y la Cartera descartaba la orden de «Reservas retenidas».
+  const lista = await api.get<{ orders: { id: string; totalAmount: unknown }[] }>('/orders');
+  expect(typeof lista.body.orders.find((x) => x.id === id)?.totalAmount).toBe('number');
+  return { id, numero: Number(o!.order_number) };
+}
+
+async function saldoCop(): Promise<number> {
+  const [w] = await sql<{ saldo: string }>(
+    `SELECT p.balance_minor::text AS saldo
+       FROM agency_portfolios p JOIN tenants t ON t.id = p.tenant_id
+      WHERE t.slug = 'e2e-agencia-a' AND p.currency = 'COP'`,
+  );
+  return Number(w?.saldo);
+}
+
+async function cancelarYLiberar(page: Page, numero: number): Promise<void> {
+  await page.goto('/carteras');
+  await page.getByRole('tab', { name: 'Reservas retenidas' }).click();
+  const fila = page
+    .locator('li, tr, article')
+    .filter({ hasText: `#${String(numero)}` })
+    .first();
+  await expect(fila).toBeVisible({ timeout: 30_000 });
+  // QA-H-73: antes decía «Pasajeros» en vez de los nombres de un vuelo.
+  await expect(fila).toContainText('Prueba ');
+  await fila.getByRole('button', { name: 'Cancelar y liberar' }).click();
+  await page
+    .getByRole('alertdialog')
+    .or(page.getByRole('dialog', { name: 'Cancelar la reserva y liberar el saldo' }))
+    .getByRole('button', { name: 'Cancelar y liberar' })
+    .click();
+}
+
+test.describe('Cartera B2B · cancelar y liberar', { tag: '@desktop' }, () => {
+  test.setTimeout(120_000);
+
+  test.beforeAll(async () => {
+    await prepararRedParaVender();
+  });
+
+  test('CAR-11 con la cancelación confirmada, el saldo vuelve', async ({ page }) => {
+    const antes = await saldoCop();
+    const { id, numero } = await retenida('Liberar');
+    expect(await saldoCop(), 'retiene').toBeLessThan(antes);
+    await cancelarYLiberar(page, numero);
+    await expect(
+      page.getByText('Cancelación confirmada por el proveedor y saldo retenido liberado.'),
+    ).toBeVisible({ timeout: 30_000 });
+    await expect.poll(saldoCop, { timeout: 20_000 }).toBe(antes);
+    const [o] = await sql<{ status: string }>('SELECT status FROM orders WHERE id = $1', [id]);
+    expect(o?.status).toBe('cancelled');
+  });
+
+  test('CAR-11 si el proveedor no contesta, avisa revisar y no libera', async ({ page }) => {
+    const { numero } = await retenida('NoCancela');
+    const retenido = await saldoCop();
+    await cancelarYLiberar(page, numero);
+    await expect(page.getByText('No pudimos confirmar cómo quedó la reserva.')).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      page.getByText(/Revisa la reserva en Mis Reservas antes de reintentar\.$/),
+    ).toBeVisible();
+    expect(await saldoCop(), 'el saldo sigue retenido').toBe(retenido);
+  });
+});

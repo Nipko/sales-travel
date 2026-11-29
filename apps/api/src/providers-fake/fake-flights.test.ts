@@ -106,6 +106,12 @@ describe('FakeFlightsAdapter — perillas', () => {
     expect(await a.retrieveForDisplay(ok.orderId!, CTX)).toMatchObject({ status: 'CANCELLED' });
   });
 
+  it('NOCANCELA: se confirma, pero la cancelación no contesta', async () => {
+    const ok = await a.createOrder(reserva('NoCancela'), CTX);
+    expect(ok.outcome).toBe('CONFIRMED');
+    await expect(a.cancelOrder(ok.orderId!, CTX)).rejects.toThrow(/no contestó la cancelación/);
+  });
+
   it('el factory entrega siempre el mismo adapter, como cuenta de pruebas', async () => {
     const f = new FakeFlightsFactory();
     const r1 = await f.resolveForTenant(CTX.tenantId);

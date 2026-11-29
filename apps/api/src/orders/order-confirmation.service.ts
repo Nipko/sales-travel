@@ -60,7 +60,7 @@ export class OrderConfirmationService {
           searchCriteria: order.search_criteria,
           selectedOffer: order.selected_offer,
           passengers: order.passengers,
-          totalAmount: order.total_amount,
+          totalAmount: Number(order.total_amount),
           currency: order.currency,
           brand,
         })

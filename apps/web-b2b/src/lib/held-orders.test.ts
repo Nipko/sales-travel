@@ -45,6 +45,15 @@ describe('passengerNames', () => {
     );
   });
 
+  it('QA-H-73: los pasajeros de vuelos (givenName/surname) también tienen nombre', () => {
+    expect(
+      passengerNames([
+        { paxId: 'ADT_1', givenName: 'Prueba', surname: 'Liberar' },
+        { givenName: 'Luz', surname: 'Pérez' },
+      ]),
+    ).toBe('Prueba Liberar, Luz Pérez');
+  });
+
   it('sin nombres legibles, "Pasajeros"', () => {
     expect(passengerNames('{roto')).toBe('Pasajeros');
     expect(passengerNames(undefined)).toBe('Pasajeros');

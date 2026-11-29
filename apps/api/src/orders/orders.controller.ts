@@ -739,7 +739,8 @@ export class OrdersController {
       // El documento y el viajero frecuente, enmascarados: el navegador no los necesita enteros.
       passengers: publicOrderPassengers(row.passengers),
       contactInfo: row.contact_info,
-      totalAmount: row.total_amount,
+      // BIGINT: pg lo entrega como texto; la Cartera descartaba las reservas retenidas (QA-H-72).
+      totalAmount: Number(row.total_amount),
       currency: row.currency,
       orderNumber: row.order_number,
       errorMessage: row.error_message,
