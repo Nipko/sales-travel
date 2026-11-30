@@ -92,7 +92,10 @@ function registry(
 function despegarSinCuenta(): DespegarHotelsProviderFactory {
   const resolve = (): Promise<ResolvedProviderAccount> =>
     Promise.reject(new NotFoundException('sin cuenta'));
-  return new DespegarHotelsProviderFactory({ resolve } as unknown as ProviderCredentialsService);
+  return new DespegarHotelsProviderFactory({
+    resolve,
+    ownerTenantType: () => Promise.resolve('consolidator' as const),
+  } as unknown as ProviderCredentialsService);
 }
 
 describe('HotelProviderRegistry', () => {
@@ -316,6 +319,7 @@ describe('HotelProviderRegistry', () => {
       };
       const despegar = new DespegarHotelsProviderFactory({
         resolve: () => Promise.resolve(cuenta),
+        ownerTenantType: () => Promise.resolve('consolidator' as const),
       } as unknown as ProviderCredentialsService);
 
       const { active, unavailable } = await registry([despegar]).forTenant(TENANT);

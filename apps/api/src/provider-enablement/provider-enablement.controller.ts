@@ -37,6 +37,7 @@ import {
   type PlatformProviderView,
   type TenantProvidersView,
 } from './provider-enablement.service.js';
+import { KillSwitchNoticeService } from './kill-switch-notice.service.js';
 import { ProviderHealthService, type ProviderHealthView } from './provider-health.service.js';
 
 /**
@@ -95,6 +96,7 @@ export class ProviderEnablementController implements OnModuleInit {
     private readonly network: NetworkService,
     private readonly health: ProviderHealthService,
     private readonly supervision: SupervisionService,
+    private readonly killSwitchNotice: KillSwitchNoticeService,
   ) {}
 
   onModuleInit(): void {
@@ -155,7 +157,18 @@ export class ProviderEnablementController implements OnModuleInit {
     @Body(new ZodValidationPipe(SetKillSwitchSchema)) dto: SetKillSwitchDto,
   ): Promise<ProviderHealthView> {
     const actor = await this.assertSuperadmin(userId);
-    return this.health.setKillSwitch(actor, code, dto);
+    const view = await this.health.setKillSwitch(actor, code, dto);
+    // Sin puerta a propósito (QA-M-08): es un freno de emergencia. Si lo apagó un supervisado, los
+    // plenos se enteran en el momento; volver a prenderlo sí pasa por su aprobación.
+    if ((await this.supervision.standing(actor)) === 'supervised') {
+      this.killSwitchNotice.notify({
+        actorUserId: actor,
+        providerCode: code,
+        level: dto.level,
+        reason: dto.reason,
+      });
+    }
+    return view;
   }
 
   /** Levanta el apagado del panel. El de la variable PROVIDERS_DISABLED se quita desplegando (409). */

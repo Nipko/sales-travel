@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -114,6 +115,27 @@ function inUseMessage(change: ProviderAccountRelease, activeOrders: number): str
  * proveedor deja leerlas y cancelarlas (RF-29 CA 2; D-TBO-28 A). Rotar la contraseña del mismo
  * usuario sí se puede.
  */
+/**
+ * Proveedores cuya cuenta sólo puede ser de la plataforma o de un consolidador (`tenants.tenant_type`,
+ * que fija el superadmin). Despegar: decisión del founder del 2026-11-30 (QA-M-05). Las agencias de
+ * su red heredan la del consolidador y no pueden cargar una propia.
+ */
+export const CONSOLIDATOR_ONLY_PROVIDERS: ReadonlySet<string> = new Set(['despegar-hotels']);
+export const CONSOLIDATOR_OWNER_TYPES: ReadonlySet<TenantType> = new Set<TenantType>([
+  'platform',
+  'consolidator',
+]);
+
+export class ProviderAccountConsolidatorOnlyError extends ForbiddenException {
+  readonly reason = 'PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY';
+  constructor(providerCode: string) {
+    super(
+      `La cuenta de ${providerCode === 'despegar-hotels' ? 'Despegar' : providerCode} sólo la puede cargar una agencia consolidadora. Las agencias de su red usan la del consolidador.`,
+    );
+    this.name = 'ProviderAccountConsolidatorOnlyError';
+  }
+}
+
 export class ProviderAccountInUseError extends ConflictException {
   readonly reason = 'PROVIDER_ACCOUNT_IN_USE';
   /** Sólo conteos: el dueño de la cuenta ve cuántas, no de quién ni cuáles. */
@@ -343,6 +365,13 @@ export class ProviderCredentialsService {
     const label = input.label ?? 'default';
     const status = input.status ?? 'sandbox';
     const isInheritable = input.isInheritable ?? true;
+
+    if (CONSOLIDATOR_ONLY_PROVIDERS.has(input.providerCode)) {
+      const type = await this.ownerTenantType(input.tenantId);
+      if (type === undefined || !CONSOLIDATOR_OWNER_TYPES.has(type)) {
+        throw new ProviderAccountConsolidatorOnlyError(input.providerCode);
+      }
+    }
 
     return this.db.withTenant(input.tenantId, async (trx) => {
       // FOR UPDATE choca con el FOR KEY SHARE que toma la FK de `orders.provider_account_id`: una

@@ -14,6 +14,7 @@ import {
   humanizeDespegarError,
 } from '../hotels/despegar-hotels-errors.js';
 import {
+  CONSOLIDATOR_OWNER_TYPES,
   ProviderCredentialsService,
   type ResolvedProviderAccount,
 } from '../provider-credentials/provider-credentials.service.js';
@@ -29,6 +30,7 @@ import type {
 } from '../providers/hotel-provider.types.js';
 import {
   ProviderAccountIncompleteError,
+  ProviderAccountNotAllowedError,
   type CallPolicy,
   type CredentialSource,
   type TenantAdapter,
@@ -48,6 +50,11 @@ import {
 } from './despegar-hotel-provider.adapter.js';
 
 const PROVIDER_CODE = DESPEGAR_HOTELS_PROVIDER_CODE;
+
+const OWN_AGENCY_ACCOUNT =
+  'Despegar opera sólo con la cuenta del consolidador: una agencia no puede cargar la suya. Quita la cuenta de Despegar de esta agencia en Mi Red → Credenciales para usar la del consolidador.';
+const INHERITED_AGENCY_ACCOUNT =
+  'La cuenta de Despegar que hereda esta agencia es de otra agencia de la red, y Despegar opera sólo con la cuenta del consolidador. Pídele a quien la cargó que la quite.';
 
 /** El único campo sin el cual no hay llamada posible: Despegar autentica sólo con `x-apikey`. */
 const API_KEY_FIELD = 'apiKey';
@@ -282,10 +289,29 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
       if (!(err instanceof NotFoundException)) throw err;
       return { adapters: this.envAdapters(tenantId), credentialSource: 'env' };
     }
+    await this.assertOwnerAllowed(resolved);
     return {
       adapters: this.adaptersFor(resolved, tenantId),
       credentialSource: resolved.inherited ? 'inherited' : 'own',
     };
+  }
+
+  /**
+   * Sólo opera la cuenta de la plataforma o de un consolidador (QA-M-05, decisión del founder del
+   * 2026-11-30). El tipo es el del DUEÑO de la cuenta resuelta: una agencia con cuenta propia, o que
+   * hereda la de otra agencia, deja a Despegar ausente con la acción que corresponde. La post-venta
+   * de una orden (`resolveForOrder`) no pasa por acá: lo ya vendido se sigue atendiendo.
+   */
+  private async assertOwnerAllowed(resolved: ResolvedProviderAccount): Promise<void> {
+    const ownerType = await this.creds.ownerTenantType(resolved.ownerTenantId);
+    if (ownerType !== undefined && CONSOLIDATOR_OWNER_TYPES.has(ownerType)) return;
+    this.logger.warn(
+      `cuenta de Despegar de ${resolved.ownerTenantId} (${ownerType ?? 'tenant desconocido'}) no admitida: sólo operan las de la plataforma o un consolidador`,
+    );
+    throw new ProviderAccountNotAllowedError(
+      PROVIDER_CODE,
+      resolved.inherited ? INHERITED_AGENCY_ACCOUNT : OWN_AGENCY_ACCOUNT,
+    );
   }
 
   /**

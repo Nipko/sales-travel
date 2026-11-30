@@ -12,6 +12,7 @@ import { ProviderDisclosureModule } from '../provider-disclosure/provider-disclo
 import { MemoryCacheAdapter } from '../search/memory-cache.adapter.js';
 import { SearchModule } from '../search/search.module.js';
 import { DespegarHotelReservationsService } from './despegar-hotel-reservations.service.js';
+import { DespegarReservationOwnership } from './despegar-reservation-ownership.js';
 import { HcnTrackingService } from './hcn-tracking.service.js';
 import { HcnTrackingStore } from './hcn-tracking.store.js';
 import { HotelBookingVerificationService } from './hotel-booking-verification.service.js';
@@ -101,6 +102,7 @@ import { HotelsService } from './hotels.service.js';
     HotelsService,
     HotelReadinessService,
     DespegarHotelReservationsService,
+    DespegarReservationOwnership,
     HotelSearchContextStore,
     HotelSearchPagingStore,
     HotelPrebookSnapshotStore,

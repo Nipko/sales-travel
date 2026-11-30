@@ -49,6 +49,7 @@ export const GOVERNANCE_CHANGE_KINDS = {
   createProfile: 'governance.profile.create',
   updateProfile: 'governance.profile.update',
   archiveProfile: 'governance.profile.archive',
+  duplicateProfile: 'governance.profile.duplicate',
   setDefault: 'governance.profile.default',
   assignProfile: 'governance.profile.assign',
   setRule: 'governance.rule.set',
@@ -56,6 +57,9 @@ export const GOVERNANCE_CHANGE_KINDS = {
 
 const UpdateProfileInput = z.object({ id: UuidParamSchema, dto: UpdateProfileSchema }).strict();
 const ProfileIdInput = z.object({ id: UuidParamSchema }).strict();
+const DuplicateProfileInput = z
+  .object({ id: UuidParamSchema, dto: DuplicateProfileSchema })
+  .strict();
 const SetDefaultInput = z.object({ id: UuidParamSchema, dto: SetDefaultSchema }).strict();
 const AssignProfileInput = z
   .object({ tenantId: UuidParamSchema, dto: AssignProfileSchema })
@@ -102,6 +106,12 @@ export class GovernanceController implements OnModuleInit {
       schema: ProfileIdInput,
       summary: (i) => `Gobierno: archivar el perfil ${i.id}`,
       execute: (actor, i) => this.governance.archiveProfile(actor, i.id),
+    });
+    // QA-M-08 (founder, 2026-11-30): duplicar crea un perfil nuevo, como crear; no es emergencia.
+    this.supervision.register(k.duplicateProfile, {
+      schema: DuplicateProfileInput,
+      summary: (i) => `Gobierno: duplicar el perfil ${i.id} como «${i.dto.name}»`,
+      execute: (actor, i) => this.governance.duplicateProfile(actor, i.id, i.dto.name),
     });
     this.supervision.register(k.setDefault, {
       schema: SetDefaultInput,
@@ -164,6 +174,7 @@ export class GovernanceController implements OnModuleInit {
     @Body(new ZodValidationPipe(DuplicateProfileSchema)) dto: DuplicateProfileDto,
   ): Promise<ProfileView> {
     const actor = await this.assertSuperadmin(userId);
+    await this.supervision.gate(actor, GOVERNANCE_CHANGE_KINDS.duplicateProfile, { id, dto });
     return this.governance.duplicateProfile(actor, id, dto.name);
   }
 

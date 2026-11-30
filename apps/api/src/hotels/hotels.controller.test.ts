@@ -41,6 +41,7 @@ import {
 } from './__fixtures__/fake-despegar-hotels.adapter.js';
 import { fakeHotelsDb } from './__fixtures__/fake-hotels-db.js';
 import { DespegarHotelReservationsService } from './despegar-hotel-reservations.service.js';
+import type { DespegarReservationOwnership } from './despegar-reservation-ownership.js';
 import { DespegarHotelsExceptionFilter } from './despegar-hotels-exception.filter.js';
 import { humanizeDespegarError } from './despegar-hotels-errors.js';
 import {
@@ -173,7 +174,10 @@ function banco(reglas: ApplicableRule[] = REGLAS): Banco {
   const cache = new MemoryCacheAdapter();
   const contexts = new HotelSearchContextStore(cache);
   const service = new HotelsService(registry, db.service, pricing, telemetry, breaker, contexts);
-  const reservations = new DespegarHotelReservationsService(registry, factory, breaker);
+  const reservations = new DespegarHotelReservationsService(registry, factory, breaker, {
+    isOwned: () => Promise.resolve(true),
+    record: () => Promise.resolve(),
+  } as unknown as DespegarReservationOwnership);
   const permisos = {
     nonRefundableRates: vi.fn((_tenantId: string) =>
       Promise.resolve<NonRefundableRatesPolicy>({ effective: 'allowed' }),

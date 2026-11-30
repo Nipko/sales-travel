@@ -126,7 +126,7 @@ Se reutiliza el patrón de `provider_enablement` (0048): una función SQL `gover
 - El API, **al arrancar y una sola vez en la vida de la base** (`governance_bootstrap`, marcado en `governance_state`), crea el perfil **«Configuración vigente»** con lo que estaba encendido de hecho. No lo hace la migración porque depende de variables de entorno que una migración no ve:
   - LATAM, Sabre y Despegar, por su `callPolicy: always`;
   - TBO, solo donde hoy hay fila `provider_enablement` encendida;
-  - las formas de pago que hoy se usan: LATAM `card`, Sabre la de cada cuenta y autos ambas.
+  - las formas de pago que hoy se usan: LATAM `payment_link` (no `card`: la tarjeta digitada nace apagada, QA-H-46; la migración 0102 la apagó donde la siembra anterior la había encendido), Sabre la de cada cuenta y autos ambas.
 - Ese perfil se **asigna a la plataforma** (global), de modo que el día del deploy nada cambia.
 - Las filas de `provider_enablement` siguen siendo las reglas a mano de su nodo (no se copian a otra tabla).
 - Desde ese momento, el superadmin apaga o cambia lo que quiera. Ningún proveedor ni forma de pago nuevo se enciende solo.

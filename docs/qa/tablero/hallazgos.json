@@ -295,9 +295,9 @@
   "que": "Reservas de hotel Despegar: :id es el id del proveedor y va directo al ACL sin chequear que la reserva sea de la agencia; un id inexistente sale como 502 en vez de 404",
   "donde": "hotels/despegar-hotel-reservations.service.ts",
   "casos": "TRV-08, TRV-06",
-  "estado": "confirmado",
-  "nota": "El 502 ya sale como 404 (probado en la Mac). Abierto: las reservas de Despegar no se guardan como órdenes, así que no hay forma de verificar que una reserva sea de la agencia que la pide. Necesita decisión del founder.",
-  "fecha": "2026-11-26"
+  "estado": "en_mac",
+  "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-H-31",
@@ -455,9 +455,9 @@
   "que": "La tarjeta digitada de LATAM (card, PAN y CVV por nuestro servidor, fuera de PCI SAQ-A) quedó ENCENDIDA en «Configuración vigente», aunque la doc 17 dice «apagada salvo que el superadmin la encienda» y CLAUDE.md exige sólo checkout alojado en fase 1. Por confirmar en producción y decidir",
   "donde": "governance_bootstrap (siembra), doc 17 §6",
   "casos": "SUP-14",
-  "estado": "por_confirmar",
-  "nota": "La siembra encendió LATAM `card` (PAN por el servidor). Confirmar en Plataforma → Gobierno de producción y decidir si se apaga.",
-  "fecha": "2026-11-27"
+  "estado": "en_mac",
+  "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-H-47",
@@ -785,9 +785,9 @@
   "que": "Cotizaciones con estados permitidos (borrador → enviada → aceptada/vencida/cancelada) en vez de cualquier transición. Necesita decisión del founder",
   "donde": "quotations/*",
   "casos": "COT-03",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión sobre los estados permitidos.",
-  "fecha": "2026-11-27"
+  "estado": "confirmado",
+  "nota": "Decidido por el founder: flujo con reapertura. borrador → enviada → aceptada o rechazada; vencida, rechazada o cancelada se reabren como borrador; aceptada sólo pasa a reservada al convertirse; nada vuelve desde reservada.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-05",
@@ -795,9 +795,9 @@
   "que": "¿Despegar sólo con la cuenta del consolidador, como TBO (D-TBO-03 A)? Hoy cualquier agencia puede cargar la suya. Necesita decisión del founder (va con QA-H-30)",
   "donde": "provider-forms.ts, despegar-hotels.factory.ts",
   "casos": "BYO-06",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión (junto con QA-H-30).",
-  "fecha": "2026-11-27"
+  "estado": "en_mac",
+  "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-06",
@@ -806,8 +806,8 @@
   "donde": "reports.service.ts",
   "casos": "INI-06",
   "estado": "propuesta",
-  "nota": "Necesita el modelo de comisión del vendedor; decisión de cuándo.",
-  "fecha": "2026-11-27"
+  "nota": "Decidido por el founder: se hace después de Sabre/LATAM CERT, con el pricing waterfall completo (override del consolidador + markup de la agencia + comisión del vendedor).",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-07",
@@ -825,9 +825,9 @@
   "que": "Un supervisado puede ENCENDER el kill-switch de un proveedor (PUT /admin/providers/:code/kill-switch) y duplicar un perfil de gobierno sin pasar por la puerta; apagarlo (clear) sí la tiene. ¿Es a propósito (emergencia) o debe quedar como solicitud? Necesita decisión del founder",
   "donde": "provider-enablement.controller.ts, governance.controller.ts",
   "casos": "TRV-12",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión: ¿encender el kill-switch y duplicar un perfil también como solicitud?",
-  "fecha": "2026-11-27"
+  "estado": "en_mac",
+  "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`).",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-09",
@@ -835,9 +835,9 @@
   "que": "Un ajuste (débito) del financiador no tiene tope: deja la cartera muy por debajo de cero y de su cupo (probado: −3·10¹² sin error). PORTFOLIO_BALANCE_OUT_OF_RANGE sólo sale al liberar una retención. ¿Se topa el débito al saldo disponible o se deja libre por ser una corrección? Necesita decisión del founder",
   "donde": "wallet-financing.service.ts",
   "casos": "CAR-03",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión: ¿topar el débito de un ajuste al saldo disponible?",
-  "fecha": "2026-11-27"
+  "estado": "en_mac",
+  "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-10",
@@ -845,9 +845,9 @@
   "que": "Una sola sesión por persona (ingresar en otro equipo cierra la anterior), así que en Mi cuenta → Seguridad «Dispositivos con sesión abierta» siempre muestra sólo «Esta sesión» y el «Cerrar» por sesión nunca aparece. ¿Se simplifica la sección o se permiten varias sesiones? Necesita decisión del founder",
   "donde": "seat.service.ts, sessions-list.tsx",
   "casos": "CTA-09",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión: con una sesión por persona, ¿se simplifica «Dispositivos con sesión abierta» o se permiten varias sesiones?",
-  "fecha": "2026-11-27"
+  "estado": "confirmado",
+  "nota": "Decidido por el founder: se mantiene una sesión por persona; la sección pasa a «Sesión actual» (equipo, desde cuándo y aviso de que entrar en otro equipo la cierra).",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-11",
@@ -855,8 +855,8 @@
   "que": "Un paquete se arma en la moneda de venta (COP) y esconde lo que viene en otra: AgentCars cotiza en USD, así que un paquete en COP nunca ofrece auto («3 opciones en otra moneda no se muestran»). ¿Se convierte el precio (AgentCars trae convertedRateAmount) o se permiten líneas en otra moneda, como en las cotizaciones guardadas? Necesita decisión del founder",
   "donde": "paquetes/_components/package-builder.tsx, cars/cars.service.ts",
   "casos": "PAQ-02",
-  "estado": "propuesta",
-  "nota": "Necesita tu decisión: ¿convertir el precio del auto a la moneda del paquete o permitir líneas en otra moneda?",
+  "estado": "confirmado",
+  "nota": "Decidido por el founder: el auto entra al paquete con el precio convertido a la moneda del paquete (convertedRateAmount de AgentCars) y el detalle muestra el original en USD.",
   "fecha": "2026-11-30"
  }
 ]

@@ -360,22 +360,33 @@ describe('WalletFinancingService: depósitos y ajustes idempotentes', () => {
     expect(b.state.entries).toHaveLength(1);
   });
 
-  it('un ajuste negativo registra la deuda aunque deje la cartera por debajo del cupo', async () => {
+  it('QA-M-09: un ajuste negativo que deja la cartera por debajo de −cupo → 409, sin asiento', async () => {
     const b = banco({ balance: 10_000, credit: 5_000 });
 
-    const { portfolio, transaction } = await b.service.recordAdjustment(
+    await expect(
+      b.service.recordAdjustment(
+        CONSOLIDADOR_ADMIN,
+        AGENCIA,
+        CARTERA,
+        { amountMinor: -40_000, reason: 'Reverso de un depósito aprobado por error' },
+        KEY_B,
+      ),
+    ).rejects.toMatchObject({ reason: 'PORTFOLIO_BALANCE_OUT_OF_RANGE', status: 409 });
+    expect(b.audit.types()).toEqual([]);
+  });
+
+  it('QA-M-09: un ajuste negativo hasta −cupo exacto se registra', async () => {
+    const b = banco({ balance: 10_000, credit: 5_000 });
+
+    const { portfolio } = await b.service.recordAdjustment(
       CONSOLIDADOR_ADMIN,
       AGENCIA,
       CARTERA,
-      { amountMinor: -40_000, reason: 'Reverso de un depósito aprobado por error' },
+      { amountMinor: -15_000, reason: 'Comisión de la red' },
       KEY_B,
     );
 
-    expect(transaction).toMatchObject({
-      amountMinor: -40_000,
-      transactionType: 'MANUAL_ADJUSTMENT',
-    });
-    expect(portfolio).toMatchObject({ balanceMinor: -30_000, availableMinor: -25_000 });
+    expect(portfolio).toMatchObject({ balanceMinor: -5_000, availableMinor: 0 });
     expect(b.audit.types()).toEqual([WALLET_EVENTS.adjustmentRecorded]);
   });
 });

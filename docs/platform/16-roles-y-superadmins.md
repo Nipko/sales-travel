@@ -70,14 +70,16 @@ gestión de personas ([15](./15-gestion-de-usuarios.md)).
 
   | Área        | Cambio                                                                               | Tipo (`kind`)                    |
   | ----------- | ------------------------------------------------------------------------------------ | -------------------------------- |
-  | Gobierno    | Crear, editar, archivar perfil; perfil de nodos nuevos; asignar perfil; regla a mano | `governance.*`                   |
+  | Gobierno    | Crear, editar, archivar, duplicar perfil; perfil de nodos nuevos; asignar; regla     | `governance.*`                   |
   | Proveedores | Levantar un apagado de emergencia; encender/apagar global o por nodo y quitar ajuste | `providers.*`                    |
   | Superadmins | Dar acceso, pasar a pleno/supervisado, quitar acceso                                 | `platform_admins.*`              |
   | Usuarios    | Suspender o reactivar una cuenta en toda la plataforma                               | `users.status`                   |
   | Red         | Corregir un nodo (estado, tipo, sucursal) y moverlo en la red                        | `tenants.update`, `tenants.move` |
 
   **Sin aprobación, a propósito:** _poner_ un apagado de emergencia y cerrar un circuito (sirven en
-  un incidente; esperar sería peor) y duplicar un perfil (no cambia ningún nodo).
+  un incidente; esperar sería peor). Cuando un supervisado pone un apagado, cada superadmin pleno
+  activo recibe un correo en el momento (QA-M-08, founder 2026-11-30). Duplicar un perfil pasó a
+  solicitud en la misma decisión: crea un perfil, como crear, y no es una emergencia.
   **Bloqueado para el supervisado:** cargar credenciales de proveedor (403
   `SUPERVISED_CANNOT_MANAGE_CREDENTIALS`): un secreto no espera en una cola.
 

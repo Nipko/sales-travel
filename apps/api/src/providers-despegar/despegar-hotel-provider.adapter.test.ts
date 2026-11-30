@@ -991,6 +991,7 @@ describe('DespegarHotelProviderAdapter — capacidades', () => {
     };
     const factory = new DespegarHotelsProviderFactory({
       resolve: () => Promise.resolve(cuenta),
+      ownerTenantType: () => Promise.resolve('consolidator' as const),
     } as unknown as ProviderCredentialsService);
     const { adapter } = await factory.resolveForTenant('t1');
 

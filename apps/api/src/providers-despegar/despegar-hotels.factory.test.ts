@@ -7,7 +7,10 @@ import type {
   ResolvedProviderAccount,
 } from '../provider-credentials/provider-credentials.service.js';
 import type { HotelProviderFactory } from '../providers/hotel-provider.types.js';
-import { ProviderAccountIncompleteError } from '../providers/provider.types.js';
+import {
+  ProviderAccountIncompleteError,
+  ProviderAccountNotAllowedError,
+} from '../providers/provider.types.js';
 import { DespegarHotelProviderAdapter } from './despegar-hotel-provider.adapter.js';
 import { DespegarHotelsProviderFactory, logPictureReport } from './despegar-hotels.factory.js';
 
@@ -28,7 +31,10 @@ function resolved(overrides: Partial<ResolvedProviderAccount> = {}): ResolvedPro
 function factoryWith(
   resolve: ProviderCredentialsService['resolve'],
 ): DespegarHotelsProviderFactory {
-  return new DespegarHotelsProviderFactory({ resolve } as unknown as ProviderCredentialsService);
+  return new DespegarHotelsProviderFactory({
+    resolve,
+    ownerTenantType: () => Promise.resolve('consolidator' as const),
+  } as unknown as ProviderCredentialsService);
 }
 
 /** Las entradas del caché: dicen si se construyó algún adapter. */
@@ -356,5 +362,41 @@ describe('logPictureReport', () => {
     );
     expect(l.log).toHaveBeenCalledTimes(1);
     expect(l.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('DespegarHotelsProviderFactory — sólo la cuenta del consolidador (QA-M-05)', () => {
+  function conDueño(tipo: 'agency' | 'subagency' | 'consolidator' | 'platform' | undefined) {
+    return new DespegarHotelsProviderFactory({
+      resolve: () => Promise.resolve(resolved({ inherited: tipo === 'subagency' })),
+      ownerTenantType: () => Promise.resolve(tipo === 'subagency' ? 'agency' : tipo),
+    } as unknown as ProviderCredentialsService);
+  }
+
+  it.each(['consolidator', 'platform'] as const)('cuenta de %s: opera', async (tipo) => {
+    await expect(conDueño(tipo).resolveForTenant('t1')).resolves.toMatchObject({
+      credentialSource: 'own',
+    });
+  });
+
+  it('cuenta propia de una agencia: ausente, con la acción de quitarla', async () => {
+    const err = await conDueño('agency')
+      .resolveForTenant('t1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderAccountNotAllowedError);
+    expect((err as ProviderAccountNotAllowedError).detail).toMatch(/Quita la cuenta de Despegar/);
+  });
+
+  it('cuenta heredada de otra agencia: ausente, con la acción para quien la cargó', async () => {
+    const err = await conDueño('subagency')
+      .resolveForTenant('t1')
+      .catch((e: unknown) => e);
+    expect((err as ProviderAccountNotAllowedError).detail).toMatch(/Pídele a quien la cargó/);
+  });
+
+  it('dueño desconocido: falla cerrada', async () => {
+    await expect(conDueño(undefined).resolveForTenant('t1')).rejects.toBeInstanceOf(
+      ProviderAccountNotAllowedError,
+    );
   });
 });

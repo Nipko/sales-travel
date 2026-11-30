@@ -22,6 +22,14 @@ import {
 } from './__fixtures__/fake-despegar-hotels.adapter.js';
 import { DespegarHotelReservationsService } from './despegar-hotel-reservations.service.js';
 import { HotelProviderCapabilityError } from './hotel-provider-errors.js';
+import type { DespegarReservationOwnership } from './despegar-reservation-ownership.js';
+
+/** Todas las reservas son del tenant: la propiedad se prueba aparte (QA-H-30). */
+const propias = (): DespegarReservationOwnership =>
+  ({
+    isOwned: vi.fn(() => Promise.resolve(true)),
+    record: vi.fn(() => Promise.resolve()),
+  }) as unknown as DespegarReservationOwnership;
 
 /**
  * Rutas de reserva con los DTOs de Despegar (prebook, medios de pago, book, lectura,
@@ -65,7 +73,12 @@ function banco(): Banco {
   const adapter = new FakeDespegarHotelsAdapter();
   const { factory, forTenant, resolveForTenant } = fakeDespegarFactory(adapter);
   const breaker = new CircuitBreakerService();
-  const service = new DespegarHotelReservationsService(hotelRegistry([factory]), factory, breaker);
+  const service = new DespegarHotelReservationsService(
+    hotelRegistry([factory]),
+    factory,
+    breaker,
+    propias(),
+  );
   return { service, adapter, forTenant, resolveForTenant, breaker };
 }
 
@@ -193,6 +206,7 @@ describe('DespegarHotelReservationsService — por el registry (PR-0.5)', () => 
         hotelRegistry([new StubHotelProviderFactory()]),
         factory,
         new CircuitBreakerService(),
+        propias(),
       );
 
       await expect(llamar(service)).rejects.toBeInstanceOf(ProviderNotAvailableError);
@@ -320,6 +334,7 @@ describe('DespegarHotelReservationsService — capacidades (PR-0.5)', () => {
       hotelRegistry([factory]),
       factory,
       new CircuitBreakerService(),
+      propias(),
     );
     return { service, adapter };
   }
@@ -400,5 +415,43 @@ describe('DespegarHotelReservationsService — pedidos especiales', () => {
     const b = banco();
     await b.service.getPriceJump(TENANT, 'RES-0001', 'pricejump');
     expect(b.adapter.getPriceJump).toHaveBeenCalledWith('RES-0001', 'pricejump');
+  });
+});
+
+describe('propiedad de la reserva (QA-H-30)', () => {
+  function conDueño(isOwned: boolean) {
+    const adapter = new FakeDespegarHotelsAdapter();
+    const { factory } = fakeDespegarFactory(adapter);
+    const ownership = {
+      isOwned: vi.fn(() => Promise.resolve(isOwned)),
+      record: vi.fn(() => Promise.resolve()),
+    };
+    const service = new DespegarHotelReservationsService(
+      hotelRegistry([factory]),
+      factory,
+      new CircuitBreakerService(),
+      ownership as unknown as DespegarReservationOwnership,
+    );
+    return { service, adapter, ownership };
+  }
+
+  const CON_ID = PASOS.filter(
+    (p) => !['prebook', 'getPaymentOptions', 'book', 'updateCommission'].includes(p.nombre),
+  );
+
+  it.each(CON_ID)(
+    '$nombre: una reserva que no es del tenant → 404 y ninguna llamada a Despegar',
+    async ({ llamar, mock }) => {
+      const { service, adapter, ownership } = conDueño(false);
+      await expect(llamar(service)).rejects.toMatchObject({ status: 404 });
+      expect(ownership.isOwned).toHaveBeenCalledWith(TENANT, expect.any(String));
+      expect(mock(adapter)).not.toHaveBeenCalled();
+    },
+  );
+
+  it('el Book directo anota la reserva a nombre del tenant', async () => {
+    const { service, ownership } = conDueño(true);
+    const r = await service.book(TENANT, BOOK, 'user-1');
+    expect(ownership.record).toHaveBeenCalledWith(TENANT, r.reservationId, 'user-1');
   });
 });

@@ -25,11 +25,13 @@ import {
 } from './provider-enablement.schemas.js';
 import type { ProviderEnablementService } from './provider-enablement.service.js';
 import type { ProviderHealthService } from './provider-health.service.js';
+import type { KillSwitchNoticeService } from './kill-switch-notice.service.js';
 
 const USUARIO = '99999999-9999-4999-8999-999999999999';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 
-function banco({ esSuperadmin = true } = {}) {
+function banco({ esSuperadmin = true, standing = 'full' as 'full' | 'supervised' } = {}) {
+  const notice = { notify: vi.fn() };
   const service = {
     list: vi.fn(() => Promise.resolve([])),
     forTenant: vi.fn(() => Promise.resolve({ tenantId: TENANT, providers: [] })),
@@ -51,9 +53,10 @@ function banco({ esSuperadmin = true } = {}) {
     service as unknown as ProviderEnablementService,
     network as unknown as NetworkService,
     health as unknown as ProviderHealthService,
-    supervisionStub(),
+    supervisionStub(standing),
+    notice as unknown as KillSwitchNoticeService,
   );
-  return { controller, service, health, network };
+  return { controller, service, health, network, notice };
 }
 
 const APAGAR = { level: 'sales', reason: 'TBO cobra de más', expiresInMinutes: 60 } as const;
@@ -268,5 +271,25 @@ describe('Zod en los bordes', () => {
 
   it('el tenant sale en minúsculas: la vista y la auditoría no se parten por la capitalización', () => {
     expect(tenant.transform(TENANT.toUpperCase())).toBe(TENANT);
+  });
+});
+
+describe('QA-M-08 apagado de un supervisado', () => {
+  it('se aplica sin solicitud y avisa a los plenos', async () => {
+    const { controller, health, notice } = banco({ standing: 'supervised' });
+    await controller.setKillSwitch(USUARIO, 'tbo-hotels', APAGAR);
+    expect(health.setKillSwitch).toHaveBeenCalledWith(USUARIO, 'tbo-hotels', APAGAR);
+    expect(notice.notify).toHaveBeenCalledWith({
+      actorUserId: USUARIO,
+      providerCode: 'tbo-hotels',
+      level: 'sales',
+      reason: APAGAR.reason,
+    });
+  });
+
+  it('un pleno no dispara el aviso', async () => {
+    const { controller, notice } = banco();
+    await controller.setKillSwitch(USUARIO, 'tbo-hotels', APAGAR);
+    expect(notice.notify).not.toHaveBeenCalled();
   });
 });
