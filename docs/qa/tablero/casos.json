@@ -2439,13 +2439,13 @@
   "nivel": "E",
   "prioridad": "P2",
   "ola": 4,
-  "fase": "por_crear",
+  "fase": "pasa",
   "arreglo": "",
   "bloqueadoPor": "",
   "hallazgo": "",
-  "prueba": "",
-  "nota": "",
-  "fecha": ""
+  "prueba": "apps/web-b2b/e2e/tests/f67-clientes-en-checkout.e2e.ts",
+  "nota": "Con el vuelo falso: «Buscar cliente registrado» llena nombre, apellido y documento y marca «Cliente registrado», y la reserva sale sin duplicar al cliente; el pasajero tecleado queda en Clientes con «Guardar pasajeros y facturador en Clientes» puesto; con Clientes sin contestar, la reserva sale igual y nadie queda guardado.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "CHK-12",
@@ -3511,13 +3511,13 @@
   "nivel": "E",
   "prioridad": "P2",
   "ola": 4,
-  "fase": "por_crear",
+  "fase": "pasa",
   "arreglo": "",
   "bloqueadoPor": "",
   "hallazgo": "",
-  "prueba": "",
-  "nota": "",
-  "fecha": ""
+  "prueba": "apps/web-b2b/e2e/tests/f68-hoteles-tramos-y-vencimiento.e2e.ts",
+  "nota": "Cartagena falsa con 105 hoteles: la lista de a 20 con «Mostrar 20 más», «Ver más hoteles» trae los 5 que faltan y dice «Consultamos los 105», el orden por precio pone primero al más barato y al más caro, el filtro de 5 estrellas y la vista «Mapa» con su enlace. La sesión de tramos vencida vive en la memoria del API: la cubren hotel-paging.test.ts y el render del pie.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "HOT-07",
@@ -3527,13 +3527,13 @@
   "nivel": "E",
   "prioridad": "P2",
   "ola": 4,
-  "fase": "por_crear",
+  "fase": "pasa",
   "arreglo": "",
   "bloqueadoPor": "",
   "hallazgo": "",
-  "prueba": "",
-  "nota": "",
-  "fecha": ""
+  "prueba": "apps/web-b2b/e2e/tests/f68-hoteles-tramos-y-vencimiento.e2e.ts",
+  "nota": "Con el reloj del navegador adelantado: «Tarifas vigentes por 2x:xx», a los 20 minutos «Quedan menos de 7 minutos para reservar estas tarifas.» y a los 27 «Las tarifas vencieron.»; la tarifa elegida sigue en el checkout a los 50 minutos y a los 61 dice «No encontramos la tarifa elegida.». El hotel falso no ponía vencimiento en sus tarifas (TBO sí): ahora la búsqueda + 27 min.",
+  "fecha": "2026-11-30"
  },
  {
   "id": "HOT-08",
@@ -3879,13 +3879,13 @@
   "nivel": "E",
   "prioridad": "P1",
   "ola": 4,
-  "fase": "por_crear",
+  "fase": "parcial",
   "arreglo": "",
   "bloqueadoPor": "",
-  "hallazgo": "",
-  "prueba": "",
-  "nota": "",
-  "fecha": ""
+  "hallazgo": "QA-M-11",
+  "prueba": "apps/web-b2b/e2e/tests/f69-paquete-falso-con-auto.e2e.ts",
+  "nota": "Vuelo y hotel falsos BOG → MDE, cotización y PDF. El auto no entra: la arrendadora cotiza en USD y el paquete se arma en COP, así que el carril dice «3 opciones en otra moneda no se muestran» (QA-M-11, decisión del founder).",
+  "fecha": "2026-11-30"
  },
  {
   "id": "PAQ-03",

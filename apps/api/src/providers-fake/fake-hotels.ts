@@ -136,6 +136,33 @@ export const FAKE_HOTELS: readonly FakeHotel[] = [
   },
 ];
 
+/**
+ * HOT-06: Cartagena (`CTG`) con más hoteles que un tramo de búsqueda (100), para ver la lista de
+ * a 20, «Mostrar 20 más», «Ver más hoteles» y el orden y los filtros. Estrellas y precio varían
+ * con el número; todos con la tarifa `OK`. `FK-101` es el más barato y `FK-102` el más caro.
+ */
+export const FAKE_FILLER_CITY = 'CTG';
+export const FAKE_FILLER_COUNT = 105;
+
+function fillerHotel(i: number): FakeHotel & { readonly priceFactor: number } {
+  const n = 101 + i;
+  return {
+    hotelId: `FK-${n}`,
+    name: `Hotel Relleno ${n}`,
+    stars: 1 + (i % 5),
+    address: `Calle ${n} # ${10 + (i % 40)}-${i % 90}, Bocagrande`,
+    location: { lat: 10.39 + (i % 10) * 0.002, lng: -75.55 + Math.floor(i / 10) * 0.002 },
+    rates: ['OK'],
+    priceFactor: i === 0 ? 0.4 : i === 1 ? 3 : 0.5 + ((i * 37) % 100) / 100,
+  };
+}
+
+export const FAKE_FILLER_HOTELS: readonly (FakeHotel & { readonly priceFactor: number })[] =
+  Array.from({ length: FAKE_FILLER_COUNT }, (_, i) => fillerHotel(i));
+
+const CATALOG: readonly FakeHotel[] = [...FAKE_HOTELS, ...FAKE_FILLER_HOTELS];
+const PRICE_FACTOR = new Map(FAKE_FILLER_HOTELS.map((h) => [h.hotelId, h.priceFactor]));
+
 const RATE_LABEL: Record<FakeHotelRate, { room: string; board: BoardType; factor: number }> = {
   OK: { room: 'Habitación estándar', board: 'RO', factor: 1 },
   NR: { room: 'Habitación estándar no reembolsable', board: 'BB', factor: 0.9 },
@@ -154,6 +181,8 @@ const NIGHTLY_MINOR: Readonly<Record<string, number>> = { COP: 25_000_000, USD: 
 const SEARCH_TTL_MS = 30 * 60_000;
 const SHORT_SEARCH_TTL_MS = 40_000;
 const PREBOOK_TTL_MS = 10 * 60_000;
+/** Lo que la pantalla muestra de cada tarifa, como TBO (RF-09): la búsqueda + 27 min. */
+const OFFER_TTL_MS = 27 * 60_000;
 
 const CAPABILITIES: HotelProviderCapabilities = {
   retrieve: true,
@@ -225,6 +254,7 @@ function totalOf(stay: FakeStay, stage: 'search' | 'C1' | 'C2'): Money {
   const base =
     nightly *
     RATE_LABEL[stay.rate].factor *
+    (PRICE_FACTOR.get(stay.hotelId) ?? 1) *
     nightsOf(stay.checkinDate, stay.checkoutDate) *
     stay.rooms.length;
   const factor = stage === 'C2' ? (C2_FACTOR[stay.rate] ?? 1) : 1;
@@ -404,9 +434,13 @@ export class FakeHotelsAdapter
   ): Promise<HotelSearchWithContext> {
     const searchSentAt = Date.now();
     const nonce = randomBytes(6).toString('hex');
+    const shortLived = criteria.rooms[0]?.adults === FAKE_HOTEL_KNOBS.shortLivedAdults;
+    const offerExpiresAt = new Date(
+      searchSentAt + (shortLived ? SHORT_SEARCH_TTL_MS : OFFER_TTL_MS),
+    ).toISOString();
     const wanted = new Set(criteria.hotelIds);
     const packs: HotelSearchPackContext[] = [];
-    const offers: HotelOffer[] = FAKE_HOTELS.filter((h) => wanted.has(h.hotelId)).map((h) => {
+    const offers: HotelOffer[] = CATALOG.filter((h) => wanted.has(h.hotelId)).map((h) => {
       const roompacks = h.rates
         .filter((rate) => criteria.refundableOnly !== true || rate !== 'NR')
         .map((rate) => {
@@ -419,7 +453,7 @@ export class FakeHotelsAdapter
             rooms: criteria.rooms,
           };
           const offerRef = `FKH-${h.hotelId}-${rate}-${nonce}`;
-          const pack = roompackOf(stay, offerRef, 'search');
+          const pack = { ...roompackOf(stay, offerRef, 'search'), expiresAt: offerExpiresAt };
           packs.push({
             hotelId: h.hotelId,
             offerRef,
@@ -441,11 +475,7 @@ export class FakeHotelsAdapter
     return Promise.resolve({
       searchId: `fkh-${nonce}`,
       searchSentAt,
-      expiresAt:
-        searchSentAt +
-        (criteria.rooms[0]?.adults === FAKE_HOTEL_KNOBS.shortLivedAdults
-          ? SHORT_SEARCH_TTL_MS
-          : SEARCH_TTL_MS),
+      expiresAt: searchSentAt + (shortLived ? SHORT_SEARCH_TTL_MS : SEARCH_TTL_MS),
       packs,
       offers,
     });
