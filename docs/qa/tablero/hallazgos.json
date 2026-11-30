@@ -775,7 +775,7 @@
   "que": "Una sola definición de «fecha» y «día de calendario» en packages/validation, usada por CRM, paquetes, cotizaciones, clientes y órdenes (hoy cada módulo tiene la suya)",
   "donde": "packages/validation",
   "casos": "CLI-07, PAQ-04",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Una sola definición de fecha en packages/validation (CalendarDateSchema, DateInputSchema, isCalendarDate) usada por autos, hoteles, paquetes, clientes y órdenes: hoteles y autos ya no aceptan «2027-02-31».",
   "fecha": "2026-11-30"
  },
@@ -785,7 +785,7 @@
   "que": "Cotizaciones con estados permitidos (borrador → enviada → aceptada/vencida/cancelada) en vez de cualquier transición. Necesita decisión del founder",
   "donde": "quotations/*",
   "casos": "COT-03",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Flujo con reapertura (founder): estados nuevos «rechazada» y «reservada». El API valida las transiciones (409 QUOTATION_STATUS_TRANSITION con las salidas válidas) y la base también (0104, trigger); una orden confirmada pasa su cotización a reservada, que nadie pide a mano.",
   "fecha": "2026-11-30"
  },
@@ -845,7 +845,7 @@
   "que": "Una sola sesión por persona (ingresar en otro equipo cierra la anterior), así que en Mi cuenta → Seguridad «Dispositivos con sesión abierta» siempre muestra sólo «Esta sesión» y el «Cerrar» por sesión nunca aparece. ¿Se simplifica la sección o se permiten varias sesiones? Necesita decisión del founder",
   "donde": "seat.service.ts, sessions-list.tsx",
   "casos": "CTA-09",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "«Dispositivos con sesión abierta» pasó a «Sesión actual»: el equipo, desde cuándo, el aviso de que ingresar en otro equipo la cierra y «Cerrar sesión».",
   "fecha": "2026-11-30"
  },
@@ -855,7 +855,7 @@
   "que": "Un paquete se arma en la moneda de venta (COP) y esconde lo que viene en otra: AgentCars cotiza en USD, así que un paquete en COP nunca ofrece auto («3 opciones en otra moneda no se muestran»). ¿Se convierte el precio (AgentCars trae convertedRateAmount) o se permiten líneas en otra moneda, como en las cotizaciones guardadas? Necesita decisión del founder",
   "donde": "paquetes/_components/package-builder.tsx, cars/cars.service.ts",
   "casos": "PAQ-02",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP.",
   "fecha": "2026-11-30"
  }
