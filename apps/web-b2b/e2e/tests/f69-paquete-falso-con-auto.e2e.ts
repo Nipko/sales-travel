@@ -7,9 +7,9 @@ import { elegirDias, elegirLugar, fechaEn, prepararRedParaVender } from '../supp
  * auto. Vuelo BOG → MDE y hotel en Medellín salen de los falsos; la cotización los guarda y su PDF
  * se descarga.
  *
- * El auto: la arrendadora cotiza en USD y el paquete se arma en la moneda de venta (COP), así que
- * el carril de autos dice que hay opciones en otra moneda y no ofrece ninguna (QA-M-11, decisión
- * del founder: convertir o permitir monedas mezcladas). Cuando se decida, este caso suma el auto.
+ * El auto: la arrendadora cotiza en USD y el paquete se arma en la moneda de venta (COP). Desde la
+ * decisión del founder del 2026-11-30 (QA-M-11) entra con el precio convertido que trae la
+ * arrendadora, y el carril dice de cuánto en USD se convirtió.
  */
 test.skip(process.env['E2E_REAL'] === '1', 'el proveedor falso sólo vive en el stack E2E');
 test.use({ storageState: storageStateFile('vendedorA') });
@@ -21,7 +21,9 @@ test.describe('PAQ-02 · paquete con proveedores falsos', { tag: '@desktop' }, (
     await prepararRedParaVender();
   });
 
-  test('vuelo + hotel BOG → MDE, cotización y PDF; el auto en USD no entra', async ({ page }) => {
+  test('vuelo + hotel + auto BOG → MDE, cotización y PDF; el auto en USD entra convertido', async ({
+    page,
+  }) => {
     await page.goto('/paquetes');
     const auto = page.getByRole('button', { name: 'Auto', exact: true });
     if ((await auto.getAttribute('aria-pressed')) !== 'true') await auto.click();
@@ -33,7 +35,7 @@ test.describe('PAQ-02 · paquete con proveedores falsos', { tag: '@desktop' }, (
     await elegirDias(page, fechaEn(100), fechaEn(103));
     await page.getByRole('button', { name: 'Buscar paquete' }).click();
 
-    for (const carril of ['Vuelo', 'Hotel']) {
+    for (const carril of ['Vuelo', 'Hotel', 'Auto']) {
       const region = page.getByRole('region', { name: carril });
       await expect(region.getByRole('button', { name: /^Cambiar · \d+$/ })).toBeVisible({
         timeout: 90_000,
@@ -41,10 +43,10 @@ test.describe('PAQ-02 · paquete con proveedores falsos', { tag: '@desktop' }, (
       await expect(region.getByRole('alert')).toHaveCount(0);
     }
     await expect(page.getByRole('region', { name: 'Hotel' })).toContainText('Hotel Falso');
-    await expect(page.getByRole('region', { name: 'Auto' })).toContainText(
-      '3 opciones en otra moneda no se muestran: el paquete se arma en COP.',
-      { timeout: 90_000 },
-    );
+    const autos = page.getByRole('region', { name: 'Auto' });
+    await expect(autos).toContainText('Kia Picanto o similar');
+    await expect(autos).toContainText(/Convertido de US\$/);
+    await expect(autos).not.toContainText('en otra moneda');
 
     await page.getByRole('button', { name: 'Crear cotización' }).click();
     await expect(page).toHaveURL(/\/paquetes\/[0-9a-f-]{36}$/, { timeout: 30_000 });
@@ -52,7 +54,7 @@ test.describe('PAQ-02 · paquete con proveedores falsos', { tag: '@desktop' }, (
     await expect(
       page.getByRole('heading', { level: 1, name: /^Medellín · 3 noches$/ }),
     ).toBeVisible();
-    for (const seccion of ['Vuelos', 'Alojamiento']) {
+    for (const seccion of ['Vuelos', 'Alojamiento', 'Auto']) {
       await expect(page.getByRole('heading', { name: seccion, level: 2 })).toBeVisible();
     }
 

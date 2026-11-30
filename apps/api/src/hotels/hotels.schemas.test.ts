@@ -205,12 +205,12 @@ describe('HotelAvailabilityInputSchema', () => {
     },
   );
 
-  it('la forma de la fecha es todo lo que se valida: un mes 13 o una salida antes de la entrada pasan', () => {
-    // Discutible: el esquema no valida el calendario ni el orden de las fechas. La web sí lo
-    // hace antes de llamar (`hoteles/actions.ts`), pero la API no.
-    expect(
-      HotelAvailabilityInputSchema.safeParse({ ...busqueda, checkinDate: '2026-13-45' }).success,
-    ).toBe(true);
+  it('QA-M-03: la fecha tiene que existir; el orden de las fechas no lo valida el esquema', () => {
+    // Una sola definición de fecha (packages/validation): un mes 13 ya no pasa.
+    const r = HotelAvailabilityInputSchema.safeParse({ ...busqueda, checkinDate: '2026-13-45' });
+    expect(r.success).toBe(false);
+    expect(mensajesDe(r)).toContain('esa fecha no existe');
+    // Discutible y sin cambios: el orden lo valida la web antes de llamar (`hoteles/actions.ts`).
     expect(
       HotelAvailabilityInputSchema.safeParse({
         ...busqueda,

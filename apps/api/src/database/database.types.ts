@@ -469,7 +469,14 @@ export interface HotelRoomContentFetchTable {
   fetched_at: Generated<Timestamp>;
 }
 
-export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'expired' | 'cancelled';
+export type QuotationStatus =
+  | 'draft'
+  | 'sent'
+  | 'accepted'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled'
+  | 'booked';
 export type OrderStatus = 'pending' | 'confirmed' | 'ticketed' | 'cancelled' | 'failed';
 
 export interface QuotationsTable {

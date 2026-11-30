@@ -136,6 +136,12 @@ const CARS: readonly FakeCar[] = [
 const COMPANY = { companyCode: 'FK', companyName: 'Arrendadora Falsa' } as const;
 const CURRENCY = 'USD';
 const TAX_RATE = 0.19;
+/**
+ * Como AgentCars, el falso trae además el total convertido a la moneda de la cuenta (COP), a una
+ * tasa fija: el paquete en COP lo usa para ofrecer el auto (QA-M-11).
+ */
+export const FAKE_CARS_CONVERTED_CURRENCY = 'COP';
+export const FAKE_CARS_COP_PER_USD = 4_000;
 
 function money(amountMinor: number): Money {
   return { amountMinor: Math.round(amountMinor), currency: CURRENCY };
@@ -158,6 +164,10 @@ function offerOf(car: FakeCar, q: CarSearchQuery, factor = 1): CarOffer {
     sippCode: car.sippCode,
     ...COMPANY,
     rateAmount: money(Math.round(base) + tax),
+    convertedRateAmount: {
+      amountMinor: (Math.round(base) + tax) * FAKE_CARS_COP_PER_USD,
+      currency: FAKE_CARS_CONVERTED_CURRENCY,
+    },
     paymentOption: car.paymentOption,
     carModel: car.carModel,
     doors: car.doors,

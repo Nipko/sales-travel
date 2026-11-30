@@ -57,10 +57,12 @@ async function cotizacion(dias: number): Promise<string> {
 
 const resumen = (page: Page) => page.getByRole('complementary', { name: 'Resumen del precio' });
 
-async function abrir(page: Page, dias: number): Promise<void> {
-  await page.goto(`/cotizaciones/${await cotizacion(dias)}`);
+async function abrir(page: Page, dias: number): Promise<string> {
+  const id = await cotizacion(dias);
+  await page.goto(`/cotizaciones/${id}`);
   await expect(page.getByRole('heading', { name: 'Reservar vuelo' })).toBeVisible();
   await expect(resumen(page).getByText('Precio confirmado')).toBeVisible({ timeout: 30_000 });
+  return id;
 }
 
 async function tecleado(page: Page, apellido: string, doc: string): Promise<void> {
@@ -112,7 +114,7 @@ test.describe('clientes en el checkout', { tag: '@desktop' }, () => {
     });
     expect(c.status, c.text.slice(0, 300)).toBeLessThan(300);
 
-    await abrir(page, 94);
+    const cotizacionId = await abrir(page, 94);
     await page.getByRole('combobox', { name: 'Buscar cliente registrado' }).fill(apellido);
     await page.getByRole('option', { name: new RegExp(apellido) }).click();
 
@@ -130,6 +132,9 @@ test.describe('clientes en el checkout', { tag: '@desktop' }, () => {
     await reservar(page);
     // Elegida de Clientes: no se duplica al guardar.
     expect(await enClientes(apellido)).toBe(1);
+    // QA-M-04 (0104): confirmada la reserva, la cotización queda «reservada».
+    const estado = await api.get<{ quotation: { status: string } }>(`/quotations/${cotizacionId}`);
+    expect(estado.body.quotation.status).toBe('booked');
   });
 
   test('CHK-11 el pasajero tecleado queda en Clientes', async ({ page }) => {

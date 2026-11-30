@@ -1,6 +1,6 @@
 import type { Offer } from '../../cotizaciones/actions';
 import type { HotelOffer, HotelRoompack, RoomDistribution } from '../../hoteles/actions';
-import type { CarOffer, CarSearchValues } from '../../autos/actions';
+import type { CarOffer, CarSearchValues, Money } from '../../autos/actions';
 
 /**
  * El modelo de la sección «Paquetes», sin I/O: qué se recomienda, cuánto cuesta, qué se guarda y
@@ -150,10 +150,52 @@ export function hotelChoices(hotels: readonly HotelOffer[], currency: string): H
   return out;
 }
 
+/**
+ * El auto en la moneda del paquete (QA-M-11, decisión del founder del 2026-11-30). Si la rentadora
+ * cotiza en otra moneda, se usa el precio convertido que trae (`convertedRateAmount`, AgentCars) y se
+ * lleva todo lo demás (base, impuesto y el margen de la red) a esa moneda con la misma proporción,
+ * así el margen no cambia. El neto original queda en `originalRateAmount` para mostrarlo. Sin
+ * precio convertido en la moneda del paquete, el auto no entra.
+ */
+export function carInCurrency(c: CarOffer, currency: string): CarOffer | undefined {
+  if (carSale(c).currency === currency) return c;
+  const conv = c.convertedRateAmount;
+  if (!conv || conv.currency.toUpperCase() !== currency || c.rateAmount.amountMinor <= 0) {
+    return undefined;
+  }
+  const k = conv.amountMinor / c.rateAmount.amountMinor;
+  const en = (amountMinor: number): Money => ({
+    amountMinor: Math.round(amountMinor * k),
+    currency,
+  });
+  return {
+    ...c,
+    rateAmount: { amountMinor: conv.amountMinor, currency },
+    base: en(c.base.amountMinor),
+    tax: en(c.tax.amountMinor),
+    originalRateAmount: c.rateAmount,
+    ...(c.pricing
+      ? {
+          pricing: {
+            costMinor: en(c.pricing.costMinor).amountMinor,
+            finalMinor: en(c.pricing.finalMinor).amountMinor,
+            ownMarkupMinor: en(c.pricing.ownMarkupMinor).amountMinor,
+            currency,
+          },
+        }
+      : {}),
+  };
+}
+
+/** Los autos que entran al paquete, ya en su moneda. */
+export function carsForPackage(cars: readonly CarOffer[], currency: string): CarOffer[] {
+  return cars.flatMap((c) => carInCurrency(c, currency) ?? []);
+}
+
 export function recommendCar(cars: readonly CarOffer[], currency: string): CarOffer | undefined {
-  return cars
-    .filter((c) => carSale(c).currency === currency)
-    .sort((a, b) => carSale(a).amountMinor - carSale(b).amountMinor)[0];
+  return carsForPackage(cars, currency).sort(
+    (a, b) => carSale(a).amountMinor - carSale(b).amountMinor,
+  )[0];
 }
 
 /** La clave de un auto: la rentadora no da un id de oferta único. */
@@ -322,6 +364,8 @@ export interface CarSnapshot {
   kmIncluded: string;
   pickUp: { code: string; date: string; hour: string };
   dropOff: { code: string; date: string; hour: string };
+  /** Neto original de la rentadora cuando el paquete lo convirtió a su moneda (QA-M-11). */
+  originalPrice?: Money;
 }
 
 export interface ManualSnapshot {
@@ -432,6 +476,7 @@ export function carSnapshot(c: CarOffer, search: CarSearchValues): CarSnapshot {
     kmIncluded: c.kmIncluded,
     pickUp: { code: search.pickUpLocation, date: search.pickUpDate, hour: search.pickUpHour },
     dropOff: { code: search.dropOffLocation, date: search.dropOffDate, hour: search.dropOffHour },
+    ...(c.originalRateAmount ? { originalPrice: c.originalRateAmount } : {}),
   };
 }
 

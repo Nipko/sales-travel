@@ -45,6 +45,7 @@ import {
   carItem,
   carKey,
   carSale,
+  carsForPackage,
   carSearchFor,
   flightItem,
   flightSale,
@@ -218,7 +219,7 @@ export function PackageBuilder() {
     [hotelOffers, currency],
   );
   const carsInCurrency = useMemo(
-    () => (currency ? carOffers.filter((c) => carSale(c).currency === currency) : []),
+    () => (currency ? carsForPackage(carOffers, currency) : []),
     [carOffers, currency],
   );
 

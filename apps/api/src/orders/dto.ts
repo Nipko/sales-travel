@@ -1,4 +1,4 @@
-import { isIsoCountryAlpha2, z } from '@sales-travel/validation';
+import { isCalendarDate, isIsoCountryAlpha2, z } from '@sales-travel/validation';
 import {
   FlightSearchCriteriaSchema,
   TRAVELER_DOCUMENT_TYPES,
@@ -198,15 +198,6 @@ export type RemoveServicesInput = z.infer<typeof RemoveServicesSchema>;
 // ---------------------------------------------------------------------------------------------
 // Datos de los pasajeros de una reserva hecha (SAB-25)
 // ---------------------------------------------------------------------------------------------
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** `YYYY-MM-DD` que existe en el calendario (`2034-02-30` no). */
-function isCalendarDate(value: string): boolean {
-  if (!ISO_DATE.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 /** Hoy en UTC, `YYYY-MM-DD`. Las fechas de documento no tienen hora. */
 function todayUtc(): string {

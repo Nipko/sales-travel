@@ -1,6 +1,7 @@
 import { HotelProviderCodeSchema, MoneySchema } from '@sales-travel/canonical';
 import type { ProviderDestinationId } from '@sales-travel/domain';
 import {
+  CalendarDateSchema,
   CurrencyCodeSchema,
   LanguageCodeSchema,
   toIsoCountryAlpha2,
@@ -15,7 +16,7 @@ import {
   type HotelOfferReference,
 } from './hotel-search-context.store.js';
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'fecha esperada YYYY-MM-DD');
+const isoDate = CalendarDateSchema;
 const lang = z.enum(['EN', 'ES', 'PT']);
 const identificationType = z.enum(['LOCAL', 'PASSPORT']);
 

@@ -73,21 +73,28 @@ test.describe('equipos de confianza y sesiones', { tag: '@desktop' }, () => {
     await expect(INICIO(segunda)).toBeVisible();
   });
 
-  test('CTA-09 sesiones: una por persona; «Esta sesión» no se cierra; «Cerrar en todos» lleva al login', async () => {
+  test('CTA-09 sesiones: una por persona; «Sesión actual» lo avisa; «Cerrar sesión» lleva al login', async () => {
     // Una sola sesión por persona (seat.service: ingresar en otro equipo cierra la anterior), así
-    // que «Cerrar» en otra sesión no se puede dar desde el panel (QA-M-10).
+    // que la sección muestra sólo la sesión actual (QA-M-10, decisión del founder 2026-11-30).
     await loginAs(pagina, 'confianza');
     await segunda.goto('/');
     await expect(segunda).toHaveURL(/\/login/);
     await expect(segunda.getByText('Tu sesión se abrió en otro dispositivo.')).toBeVisible();
 
     await pagina.goto('/configuracion/seguridad');
-    const actual = pagina.locator('li', { hasText: 'Esta sesión' });
-    await expect(actual).toHaveCount(1);
+    await expect(pagina.getByRole('heading', { name: 'Sesión actual' })).toBeVisible();
+    await expect(
+      pagina.getByText(
+        'Tu cuenta tiene una sola sesión abierta: si ingresas en otro equipo, ésta se cierra.',
+      ),
+    ).toBeVisible();
     await expect(pagina.getByRole('button', { name: /Cerrar la sesión de/ })).toHaveCount(0);
 
-    await pagina.getByRole('button', { name: 'Cerrar sesión en todos los dispositivos' }).click();
-    await pagina.getByRole('dialog').getByRole('button', { name: 'Cerrar todas' }).click();
+    await pagina
+      .getByRole('main')
+      .getByRole('button', { name: 'Cerrar sesión', exact: true })
+      .click();
+    await pagina.getByRole('dialog').getByRole('button', { name: 'Cerrar sesión' }).click();
     await expect(pagina).toHaveURL(/\/login/);
     await pagina.goto('/');
     await expect(pagina).toHaveURL(/\/login/);
