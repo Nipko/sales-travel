@@ -224,6 +224,18 @@ VALUES
   ('fake-hotels', 'FK-4', 'MDE', 'CO', 'Hotel Falso Cambia', 5, 6.2518, -75.5884, 'Carrera 70 # 44-30, Laureles', true)
 ON CONFLICT (provider_code, hotel_id) DO UPDATE SET active = true, provider_city_code = EXCLUDED.provider_city_code;
 
+-- HOT-06: Cartagena con 105 hoteles de relleno (FAKE_FILLER_HOTELS), más que un tramo de búsqueda.
+INSERT INTO hotel_provider_city (provider_code, provider_city_code, country_code, name, name_norm, hotel_count)
+VALUES ('fake-hotels', 'CTG', 'CO', 'Cartagena', 'cartagena', 105)
+ON CONFLICT (provider_code, provider_city_code) DO UPDATE SET hotel_count = EXCLUDED.hotel_count;
+
+INSERT INTO hotel_inventory (provider_code, hotel_id, provider_city_code, country_code, name, stars, latitude, longitude, address, active)
+SELECT 'fake-hotels', 'FK-' || (101 + i), 'CTG', 'CO', 'Hotel Relleno ' || (101 + i), 1 + (i % 5),
+       10.39 + (i % 10) * 0.002, -75.55 + (i / 10) * 0.002,
+       'Calle ' || (101 + i) || ' # ' || (10 + i % 40) || '-' || (i % 90) || ', Bocagrande', true
+  FROM generate_series(0, 104) AS i
+ON CONFLICT (provider_code, hotel_id) DO UPDATE SET active = true, provider_city_code = EXCLUDED.provider_city_code;
+
 -- Estados de los casos especiales (después de dejar todo activo arriba).
 UPDATE users SET status = 'suspended' WHERE email = 'api-suspendido@e2e.test';
 UPDATE users SET password_reset_required_at = now()

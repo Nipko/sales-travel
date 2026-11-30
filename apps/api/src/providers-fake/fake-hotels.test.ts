@@ -5,6 +5,8 @@ import type { HotelBookingRoomGuests } from '@sales-travel/domain';
 import { describe, expect, it } from 'vitest';
 import type { HotelPrebookContextRequest } from '../providers/hotel-provider.types.js';
 import {
+  FAKE_FILLER_COUNT,
+  FAKE_FILLER_HOTELS,
   FAKE_HOTELS,
   FakeHotelBookings,
   FakeHotelsAdapter,
@@ -261,5 +263,32 @@ describe('FakeHotelsFactory', () => {
       'utf8',
     );
     for (const h of FAKE_HOTELS) expect(seed).toContain(`'${h.hotelId}', 'MDE', 'CO', '${h.name}'`);
+    expect(seed).toContain(
+      `'fake-hotels', 'CTG', 'CO', 'Cartagena', 'cartagena', ${FAKE_FILLER_COUNT}`,
+    );
+    expect(seed).toContain(`generate_series(0, ${FAKE_FILLER_COUNT - 1})`);
+  });
+
+  it('HOT-07: cada tarifa de la búsqueda vence a los 27 minutos, como TBO', async () => {
+    const found = await new FakeHotelsAdapter(
+      ACCOUNT,
+      new FakeHotelBookings(),
+    ).searchAvailabilityWithContext(criteria(), CTX);
+    for (const pack of found.offers.flatMap((o) => o.roompacks)) {
+      expect(Date.parse(pack.expiresAt!) - found.searchSentAt).toBe(27 * 60_000);
+    }
+  });
+
+  it('HOT-06: Cartagena tiene más hoteles que un tramo, con precios distintos', async () => {
+    expect(FAKE_FILLER_HOTELS.length).toBeGreaterThan(100);
+    const adapter = new FakeHotelsAdapter(ACCOUNT, new FakeHotelBookings());
+    const found = await adapter.searchAvailabilityWithContext(
+      criteria({ hotelIds: FAKE_FILLER_HOTELS.slice(0, 3).map((h) => h.hotelId) }),
+      CTX,
+    );
+    const totals = found.offers.map((o) => o.roompacks[0]!.price.total.amountMinor);
+    expect(totals).toHaveLength(3);
+    expect(totals[0]).toBeLessThan(totals[2]!);
+    expect(totals[1]).toBeGreaterThan(totals[2]!);
   });
 });
