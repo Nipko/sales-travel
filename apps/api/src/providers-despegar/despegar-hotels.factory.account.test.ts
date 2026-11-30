@@ -48,7 +48,13 @@ function factoryCon(
   creds: Record<string, unknown>,
   writer?: ProviderPayloadWriter,
 ): DespegarHotelsProviderFactory {
-  return new DespegarHotelsProviderFactory(creds as unknown as ProviderCredentialsService, writer);
+  return new DespegarHotelsProviderFactory(
+    {
+      ownerTenantType: () => Promise.resolve('consolidator' as const),
+      ...creds,
+    } as unknown as ProviderCredentialsService,
+    writer,
+  );
 }
 
 function stubFetch(status: number, body: unknown): void {

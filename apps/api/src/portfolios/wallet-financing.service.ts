@@ -521,6 +521,17 @@ export class WalletFinancingService {
           };
         }
 
+        // QA-M-09 (founder, 2026-11-30): un débito no deja la cartera por debajo de −cupo. Antes
+        // sólo topaba el rango numérico y un ajuste podía dejarla en −3·10¹² sin error.
+        const balance = Number(wallet.balance_minor);
+        const floor = -Number(wallet.credit_limit_minor);
+        if (input.amountMinor < 0 && balance + input.amountMinor < floor) {
+          throw new PortfolioConflictError(
+            'PORTFOLIO_BALANCE_OUT_OF_RANGE',
+            'El débito deja la cartera por debajo de su cupo de crédito. Ajusta un monto menor o amplía el cupo primero.',
+          );
+        }
+
         const entry = await this.insertEntry(trx, wallet, {
           type: input.type,
           amountMinor: input.amountMinor,

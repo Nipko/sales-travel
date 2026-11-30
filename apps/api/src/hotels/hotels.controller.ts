@@ -291,7 +291,7 @@ export class HotelsController {
     const tenantId = await this.tenant(userId);
     if (!isNeutralHotelBook(body)) {
       await this.assertDespegarDirectSaleAllowed(tenantId);
-      return this.reservations.book(tenantId, body);
+      return this.reservations.book(tenantId, body, userId);
     }
 
     const { httpStatus, body: summary } = await this.bookings.book(

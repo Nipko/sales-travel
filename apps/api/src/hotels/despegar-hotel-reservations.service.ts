@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   DespegarApiError,
   DespegarReservationNotFoundError,
@@ -30,6 +30,7 @@ import {
 import { DespegarHotelsProviderFactory } from '../providers-despegar/despegar-hotels.factory.js';
 import { DESPEGAR_HOTELS_PROVIDER_CODE } from '../providers-despegar/despegar-hotel-provider.adapter.js';
 import { CircuitBreakerService, type CallScope } from '../search/circuit-breaker.service.js';
+import { DespegarReservationOwnership } from './despegar-reservation-ownership.js';
 import { HotelProviderCapabilityError } from './hotel-provider-errors.js';
 
 const CODE = DESPEGAR_HOTELS_PROVIDER_CODE;
@@ -78,6 +79,11 @@ function isRejection(err: unknown): err is DespegarApiError {
  *   de precio, pero deja leer y cancelar lo ya vendido: esas dos rutas son post-venta.
  *
  * Pedido y respuesta de cada llamada pasan intactos, como antes.
+ *
+ * **Propiedad** (QA-H-30, 0103): las rutas con id de reserva sólo atienden una reserva del tenant,
+ * la de una orden suya o la que hizo por el Book directo (que se anota en
+ * `despegar_direct_reservations`). Cualquier otra responde 404 sin llegar a Despegar: con la cuenta
+ * del consolidador compartida, el id solo no prueba de quién es la reserva.
  */
 @Injectable()
 export class DespegarHotelReservationsService {
@@ -85,6 +91,7 @@ export class DespegarHotelReservationsService {
     private readonly registry: HotelProviderRegistry,
     private readonly factory: DespegarHotelsProviderFactory,
     private readonly breaker: CircuitBreakerService,
+    private readonly ownership: DespegarReservationOwnership,
   ) {}
 
   prebook(tenantId: string, q: PrebookQuery): Promise<PrebookResult> {
@@ -100,11 +107,14 @@ export class DespegarHotelReservationsService {
     );
   }
 
-  book(tenantId: string, req: BookRequest): Promise<BookResult> {
-    return this.call(tenantId, 'sales', undefined, (acl) => acl.book(req));
+  async book(tenantId: string, req: BookRequest, userId?: string): Promise<BookResult> {
+    const result = await this.call(tenantId, 'sales', undefined, (acl) => acl.book(req));
+    if (result.reservationId) await this.ownership.record(tenantId, result.reservationId, userId);
+    return result;
   }
 
-  getReservation(tenantId: string, reservationId: string): Promise<BookResult> {
+  async getReservation(tenantId: string, reservationId: string): Promise<BookResult> {
+    await this.assertOwned(tenantId, reservationId);
     return this.call(
       tenantId,
       'post-sale',
@@ -113,10 +123,11 @@ export class DespegarHotelReservationsService {
     );
   }
 
-  cancelReservation(
+  async cancelReservation(
     tenantId: string,
     req: CancelReservationRequest,
   ): Promise<CancelReservationResult> {
+    await this.assertOwned(tenantId, req.reservationId);
     return this.call(
       tenantId,
       'post-sale',
@@ -126,7 +137,8 @@ export class DespegarHotelReservationsService {
   }
 
   /** Pasos 1 y 2 de la cancelación (habilitación y cotización) sin cancelar: lo que ve el vendedor. */
-  previewCancellation(tenantId: string, reservationId: string): Promise<CancelPreview> {
+  async previewCancellation(tenantId: string, reservationId: string): Promise<CancelPreview> {
+    await this.assertOwned(tenantId, reservationId);
     return this.call(
       tenantId,
       'post-sale',
@@ -144,11 +156,12 @@ export class DespegarHotelReservationsService {
   }
 
   /** Lee el salto de precio de un Book en `PROCESSING`. */
-  getPriceJump(
+  async getPriceJump(
     tenantId: string,
     reservationId: string,
     testCase?: 'pricejump',
   ): Promise<PriceJumpInfo> {
+    await this.assertOwned(tenantId, reservationId);
     return this.call(
       tenantId,
       'sales',
@@ -162,6 +175,7 @@ export class DespegarHotelReservationsService {
     tenantId: string,
     reservationId: string,
   ): Promise<SpecialRequestCatalogItem[]> {
+    await this.assertOwned(tenantId, reservationId);
     return this.call(
       tenantId,
       'post-sale',
@@ -175,12 +189,13 @@ export class DespegarHotelReservationsService {
   }
 
   /** Pide un servicio especial (cuna, late check-in…) sobre la reserva. */
-  createSpecialRequest(
+  async createSpecialRequest(
     tenantId: string,
     reservationId: string,
     code: string,
     value?: string,
   ): Promise<SpecialRequestResult> {
+    await this.assertOwned(tenantId, reservationId);
     return this.call(
       tenantId,
       'post-sale',
@@ -197,13 +212,21 @@ export class DespegarHotelReservationsService {
     );
   }
 
-  recoverBooking(tenantId: string, req: RecoveryRequest): Promise<RecoveryResult> {
+  async recoverBooking(tenantId: string, req: RecoveryRequest): Promise<RecoveryResult> {
+    await this.assertOwned(tenantId, req.reservationId);
     return this.call(
       tenantId,
       'sales',
       { supports: supportsHotelPriceJumpRecovery, operation: 'la confirmación de salto de precio' },
       (acl) => acl.recoverBooking(req),
     );
+  }
+
+  /** 404 si la reserva no es de una orden del tenant ni la hizo él por el Book directo. */
+  private async assertOwned(tenantId: string, reservationId: string): Promise<void> {
+    if (!(await this.ownership.isOwned(tenantId, reservationId))) {
+      throw new NotFoundException('No encontramos esa reserva de Despegar en tu agencia.');
+    }
   }
 
   private async call<T>(

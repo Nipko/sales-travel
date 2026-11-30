@@ -1800,9 +1800,9 @@
       "fecha": "2026-11-26"
     },
     "QA-H-30": {
-      "estado": "confirmado",
-      "nota": "El 502 ya sale como 404 (probado en la Mac). Abierto: las reservas de Despegar no se guardan como órdenes, así que no hay forma de verificar que una reserva sea de la agencia que la pide. Necesita decisión del founder.",
-      "fecha": "2026-11-26"
+      "estado": "en_mac",
+      "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
+      "fecha": "2026-11-30"
     },
     "QA-H-25": {
       "estado": "en_vps",
@@ -1895,9 +1895,9 @@
       "nota": "Propuesta; chica, se puede hacer en la próxima tanda."
     },
     "QA-M-04": {
-      "fecha": "2026-11-27",
-      "estado": "propuesta",
-      "nota": "Necesita tu decisión sobre los estados permitidos."
+      "fecha": "2026-11-30",
+      "estado": "confirmado",
+      "nota": "Decidido por el founder: flujo con reapertura. borrador → enviada → aceptada o rechazada; vencida, rechazada o cancelada se reabren como borrador; aceptada sólo pasa a reservada al convertirse; nada vuelve desde reservada."
     },
     "QA-H-39": {
       "fecha": "2026-11-27",
@@ -1955,19 +1955,19 @@
       "nota": "limit 1–1000 + hasMore en /orders y /quotations; «Ver más» en Reservas y Cotizaciones guardadas. Desplegado en el VPS el 2026-11-27 (65d0ac7e)."
     },
     "QA-H-46": {
-      "estado": "por_confirmar",
-      "fecha": "2026-11-27",
-      "nota": "La siembra encendió LATAM `card` (PAN por el servidor). Confirmar en Plataforma → Gobierno de producción y decidir si se apaga."
+      "estado": "en_mac",
+      "fecha": "2026-11-30",
+      "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla."
     },
     "QA-M-05": {
-      "estado": "propuesta",
-      "fecha": "2026-11-27",
-      "nota": "Necesita tu decisión (junto con QA-H-30)."
+      "estado": "en_mac",
+      "fecha": "2026-11-30",
+      "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue."
     },
     "QA-M-06": {
       "estado": "propuesta",
-      "fecha": "2026-11-27",
-      "nota": "Necesita el modelo de comisión del vendedor; decisión de cuándo."
+      "fecha": "2026-11-30",
+      "nota": "Decidido por el founder: se hace después de Sabre/LATAM CERT, con el pricing waterfall completo (override del consolidador + markup de la agencia + comisión del vendedor)."
     },
     "QA-M-07": {
       "estado": "propuesta",
@@ -2065,19 +2065,19 @@
       "nota": "Rojo fijo sobre el fondo pasado al token --color-danger (que tiene su valor de modo oscuro) en 7 pantallas; los que van sobre bg-red-50 se quedan. F26 sin violaciones nuevas."
     },
     "QA-M-08": {
-      "estado": "propuesta",
-      "fecha": "2026-11-27",
-      "nota": "Necesita tu decisión: ¿encender el kill-switch y duplicar un perfil también como solicitud?"
+      "estado": "en_mac",
+      "fecha": "2026-11-30",
+      "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`)."
     },
     "QA-M-09": {
-      "estado": "propuesta",
-      "fecha": "2026-11-27",
-      "nota": "Necesita tu decisión: ¿topar el débito de un ajuste al saldo disponible?"
+      "estado": "en_mac",
+      "fecha": "2026-11-30",
+      "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento."
     },
     "QA-M-10": {
-      "estado": "propuesta",
-      "fecha": "2026-11-27",
-      "nota": "Necesita tu decisión: con una sesión por persona, ¿se simplifica «Dispositivos con sesión abierta» o se permiten varias sesiones?"
+      "estado": "confirmado",
+      "fecha": "2026-11-30",
+      "nota": "Decidido por el founder: se mantiene una sesión por persona; la sección pasa a «Sesión actual» (equipo, desde cuándo y aviso de que entrar en otro equipo la cierra)."
     },
     "QA-H-48": {
       "estado": "en_vps",
@@ -2215,9 +2215,9 @@
       "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA)."
     },
     "QA-M-11": {
-      "estado": "propuesta",
+      "estado": "confirmado",
       "fecha": "2026-11-30",
-      "nota": "Necesita tu decisión: ¿convertir el precio del auto a la moneda del paquete o permitir líneas en otra moneda?"
+      "nota": "Decidido por el founder: el auto entra al paquete con el precio convertido a la moneda del paquete (convertedRateAmount de AgentCars) y el detalle muestra el original en USD."
     },
     "QA-H-75": {
       "estado": "en_vps",

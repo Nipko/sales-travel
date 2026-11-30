@@ -45,7 +45,8 @@ export const BOOTSTRAP_PROFILE_NAME = 'Configuración vigente';
  * ventas. El enlace de pago, el efectivo y GOV de LATAM no se ofrecían: nacen apagados.
  */
 const BOOTSTRAP_METHODS_ON: readonly GovernanceItemKey[] = [
-  { provider: 'latam-ndc', method: 'card' },
+  // La tarjeta digitada (`card`) NO: el PAN pasa por el servidor, fuera de SAQ-A (QA-H-46, 0102).
+  { provider: 'latam-ndc', method: 'payment_link' },
   { provider: 'sabre', method: 'cash' },
   { provider: 'sabre', method: 'on_account' },
   { provider: 'sabre', method: 'invoice' },
