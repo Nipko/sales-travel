@@ -30,7 +30,10 @@ import type { KillSwitchNoticeService } from './kill-switch-notice.service.js';
 const USUARIO = '99999999-9999-4999-8999-999999999999';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 
-function banco({ esSuperadmin = true, standing = 'full' as 'full' | 'supervised' } = {}) {
+function banco({
+  esSuperadmin = true,
+  standing = 'full',
+}: { esSuperadmin?: boolean; standing?: 'full' | 'supervised' } = {}) {
   const notice = { notify: vi.fn() };
   const service = {
     list: vi.fn(() => Promise.resolve([])),
