@@ -486,8 +486,8 @@ export default function ProveedoresPage() {
           </strong>{' '}
           Las credenciales se cifran con estándar AES-GCM (32 bytes) y nunca se transmiten en claro
           al navegador. Cuando una cuenta se encuentra en estado{' '}
-          <strong className="text-emerald-700">Activo</strong>, el motor de cotización la incluye
-          automáticamente en cada búsqueda en paralelo.
+          <strong className="text-emerald-700 dark:text-emerald-300">Activo</strong>, el motor de
+          cotización la incluye automáticamente en cada búsqueda en paralelo.
         </div>
       </div>
 
@@ -646,7 +646,7 @@ export default function ProveedoresPage() {
                   ) : ownable ? (
                     <Button
                       size="sm"
-                      className="gap-1.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold shadow-xs cursor-pointer"
+                      className="gap-1.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] text-xs font-semibold shadow-xs cursor-pointer"
                       onClick={() => startCreate(code)}
                     >
                       <Plus className="size-3.5" />

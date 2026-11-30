@@ -101,7 +101,7 @@ export function SidebarContent({
             {tenantName ?? 'Sales-Travel'}
           </span>
           {/* El identificador REAL del tenant, no una etiqueta fija igual para toda la red. */}
-          <span className="mt-1 truncate text-[10px] font-semibold uppercase leading-none tracking-wider text-slate-500">
+          <span className="mt-1 truncate text-[10px] font-semibold uppercase leading-none tracking-wider text-slate-400">
             {tenantSlug ?? 'Agencia B2B'}
           </span>
         </span>
@@ -113,7 +113,7 @@ export function SidebarContent({
       <nav className="min-h-0 flex-1 space-y-6 overflow-y-auto px-3.5 py-6">
         {sections.map((section) => (
           <div key={section.label} className="space-y-1.5">
-            <p className="px-3.5 text-[9px] font-bold uppercase tracking-widest text-slate-500">
+            <p className="px-3.5 text-[9px] font-bold uppercase tracking-widest text-slate-400">
               {section.label}
             </p>
             <ul className="space-y-1">
@@ -132,9 +132,9 @@ export function SidebarContent({
       </nav>
 
       {/* Footer info */}
-      <div className="border-t border-slate-800/60 px-5 py-3.5 flex items-center justify-between text-[10px] text-slate-500 font-medium">
+      <div className="border-t border-slate-800/60 px-5 py-3.5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
         <span>Planetour Cloud</span>
-        <span className="font-mono text-[9px] text-slate-600">v0.2.0</span>
+        <span className="font-mono text-[9px] text-slate-400">v0.2.0</span>
       </div>
     </>
   );

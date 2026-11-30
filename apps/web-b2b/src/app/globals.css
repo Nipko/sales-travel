@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+/* `dark:` sigue al tema que elige el ThemeProvider (clase `.dark`), no sólo a la preferencia del
+   sistema: con la media query por defecto, quien elegía oscuro con el sistema en claro veía texto
+   pensado para fondo blanco. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto,
     'Helvetica Neue', Arial;
@@ -20,10 +25,11 @@
      mínimo AA de 4.5:1 para texto normal, pese a usarse masivamente en texto de 11-12px. */
   --color-fg-subtle: oklch(0.52 0.012 264);
 
-  /* Color Primario: Naranja Planetour Premium */
-  --color-primary: oklch(0.62 0.18 52);
+  /* Color Primario: Naranja Planetour Premium. En L 0.62 el blanco encima daba 3.87:1 y el naranja
+     sobre su propio tinte al 10 % 3.34:1 (QA-H-47, F26); en 0.54 pasan de 4.5:1. */
+  --color-primary: oklch(0.54 0.18 52);
   --color-primary-fg: oklch(1 0 0);
-  --color-primary-hover: oklch(0.58 0.19 50);
+  --color-primary-hover: oklch(0.5 0.18 50);
 
   /* Color Secundario/Soporte: Azul Midnight GDS */
   --color-navy: oklch(0.3 0.09 250);
@@ -37,7 +43,7 @@
   /* Estados estándar */
   --color-success: oklch(0.6 0.14 150);
   --color-warning: oklch(0.76 0.13 80);
-  --color-danger: oklch(0.58 0.19 25);
+  --color-danger: oklch(0.55 0.19 25);
   --color-danger-fg: oklch(0.99 0 0);
 
   --radius-xs: 4px;

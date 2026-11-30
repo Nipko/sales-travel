@@ -242,7 +242,7 @@ export default function ConfiguracionPage() {
               className={cn(
                 'flex flex-1 items-center justify-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold transition-all duration-200 cursor-pointer',
                 activeTab === tab.id
-                  ? 'bg-white text-[var(--color-fg)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]/40'
+                  ? 'bg-[var(--color-surface)] text-[var(--color-fg)] shadow-[var(--shadow-sm)] border border-[var(--color-border)]/40'
                   : 'text-[var(--color-fg-subtle)] hover:text-[var(--color-fg)]',
               )}
             >
@@ -377,13 +377,15 @@ function GeneralTab({
       </Card>
 
       {/* Floating Save Footer - Glassmorphic */}
-      <div className="sticky bottom-0 -mx-6 border-t border-[var(--color-border)]/60 bg-white/80 px-6 py-4.5 backdrop-blur-md z-10 rounded-b-xl flex items-center justify-between shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+      <div className="sticky bottom-0 -mx-6 border-t border-[var(--color-border)]/60 bg-[var(--color-surface)]/80 px-6 py-4.5 backdrop-blur-md z-10 rounded-b-xl flex items-center justify-between shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
         {message ? (
           <div
             role={message.success ? 'status' : 'alert'}
             className={cn(
               'flex items-center gap-1.5 text-xs font-semibold',
-              message.success ? 'text-emerald-600' : 'text-rose-600',
+              message.success
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-[var(--color-danger)]',
             )}
           >
             {message.success ? (
@@ -402,7 +404,7 @@ function GeneralTab({
           <Button
             onClick={onSave}
             disabled={saving}
-            className="gap-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md transition-all duration-200 font-semibold cursor-pointer"
+            className="gap-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] shadow-md transition-all duration-200 font-semibold cursor-pointer"
           >
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             {saving ? 'Guardando...' : 'Guardar configuración'}
@@ -646,13 +648,15 @@ function BrandingTab({
       )}
 
       {/* Floating Save Footer - Glassmorphic */}
-      <div className="sticky bottom-0 -mx-6 border-t border-[var(--color-border)]/60 bg-white/80 px-6 py-4.5 backdrop-blur-md z-10 rounded-b-xl flex items-center justify-between shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
+      <div className="sticky bottom-0 -mx-6 border-t border-[var(--color-border)]/60 bg-[var(--color-surface)]/80 px-6 py-4.5 backdrop-blur-md z-10 rounded-b-xl flex items-center justify-between shadow-[0_-4px_12px_rgba(0,0,0,0.03)]">
         {message ? (
           <div
             role={message.success ? 'status' : 'alert'}
             className={cn(
               'flex items-center gap-1.5 text-xs font-semibold',
-              message.success ? 'text-emerald-600' : 'text-rose-600',
+              message.success
+                ? 'text-emerald-700 dark:text-emerald-300'
+                : 'text-[var(--color-danger)]',
             )}
           >
             {message.success ? (
@@ -671,7 +675,7 @@ function BrandingTab({
           <Button
             onClick={onSave}
             disabled={saving}
-            className="gap-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white shadow-md transition-all duration-200 font-semibold cursor-pointer"
+            className="gap-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] shadow-md transition-all duration-200 font-semibold cursor-pointer"
           >
             {saving ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
             {saving ? 'Guardando...' : 'Guardar identidad'}

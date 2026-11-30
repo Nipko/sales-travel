@@ -216,7 +216,7 @@ function OptionButton({
         className={cn(
           'flex size-5 shrink-0 items-center justify-center rounded-full border',
           selected
-            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-fg)]'
             : 'border-[var(--color-border-strong)]',
         )}
       >

@@ -107,7 +107,7 @@ const STAGES: { key: Opportunity['stage']; label: string; color: string; icon: a
   {
     key: 'AI_HANDLING',
     label: 'Copiloto IA',
-    color: 'border-purple-500/30 bg-purple-500/10 text-purple-700',
+    color: 'border-purple-500/30 bg-purple-500/10 text-purple-700 dark:text-purple-300',
     icon: Bot,
   },
   {
@@ -125,7 +125,7 @@ const STAGES: { key: Opportunity['stage']; label: string; color: string; icon: a
   {
     key: 'BOOKING_CONFIRMED',
     label: 'Reserva Confirmada',
-    color: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700',
+    color: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
     icon: CheckCircle,
   },
   {
@@ -422,7 +422,7 @@ export function ClientesClient({
             <h1 className="text-2xl font-bold tracking-tight text-[var(--color-fg)]">
               Travel CRM Conversacional
             </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-700 border border-purple-500/20">
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
               <Bot className="size-3.5" /> IA Native M9
             </span>
           </div>
@@ -482,12 +482,12 @@ export function ClientesClient({
             <p className="text-xs text-[var(--color-fg-subtle)] font-medium">
               Atendidos por IA (WhatsApp)
             </p>
-            <p className="text-2xl font-bold text-purple-700 mt-1">
+            <p className="text-2xl font-bold text-purple-700 dark:text-purple-300 mt-1">
               {opportunities.filter((o) => o.isAiControlled || o.stage === 'AI_HANDLING').length}
             </p>
           </div>
           <div className="size-10 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">
-            <Bot className="size-5 text-purple-700" />
+            <Bot className="size-5 text-purple-700 dark:text-purple-300" />
           </div>
         </div>
 
@@ -514,10 +514,12 @@ export function ClientesClient({
             <p className="text-xs text-[var(--color-fg-subtle)] font-medium">
               Pasajeros Registrados
             </p>
-            <p className="text-2xl font-bold text-emerald-700 mt-1">{customers.length}</p>
+            <p className="text-2xl font-bold text-emerald-700 dark:text-emerald-300 mt-1">
+              {customers.length}
+            </p>
           </div>
           <div className="size-10 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center">
-            <Users className="size-5 text-emerald-700" />
+            <Users className="size-5 text-emerald-700 dark:text-emerald-300" />
           </div>
         </div>
 
@@ -571,7 +573,7 @@ export function ClientesClient({
                         >
                           {opp.isAiControlled && (
                             <div className="flex items-center justify-between">
-                              <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-700 border border-purple-500/30">
+                              <span className="inline-flex items-center gap-1 text-[9px] font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-700 dark:text-purple-300 border border-purple-500/30">
                                 <Bot className="size-3" /> Copiloto IA Atendiendo
                               </span>
                               <span className="text-[10px] text-[var(--color-fg-subtle)] font-mono">
@@ -594,7 +596,7 @@ export function ClientesClient({
                               <MapPin className="size-3 text-sky-700" />{' '}
                               {opp.destinationCity ?? 'N/A'}
                             </span>
-                            <span className="font-bold text-emerald-700">
+                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
                               ${(opp.estimatedValueMinor / 100).toLocaleString('es-CO')}{' '}
                               {opp.currency}
                             </span>
@@ -606,7 +608,7 @@ export function ClientesClient({
                               href={`https://wa.me/${(opp.customer?.phone ?? '').replace(/[^0-9]/g, '')}`}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[10px] text-emerald-700 hover:text-emerald-700 font-medium"
+                              className="inline-flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium"
                             >
                               <MessageSquare className="size-3" /> Chat WhatsApp
                             </a>
@@ -734,7 +736,7 @@ export function ClientesClient({
                                 <AlertTriangle className="size-3" /> Vence: {cust.passportExpiry}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 border border-emerald-500/20">
+                              <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
                                 <ShieldCheck className="size-3" /> Vigente ({cust.passportExpiry})
                               </span>
                             )
@@ -749,7 +751,7 @@ export function ClientesClient({
                             href={`https://wa.me/${(cust.phone ?? '').replace(/[^0-9]/g, '')}`}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-emerald-700 hover:text-emerald-700 font-medium px-2 py-1 rounded hover:bg-emerald-500/10"
+                            className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium px-2 py-1 rounded hover:bg-emerald-500/10"
                           >
                             <MessageSquare className="size-3.5" /> WhatsApp
                           </a>
@@ -808,7 +810,9 @@ export function ClientesClient({
                   </div>
                   <div className="flex justify-between py-1 border-b border-[var(--color-border)]">
                     <span className="text-[var(--color-fg-subtle)]">WhatsApp:</span>
-                    <span className="text-emerald-700 font-mono">{selectedCustomer.phone}</span>
+                    <span className="text-emerald-700 dark:text-emerald-300 font-mono">
+                      {selectedCustomer.phone}
+                    </span>
                   </div>
                   <div className="flex justify-between py-1 border-b border-[var(--color-border)]">
                     <span className="text-[var(--color-fg-subtle)]">Email:</span>
