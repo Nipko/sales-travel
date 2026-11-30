@@ -1519,10 +1519,12 @@
       "corrida": "mac"
     },
     "TRV-18": {
-      "fase": "parcial",
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-75",
       "prueba": "apps/web-b2b/e2e/tests/f58-axe-y-375-admin.e2e.ts",
-      "nota": "F26 (rutas de venta) + f58 (21 rutas de administración y plataforma), temas claro y oscuro: la única regla seria es color-contrast, en todas las rutas; quedó en la línea base (a11y-baseline.json) como el resto. Falta corregir el contraste (QA-H-47 y el tema) para sacarlo de la línea base.",
-      "fecha": "2026-11-28",
+      "nota": "F26 (rutas de venta) + f58 (21 de administración y plataforma), temas claro y oscuro, escritorio y móvil: color-contrast salió de la línea base (a11y-baseline.json); sólo queda scrollable-region-focusable en / móvil.",
+      "fecha": "2026-11-30",
       "corrida": "mac"
     },
     "BYO-11": {
@@ -2216,6 +2218,11 @@
       "estado": "propuesta",
       "fecha": "2026-11-30",
       "nota": "Necesita tu decisión: ¿convertir el precio del auto a la moneda del paquete o permitir líneas en otra moneda?"
+    },
+    "QA-H-75": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Naranja de marca en claro a L 0.54 (hover 0.5), rojo a 0.55, rótulos de la barra lateral a slate-400, tokens de superficie y primary-fg en Configuración y paquetes, variantes oscuras en Clientes y Proveedores, y `dark:` atado a la clase `.dark`. axe color-contrast: 0 nodos en 116 combinaciones (ruta × tema × escritorio/móvil)."
     }
   },
   "ultimaCorrida": {
