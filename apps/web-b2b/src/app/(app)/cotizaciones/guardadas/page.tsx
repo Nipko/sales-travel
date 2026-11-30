@@ -69,6 +69,8 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
   accepted: { label: 'Aceptada', className: 'bg-green-50 text-green-700' },
   expired: { label: 'Expirada', className: 'bg-amber-50 text-amber-700' },
   cancelled: { label: 'Cancelada', className: 'bg-red-50 text-red-700' },
+  rejected: { label: 'Rechazada', className: 'bg-red-50 text-red-700' },
+  booked: { label: 'Reservada', className: 'bg-green-50 text-green-700' },
 };
 
 export default function QuotationsListPage() {
@@ -129,6 +131,8 @@ export default function QuotationsListPage() {
           { key: 'draft', label: 'Borrador' },
           { key: 'sent', label: 'Enviadas' },
           { key: 'accepted', label: 'Aceptadas' },
+          { key: 'booked', label: 'Reservadas' },
+          { key: 'rejected', label: 'Rechazadas' },
           { key: 'expired', label: 'Expiradas' },
           { key: 'cancelled', label: 'Canceladas' },
         ].map(({ key, label }) => (

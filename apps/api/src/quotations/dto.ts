@@ -21,7 +21,15 @@ export const CreateQuotationSchema = z.object({
 });
 export type CreateQuotationInput = z.infer<typeof CreateQuotationSchema>;
 
-export const QuotationStatusSchema = z.enum(['draft', 'sent', 'accepted', 'expired', 'cancelled']);
+/** Lo que se puede pedir por PATCH: `booked` lo pone sólo la reserva confirmada (0104). */
+export const QuotationStatusSchema = z.enum([
+  'draft',
+  'sent',
+  'accepted',
+  'rejected',
+  'expired',
+  'cancelled',
+]);
 
 /** Datos de cliente editables en la cotización (todos opcionales/anulables). */
 export const UpdateQuotationCustomerSchema = z.object({

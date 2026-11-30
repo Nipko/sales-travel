@@ -60,6 +60,11 @@ export interface CarOffer {
   base: Money;
   tax: Money;
   convertedRateAmount?: Money;
+  /**
+   * El neto original del proveedor cuando el paquete lo pasó a su moneda con `convertedRateAmount`
+   * (QA-M-11). Sólo lo pone `carInCurrency`; la rentadora no lo manda.
+   */
+  originalRateAmount?: Money;
   ccrc?: string;
   /** rateType real del auto (índice de tarifa); se usa en la selección, no 'best'. */
   rateType?: string;

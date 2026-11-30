@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { QuotationStatus } from '../database/database.types.js';
+import { canTransition, QuotationStatusTransitionError } from './quotation-status.js';
 import { encodeBilling, type Billing } from './billing.js';
 
 export interface CreateQuotationDto {
@@ -108,6 +109,16 @@ export class QuotationsService {
     status: QuotationStatus,
   ): Promise<QuotationRow | undefined> {
     return this.db.withTenant(tenantId, async (trx) => {
+      const current = await trx
+        .selectFrom('quotations')
+        .select('status')
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (current === undefined) return undefined;
+      if (!canTransition(current.status, status)) {
+        throw new QuotationStatusTransitionError(current.status, status);
+      }
       const row = await trx
         .updateTable('quotations')
         .set({ status })

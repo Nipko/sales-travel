@@ -1,4 +1,4 @@
-import { z } from '@sales-travel/validation';
+import { CalendarDateSchema, DateInputSchema, z } from '@sales-travel/validation';
 
 /**
  * Verticales combinables en un paquete. `flights`, `hotels`, `cars` y `assistance` vienen de un
@@ -29,23 +29,10 @@ export const PACKAGE_STATUSES = ['draft', 'sent', 'accepted', 'expired'] as cons
 const MAX_RAW_DETAILS_BYTES = 64 * 1024;
 
 /** `YYYY-MM-DD` que existe en el calendario: «2027-02-31» no pasa (QA-H-32). */
-const CalendarDay = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((s) => new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s, {
-    message: 'esa fecha no existe',
-  });
+const CalendarDay = CalendarDateSchema;
 
 /** Una fecha que `new Date()` entiende; sin esto, «nunca» terminaba en un 500 (QA-H-33). */
-const DateInput = z.union([
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(40)
-    .refine((s) => !Number.isNaN(Date.parse(s)), { message: 'no es una fecha válida' }),
-  z.date(),
-]);
+const DateInput = z.union([DateInputSchema, z.date()]);
 
 /** Código ISO 4217. Se acepta en minúsculas y se guarda en mayúsculas. */
 const Currency = z

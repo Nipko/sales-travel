@@ -929,13 +929,14 @@
       "nota": "Quitar este equipo (con confirmación) lo saca de la lista y el siguiente ingreso pide el código. «Quitar todos» sólo aparece con 2+ equipos: no probado."
     },
     "CTA-09": {
-      "fase": "pasa",
-      "fecha": "2026-11-27",
+      "fase": "corregido",
+      "fecha": "2026-11-30",
       "corrida": "mac",
       "prueba": "apps/web-b2b/e2e/tests/f36-confianza-y-sesiones.e2e.ts",
       "hallazgo": "QA-M-10",
       "cobertura": "parcial",
-      "nota": "Una sesión por persona: ingresar en otro navegador deja al primero con «Tu sesión se abrió en otro dispositivo»; la lista muestra sólo «Esta sesión», sin «Cerrar»; «Cerrar sesión en todos los dispositivos» lleva al login. «Cerrar otra» no se puede dar: QA-M-10."
+      "nota": "Una sesión por persona; la sección «Sesión actual» lo avisa y «Cerrar sesión» lleva al login.",
+      "arreglo": "mac"
     },
     "ACC-28": {
       "fase": "pasa",
@@ -1786,9 +1787,20 @@
       "corrida": "mac"
     },
     "PAQ-02": {
-      "fase": "parcial",
+      "fase": "corregido",
       "prueba": "apps/web-b2b/e2e/tests/f69-paquete-falso-con-auto.e2e.ts",
-      "nota": "Vuelo y hotel falsos BOG → MDE, cotización y PDF. El auto no entra: la arrendadora cotiza en USD y el paquete se arma en COP, así que el carril dice «3 opciones en otra moneda no se muestran» (QA-M-11, decisión del founder).",
+      "nota": "Vuelo + hotel + auto con los falsos: el auto en USD entra convertido a COP, cotización con las tres secciones y PDF.",
+      "fecha": "2026-11-30",
+      "corrida": "mac",
+      "arreglo": "mac",
+      "hallazgo": "QA-M-11"
+    },
+    "COT-03": {
+      "fase": "corregido",
+      "arreglo": "mac",
+      "hallazgo": "QA-M-04",
+      "prueba": "apps/web-b2b/e2e/api/cot-03-estados.api.ts",
+      "nota": "Flujo con reapertura: transiciones válidas pasan, las que ya no valen dan 409, «booked» no se pide a mano; f67 verifica que la reserva confirmada deja la cotización reservada.",
       "fecha": "2026-11-30",
       "corrida": "mac"
     }
@@ -1800,7 +1812,7 @@
       "fecha": "2026-11-26"
     },
     "QA-H-30": {
-      "estado": "en_mac",
+      "estado": "en_vps",
       "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
       "fecha": "2026-11-30"
     },
@@ -1890,14 +1902,14 @@
       "nota": "Hecho con la API sirviendo los blobs en vez de Caddy (mismas cabeceras) y un volumen persistente. MinIO/S3 sigue siendo otro adaptador del mismo puerto, cuando se aprovisione."
     },
     "QA-M-03": {
-      "fecha": "2026-11-27",
-      "estado": "propuesta",
-      "nota": "Propuesta; chica, se puede hacer en la próxima tanda."
+      "fecha": "2026-11-30",
+      "estado": "en_mac",
+      "nota": "Una sola definición de fecha en packages/validation (CalendarDateSchema, DateInputSchema, isCalendarDate) usada por autos, hoteles, paquetes, clientes y órdenes: hoteles y autos ya no aceptan «2027-02-31»."
     },
     "QA-M-04": {
       "fecha": "2026-11-30",
-      "estado": "confirmado",
-      "nota": "Decidido por el founder: flujo con reapertura. borrador → enviada → aceptada o rechazada; vencida, rechazada o cancelada se reabren como borrador; aceptada sólo pasa a reservada al convertirse; nada vuelve desde reservada."
+      "estado": "en_mac",
+      "nota": "Flujo con reapertura (founder): estados nuevos «rechazada» y «reservada». El API valida las transiciones (409 QUOTATION_STATUS_TRANSITION con las salidas válidas) y la base también (0104, trigger); una orden confirmada pasa su cotización a reservada, que nadie pide a mano."
     },
     "QA-H-39": {
       "fecha": "2026-11-27",
@@ -1955,12 +1967,12 @@
       "nota": "limit 1–1000 + hasMore en /orders y /quotations; «Ver más» en Reservas y Cotizaciones guardadas. Desplegado en el VPS el 2026-11-27 (65d0ac7e)."
     },
     "QA-H-46": {
-      "estado": "en_mac",
+      "estado": "en_vps",
       "fecha": "2026-11-30",
       "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla."
     },
     "QA-M-05": {
-      "estado": "en_mac",
+      "estado": "en_vps",
       "fecha": "2026-11-30",
       "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue."
     },
@@ -2065,19 +2077,19 @@
       "nota": "Rojo fijo sobre el fondo pasado al token --color-danger (que tiene su valor de modo oscuro) en 7 pantallas; los que van sobre bg-red-50 se quedan. F26 sin violaciones nuevas."
     },
     "QA-M-08": {
-      "estado": "en_mac",
+      "estado": "en_vps",
       "fecha": "2026-11-30",
       "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`)."
     },
     "QA-M-09": {
-      "estado": "en_mac",
+      "estado": "en_vps",
       "fecha": "2026-11-30",
       "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento."
     },
     "QA-M-10": {
-      "estado": "confirmado",
+      "estado": "en_mac",
       "fecha": "2026-11-30",
-      "nota": "Decidido por el founder: se mantiene una sesión por persona; la sección pasa a «Sesión actual» (equipo, desde cuándo y aviso de que entrar en otro equipo la cierra)."
+      "nota": "«Dispositivos con sesión abierta» pasó a «Sesión actual»: el equipo, desde cuándo, el aviso de que ingresar en otro equipo la cierra y «Cerrar sesión»."
     },
     "QA-H-48": {
       "estado": "en_vps",
@@ -2215,9 +2227,9 @@
       "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA)."
     },
     "QA-M-11": {
-      "estado": "confirmado",
+      "estado": "en_mac",
       "fecha": "2026-11-30",
-      "nota": "Decidido por el founder: el auto entra al paquete con el precio convertido a la moneda del paquete (convertedRateAmount de AgentCars) y el detalle muestra el original en USD."
+      "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP."
     },
     "QA-H-75": {
       "estado": "en_vps",

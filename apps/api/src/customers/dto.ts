@@ -1,12 +1,7 @@
-import { z } from '@sales-travel/validation';
+import { DateInputSchema, z } from '@sales-travel/validation';
 
 /** Fecha en string parseable (acepta 'YYYY-MM-DD' o ISO completo). Se conserva como string. */
-const dateString = z
-  .string()
-  .trim()
-  .min(1)
-  .max(40)
-  .refine((s) => !Number.isNaN(Date.parse(s)), { message: 'invalid date' });
+const dateString = DateInputSchema;
 
 // Campos geográficos/documentales libres: el cliente envía formas variadas ('COL', 'PASAPORTE'),
 // así que validamos integridad (longitud, no vacío) sin imponer un formato ISO estricto.

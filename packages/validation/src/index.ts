@@ -25,3 +25,6 @@ export {
   normalizePersonName,
   personNameProblem,
 } from './person-name';
+
+// Fechas: una sola definición para todos los módulos (QA-M-03).
+export { CalendarDateSchema, DateInputSchema, isCalendarDate } from './calendar-date';

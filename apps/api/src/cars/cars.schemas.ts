@@ -1,6 +1,7 @@
+import { CalendarDateSchema } from '@sales-travel/validation';
 import { z } from 'zod';
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'fecha esperada YYYY-MM-DD');
+const isoDate = CalendarDateSchema;
 const militaryHour = z.string().regex(/^\d{4}$/, 'hora HHMM ej 1000');
 const paymentType = z.enum(['ppd', 'pod']);
 

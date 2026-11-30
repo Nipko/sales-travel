@@ -276,6 +276,14 @@ const STATUS_LABELS: Record<string, { label: string; className: string }> = {
     label: 'Cancelada',
     className: 'bg-[var(--color-danger)]/10 text-[var(--color-fg)]',
   },
+  rejected: {
+    label: 'Rechazada',
+    className: 'bg-[var(--color-danger)]/10 text-[var(--color-fg)]',
+  },
+  booked: {
+    label: 'Reservada',
+    className: 'bg-[var(--color-success)]/12 text-[var(--color-fg)]',
+  },
 };
 
 export default function QuotationDetailPage() {

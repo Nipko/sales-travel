@@ -295,7 +295,7 @@
   "que": "Reservas de hotel Despegar: :id es el id del proveedor y va directo al ACL sin chequear que la reserva sea de la agencia; un id inexistente sale como 502 en vez de 404",
   "donde": "hotels/despegar-hotel-reservations.service.ts",
   "casos": "TRV-08, TRV-06",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
   "fecha": "2026-11-30"
  },
@@ -455,7 +455,7 @@
   "que": "La tarjeta digitada de LATAM (card, PAN y CVV por nuestro servidor, fuera de PCI SAQ-A) quedó ENCENDIDA en «Configuración vigente», aunque la doc 17 dice «apagada salvo que el superadmin la encienda» y CLAUDE.md exige sólo checkout alojado en fase 1. Por confirmar en producción y decidir",
   "donde": "governance_bootstrap (siembra), doc 17 §6",
   "casos": "SUP-14",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla.",
   "fecha": "2026-11-30"
  },
@@ -775,9 +775,9 @@
   "que": "Una sola definición de «fecha» y «día de calendario» en packages/validation, usada por CRM, paquetes, cotizaciones, clientes y órdenes (hoy cada módulo tiene la suya)",
   "donde": "packages/validation",
   "casos": "CLI-07, PAQ-04",
-  "estado": "propuesta",
-  "nota": "Propuesta; chica, se puede hacer en la próxima tanda.",
-  "fecha": "2026-11-27"
+  "estado": "en_mac",
+  "nota": "Una sola definición de fecha en packages/validation (CalendarDateSchema, DateInputSchema, isCalendarDate) usada por autos, hoteles, paquetes, clientes y órdenes: hoteles y autos ya no aceptan «2027-02-31».",
+  "fecha": "2026-11-30"
  },
  {
   "id": "QA-M-04",
@@ -785,8 +785,8 @@
   "que": "Cotizaciones con estados permitidos (borrador → enviada → aceptada/vencida/cancelada) en vez de cualquier transición. Necesita decisión del founder",
   "donde": "quotations/*",
   "casos": "COT-03",
-  "estado": "confirmado",
-  "nota": "Decidido por el founder: flujo con reapertura. borrador → enviada → aceptada o rechazada; vencida, rechazada o cancelada se reabren como borrador; aceptada sólo pasa a reservada al convertirse; nada vuelve desde reservada.",
+  "estado": "en_mac",
+  "nota": "Flujo con reapertura (founder): estados nuevos «rechazada» y «reservada». El API valida las transiciones (409 QUOTATION_STATUS_TRANSITION con las salidas válidas) y la base también (0104, trigger); una orden confirmada pasa su cotización a reservada, que nadie pide a mano.",
   "fecha": "2026-11-30"
  },
  {
@@ -795,7 +795,7 @@
   "que": "¿Despegar sólo con la cuenta del consolidador, como TBO (D-TBO-03 A)? Hoy cualquier agencia puede cargar la suya. Necesita decisión del founder (va con QA-H-30)",
   "donde": "provider-forms.ts, despegar-hotels.factory.ts",
   "casos": "BYO-06",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue.",
   "fecha": "2026-11-30"
  },
@@ -825,7 +825,7 @@
   "que": "Un supervisado puede ENCENDER el kill-switch de un proveedor (PUT /admin/providers/:code/kill-switch) y duplicar un perfil de gobierno sin pasar por la puerta; apagarlo (clear) sí la tiene. ¿Es a propósito (emergencia) o debe quedar como solicitud? Necesita decisión del founder",
   "donde": "provider-enablement.controller.ts, governance.controller.ts",
   "casos": "TRV-12",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`).",
   "fecha": "2026-11-30"
  },
@@ -835,7 +835,7 @@
   "que": "Un ajuste (débito) del financiador no tiene tope: deja la cartera muy por debajo de cero y de su cupo (probado: −3·10¹² sin error). PORTFOLIO_BALANCE_OUT_OF_RANGE sólo sale al liberar una retención. ¿Se topa el débito al saldo disponible o se deja libre por ser una corrección? Necesita decisión del founder",
   "donde": "wallet-financing.service.ts",
   "casos": "CAR-03",
-  "estado": "en_mac",
+  "estado": "en_vps",
   "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento.",
   "fecha": "2026-11-30"
  },
@@ -845,8 +845,8 @@
   "que": "Una sola sesión por persona (ingresar en otro equipo cierra la anterior), así que en Mi cuenta → Seguridad «Dispositivos con sesión abierta» siempre muestra sólo «Esta sesión» y el «Cerrar» por sesión nunca aparece. ¿Se simplifica la sección o se permiten varias sesiones? Necesita decisión del founder",
   "donde": "seat.service.ts, sessions-list.tsx",
   "casos": "CTA-09",
-  "estado": "confirmado",
-  "nota": "Decidido por el founder: se mantiene una sesión por persona; la sección pasa a «Sesión actual» (equipo, desde cuándo y aviso de que entrar en otro equipo la cierra).",
+  "estado": "en_mac",
+  "nota": "«Dispositivos con sesión abierta» pasó a «Sesión actual»: el equipo, desde cuándo, el aviso de que ingresar en otro equipo la cierra y «Cerrar sesión».",
   "fecha": "2026-11-30"
  },
  {
@@ -855,8 +855,8 @@
   "que": "Un paquete se arma en la moneda de venta (COP) y esconde lo que viene en otra: AgentCars cotiza en USD, así que un paquete en COP nunca ofrece auto («3 opciones en otra moneda no se muestran»). ¿Se convierte el precio (AgentCars trae convertedRateAmount) o se permiten líneas en otra moneda, como en las cotizaciones guardadas? Necesita decisión del founder",
   "donde": "paquetes/_components/package-builder.tsx, cars/cars.service.ts",
   "casos": "PAQ-02",
-  "estado": "confirmado",
-  "nota": "Decidido por el founder: el auto entra al paquete con el precio convertido a la moneda del paquete (convertedRateAmount de AgentCars) y el detalle muestra el original en USD.",
+  "estado": "en_mac",
+  "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP.",
   "fecha": "2026-11-30"
  }
 ]

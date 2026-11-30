@@ -4,7 +4,9 @@ import type { HotelOffer, HotelRoompack } from '../../hoteles/actions';
 import type { CarOffer } from '../../autos/actions';
 import {
   buildItinerary,
+  carInCurrency,
   carItem,
+  carSnapshot,
   carSearchFor,
   flightItem,
   hotelItem,
@@ -320,5 +322,49 @@ describe('buildItinerary', () => {
     expect(days[0]?.events.map((e) => e.text)).toEqual(['Vuelo BOG → CTG', 'Check-in en Hotel 1']);
     expect(days[1]?.events[0]?.text).toBe('Tour Islas del Rosario');
     expect(days[2]?.events[0]?.text).toBe('Check-out de Hotel 1');
+  });
+});
+
+describe('carInCurrency (QA-M-11)', () => {
+  const usd = (): CarOffer => ({
+    ...car('FK', 11_000, 'USD'),
+    convertedRateAmount: { amountMinor: 10_990 * 4_000, currency: 'COP' },
+  });
+
+  it('en la moneda del paquete, el mismo auto', () => {
+    const c = car('FK', 11_000);
+    expect(carInCurrency(c, 'COP')).toBe(c);
+  });
+
+  it('en otra moneda con precio convertido: pasa todo a COP con la misma proporción', () => {
+    const c = carInCurrency(usd(), 'COP')!;
+    expect(c.rateAmount).toEqual({ amountMinor: 43_960_000, currency: 'COP' });
+    expect(c.pricing).toEqual({
+      costMinor: 43_960_000,
+      finalMinor: 44_000_000,
+      ownMarkupMinor: 40_000,
+      currency: 'COP',
+    });
+    expect(c.originalRateAmount).toEqual({ amountMinor: 10_990, currency: 'USD' });
+    expect(recommendCar([usd()], 'COP')?.pricing?.currency).toBe('COP');
+  });
+
+  it('el ítem del paquete va en COP y la ficha guarda el original', () => {
+    const c = carInCurrency(usd(), 'COP')!;
+    const search = {
+      pickUpLocation: 'MDE',
+      pickUpDate: '2027-01-10',
+      pickUpHour: '10:00',
+      dropOffLocation: 'MDE',
+      dropOffDate: '2027-01-13',
+      dropOffHour: '10:00',
+    } as Parameters<typeof carItem>[1];
+    expect(carItem(c, search)).toMatchObject({ baseFareMinor: 43_960_000, currency: 'COP' });
+    expect(carSnapshot(c, search).originalPrice).toEqual({ amountMinor: 10_990, currency: 'USD' });
+  });
+
+  it('sin precio convertido en esa moneda: no entra', () => {
+    expect(carInCurrency(car('FK', 11_000, 'USD'), 'COP')).toBeUndefined();
+    expect(carInCurrency(usd(), 'BRL')).toBeUndefined();
   });
 });

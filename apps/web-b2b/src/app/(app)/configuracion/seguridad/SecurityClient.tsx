@@ -27,7 +27,7 @@ import { MfaEnrollment } from './_components/mfa-enrollment';
 import { Notice } from './_components/notice';
 import { RecoveryCodeField } from './_components/recovery-code-field';
 import { RecoveryCodes, type RecoveryCodesReason } from './_components/recovery-codes';
-import { SessionsList } from './_components/sessions-list';
+import { CurrentSession } from './_components/current-session';
 import { TotpField } from './_components/totp-field';
 import { TrustedDevices } from './_components/trusted-devices';
 import { useSecurityForm } from './_components/use-security-form';
@@ -635,18 +635,8 @@ export function SecurityClient({
         </Section>
       ) : null}
 
-      <Section
-        icon={Monitor}
-        title="Dispositivos con sesión abierta"
-        description={
-          sessionsError
-            ? undefined
-            : sessions.length === 1
-              ? '1 sesión activa.'
-              : `${sessions.length} sesiones activas.`
-        }
-      >
-        <SessionsList sessions={sessions} now={now} loadError={sessionsError} />
+      <Section icon={Monitor} title="Sesión actual">
+        <CurrentSession sessions={sessions} now={now} loadError={sessionsError} />
       </Section>
     </div>
   );
