@@ -62,14 +62,16 @@ Sólo corren con `E2E_REAL=1`, que pone `./pruebas.sh e2e` en el ambiente de pru
 Despegar (api-dev) y LATAM (sandbox) por credencial global. El stack local de `docker-compose.e2e.yml` no
 tiene proveedores y las salta. Nunca contra producción.
 
-| ID        | Archivo                           | Qué comprueba                                                                                                                        |
-| --------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| F10       | `tests/f10-f12-vuelo-real.e2e.ts` | Búsqueda solo ida BOG → MDE a 50 días con tarifas de Sabre CERT marcadas como de prueba                                              |
-| F12 · F27 | `tests/f10-f12-vuelo-real.e2e.ts` | Elegir tarifa, cargar un pasajero y reservar sin cobro: PNR confirmado en menos de 2 min (anota el tiempo); luego cancela el PNR     |
-| F14       | `tests/f14-hotel-real.e2e.ts`     | Medellín en COP (Despegar, sin checkout en el panel) y en USD con nacionalidad CO (TBO): la tarifa de TBO se revalida en el checkout |
-| F17       | `tests/f17-paquete-real.e2e.ts`   | Paquete vuelo + hotel BOG → MDE, cotización PQ creada y su PDF                                                                       |
-| F12 LATAM | `tests/f12-latam-real.e2e.ts`     | Agencia B en BRL: GRU → GIG con LATAM sandbox, reserva sin cobro, diálogo de pago en BRL y cancelación BNPL                          |
+| ID        | Archivo                           | Qué comprueba                                                                                                                                  |
+| --------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| F10       | `tests/f10-f12-vuelo-real.e2e.ts` | Búsqueda solo ida BOG → MDE a 50 días con tarifas de Sabre CERT marcadas como de prueba                                                        |
+| F12 · F27 | `tests/f10-f12-vuelo-real.e2e.ts` | Elegir tarifa, cargar un pasajero y reservar sin cobro: PNR confirmado en menos de 2 min (anota el tiempo); luego cancela el PNR               |
+| F14       | `tests/f14-hotel-real.e2e.ts`     | Medellín en COP (Despegar, sin checkout en el panel) y en USD con nacionalidad CO (TBO): la tarifa de TBO se revalida en el checkout           |
+| F17       | `tests/f17-paquete-real.e2e.ts`   | Paquete vuelo + hotel BOG → MDE, cotización PQ creada y su PDF                                                                                 |
+| F12 LATAM | `tests/f12-latam-real.e2e.ts`     | Agencia B en BRL: GRU → GIG con LATAM sandbox, reserva sin cobro, diálogo de pago en BRL y cancelación BNPL                                    |
+| TVP       | `api/travelport-real.api.ts`      | Travelport preproducción (BYOC del consolidador, credenciales de Infisical `/sandbox`): carga, búsqueda BOG → MIA, AirPrice, PNR y cancelación |
 
+- **Travelport:** sólo corre con las credenciales en el entorno: `infisical run --path /sandbox -- ./pruebas.sh e2e` (identidad de la Mac, ver `infrastructure/pruebas/README.md` §6); sin ellas se salta.
 - **Limpieza:** la reserva de vuelo se cancela al final, aunque falle un paso intermedio (`afterAll`).
 - **Preparación de la red:** F14 deja carteras COP y USD con saldo en el consolidador y la agencia A y el
   contacto de soporte del consolidador (`support/venta.ts`, `prepararRedParaVender`), como lo haría el

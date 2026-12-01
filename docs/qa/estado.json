@@ -1883,6 +1883,38 @@
       "fecha": "2026-12-01",
       "prueba": "tools/latam/capture.mjs --payment-link",
       "nota": "El sandbox no da una respuesta estable al pedir el enlace: 200 sin cuerpo en 4 corridas (la plataforma lo lee como «no se pudo enviar») y 500 en otras 2, sin cambio en la orden ni plazo de pago al releer. Con eso no se puede saber si el 200 vacío es un envío aceptado: preguntar a LATAM qué devuelve el endpoint cuando acepta, antes de tocar el mapper. Las órdenes se cancelaron."
+    },
+    "TVP-01": {
+      "cobertura": "completa",
+      "nota": "Upsert por API del consolidador con las variables de /sandbox; superadmin enciende travelport en e2e-consolidador; resolve desde la agencia A.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-02": {
+      "cobertura": "completa",
+      "nota": "Búsqueda BOG→MIA a 45 días desde la agencia A: proveedor ok, ofertas con environment test.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-03": {
+      "cobertura": "completa",
+      "nota": "offer-price de la primera tarifa de Travelport responde con precio.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-04": {
+      "cobertura": "completa",
+      "nota": "Orden de 1 ADT con pasaporte: PNR JJ7JPD en preproducción, cancelada por la API; afterAll cancela si algo falla.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
     }
   },
   "hallazgos": {
