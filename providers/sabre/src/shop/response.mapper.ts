@@ -1722,8 +1722,42 @@ function buildProviderRaw(
       ),
     ];
   }
+  const otherFareBases = otherPassengerFareBases(passengers, dicts);
+  if (otherFareBases.length > 0) raw[SABRE_RAW_OTHER_PAX_FARE_BASES] = otherFareBases;
   if (allowances.length > 0) raw['baggageAllowance'] = allowances;
   return raw;
+}
+
+/** Llave de {@link otherPassengerFareBases} en `provider.raw`. La lee el builder de Flight Check. */
+export const SABRE_RAW_OTHER_PAX_FARE_BASES = 'otherPaxFareBases';
+
+/**
+ * El fare basis de cada componente de los pasajeros que NO son el primero (niño `…CH`, infante
+ * `…IN`), con los mismos `segmentRefs` que `fareComponents`. La oferta canónica sólo lleva los del
+ * primer pasajero, y con ellos solos Flight Check no cotiza al niño: «Itinerary could not be
+ * priced» (CERT, 2026-12-01, docs/sabre/12 H-09).
+ */
+function otherPassengerFareBases(
+  passengers: readonly SabrePassengerInfo[],
+  dicts: Dictionaries,
+): ProviderRawValue[] {
+  const first = passengers.find((item) => (item.fareComponents?.length ?? 0) > 0);
+  const out: ProviderRawValue[] = [];
+  for (const passenger of passengers) {
+    if (passenger === first) continue;
+    let segmentIndex = 0;
+    for (const component of passenger.fareComponents ?? []) {
+      const desc =
+        component.ref === undefined ? undefined : dicts.fareComponents.get(component.ref);
+      const segmentRefs = (component.segments ?? []).map(() => segmentIndex++);
+      const fareBasisCode = desc?.fareBasisCode?.trim();
+      if (segmentRefs.length === 0 || fareBasisCode === undefined || fareBasisCode.length === 0) {
+        continue;
+      }
+      out.push({ paxType: passenger.passengerType ?? null, fareBasisCode, segmentRefs });
+    }
+  }
+  return out;
 }
 
 /**

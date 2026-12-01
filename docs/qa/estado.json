@@ -36,9 +36,9 @@
       "donde": "apps/api/src/providers-fake"
     },
     "INF-7": {
-      "estado": "en_curso",
-      "nota": "tools/latam/capture.mjs graba la venta completa sin pago contra el sandbox (sólo si LATAM_API_URL es de sandbox) y redacta lo que manda. Falta ida y vuelta con 2ADT+1CHD+1INF, ServiceList y el enlace de pago.",
-      "donde": "tools/latam/capture.mjs"
+      "estado": "listo",
+      "donde": "tools/latam/capture.mjs",
+      "nota": "tools/latam/capture.mjs graba la venta sin pago contra el sandbox (sólo con LATAM_API_URL de sandbox) y redacta lo que manda. Desde la tanda 46: --pax (2ADT1CHD1INF), --return-days (ida y vuelta), --services (ServiceList de la oferta y de la orden), --payment-link y --cancel-retries. Se corre en el contenedor de la API de la Mac."
     }
   },
   "casos": {
@@ -1803,6 +1803,86 @@
       "nota": "Flujo con reapertura: transiciones válidas pasan, las que ya no valen dan 409, «booked» no se pide a mano; f67 verifica que la reserva confirmada deja la cotización reservada.",
       "fecha": "2026-11-30",
       "corrida": "mac"
+    },
+    "SAB-10": {
+      "fase": "pasa",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (book-cancel --pax), providers/sabre/src/booking-phase.e2e.test.ts",
+      "hallazgo": "",
+      "nota": "CERT desde la Mac con el rodeo de H-07: 1ADT1CHD, 1ADT1INF y 2ADT1CHD1INF reservados y cancelados (PNDHUX, PWJQMU, PNEBHB). Antes fallaban: con niño Flight Check no cotizaba (H-09) y con infante Sabre rechazaba el documento (H-10); corregidos en la tanda 46. Repetir sin el rodeo cuando cierre H-07 (SAB-09).",
+      "arreglo": "rama"
+    },
+    "SAB-17": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (seatmap, book-with-seat)",
+      "nota": "Get Seats v3 responde en 10 rutas. Casi no hay asientos sin cargo en CERT: LA y JA ninguno; H2 sí, pero con el plazo de pago vencido (H-08); AV sí, pero AV no confirma en CERT. La reserva con asiento queda sin probar contra Sabre (la cubren los tests del ACL). Cambio de equipo sin probar."
+    },
+    "SAB-19": {
+      "fase": "pasa",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (book-modify)",
+      "nota": "PNR TLAWVO: pasaporte + WCHR aplicados y verificados al releer; el viajero frecuente (número inventado) lo rechaza LA con LOYALTY_NOT_ACCEPTED y la plataforma lo deja FAILED con pending [loyalty] sin deshacer lo aplicado; cancelado."
+    },
+    "SAB-18": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Mueve dinero en CERT (emite y anula). No se corrió: con el rodeo de H-07 la emisión quedó en duda en SAB-13 (PNR SXGFHO, docs/sabre/12). Antes, mirar SXGFHO en Sabre Red."
+    },
+    "SAB-20": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Mueve dinero en CERT (emite y anula). No se corrió: con el rodeo de H-07 la emisión quedó en duda en SAB-13 (PNR SXGFHO, docs/sabre/12). Antes, mirar SXGFHO en Sabre Red."
+    },
+    "LAT-07": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "arreglo": "rama",
+      "prueba": "tools/latam/capture.mjs --pax 2ADT1CHD1INF --return-days 7, providers/latam-ndc/src/http/latam-http.client.test.ts",
+      "nota": "Sandbox: búsqueda (2.373 ofertas ida y vuelta), revalidación, reserva, relectura y cancelación con 2ADT+1CHD+1INF, en solo ida y en ida y vuelta; también 2ADT, 1ADT1CHD y 1ADT1INF. OrderCreate de la familia ida y vuelta tardaba 34 s y el cliente cortaba a los 30 s: la venta quedaba «pendiente de conciliación». Corregido en la tanda 46 (75 s para OrderCreate) y repetido dos veces en la Mac. Falta: LATAM no informa el desglose por pasajero (docs/sabre/16 §5)."
+    },
+    "LAT-06": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "tools/latam/capture.mjs --cancel-retries 4",
+      "nota": "No se reprodujo el 409 al cancelar: 12 cancelaciones BNPL seguidas en el sandbox respondieron bien al primer intento, en 13-15 s. El capturador queda listo para medirlo (--cancel-retries) cuando vuelva a aparecer."
+    },
+    "LAT-05": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "La tarjeta digitada de LATAM quedó apagada por decisión del founder (QA-H-46, tanda 44): el pago va por el enlace de LATAM (LAT-09). Este caso sólo vuelve si se reactiva la tarjeta."
+    },
+    "SAB-09": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Espera que Sabre active «Store Passenger Type In PNR» en la oficina de reserva (H-07)."
+    },
+    "SAB-11": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Espera el cierre de H-07: verificar marca y fare basis por tramo sin el rodeo."
+    },
+    "HOT-03": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "La cuenta de test de TBO sólo trae tarifas de paquete con aéreo (docs/tbo/10 Q-31)."
+    },
+    "AUT-09": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "AgentCars rechaza la IP de la Mac hasta que la registren."
+    },
+    "LAT-09": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "tools/latam/capture.mjs --payment-link",
+      "nota": "El sandbox no da una respuesta estable al pedir el enlace: 200 sin cuerpo en 4 corridas (la plataforma lo lee como «no se pudo enviar») y 500 en otras 2, sin cambio en la orden ni plazo de pago al releer. Con eso no se puede saber si el 200 vacío es un envío aceptado: preguntar a LATAM qué devuelve el endpoint cuando acepta, antes de tocar el mapper. Las órdenes se cancelaron."
     }
   },
   "hallazgos": {

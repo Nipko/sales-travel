@@ -58,8 +58,8 @@
   "que": "Arnés de sandbox LATAM (no existe; Sabre y TBO sí tienen): AirShopping OW/RT con 1ADT y 2ADT+1CHD+1INF, OfferPrice, ServiceList, BNPL create → retrieve → cancel, enlace de pago.",
   "desbloquea": "LAT en R",
   "ola": 5,
-  "estado": "en_curso",
-  "nota": "tools/latam/capture.mjs graba la venta completa sin pago contra el sandbox (sólo si LATAM_API_URL es de sandbox) y redacta lo que manda. Falta ida y vuelta con 2ADT+1CHD+1INF, ServiceList y el enlace de pago.",
+  "estado": "listo",
+  "nota": "tools/latam/capture.mjs graba la venta sin pago contra el sandbox (sólo con LATAM_API_URL de sandbox) y redacta lo que manda. Desde la tanda 46: --pax (2ADT1CHD1INF), --return-days (ida y vuelta), --services (ServiceList de la oferta y de la orden), --payment-link y --cancel-retries. Se corre en el contenedor de la API de la Mac.",
   "donde": "tools/latam/capture.mjs"
  }
 ]

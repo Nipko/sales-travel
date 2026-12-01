@@ -1805,7 +1805,47 @@ describe('el documento identifica a su titular, no sólo al documento', () => {
     await harness.create.createBooking(orderRequest(shopOffer(), { passengers: infante }), CTX);
 
     const body = harness.bodyAt(SABRE_CREATE_BOOKING_PATH);
-    expect(at(body, 'travelers.0.identityDocuments.0.gender')).toBe('INFANT_MALE');
     expect(at(body, 'travelers.0.gender')).toBe('INFANT_MALE');
+    // El documento del infante va en su adulto (H-10): el viajero infante no lleva documentos.
+    expect(at(body, 'travelers.0.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.1.identityDocuments.1.gender')).toBe('INFANT_MALE');
+    expect(at(body, 'travelers.1.identityDocuments.1.birthDate')).toBe(
+      at(body, 'travelers.0.birthDate'),
+    );
+    expect(at(body, 'travelers.1.identityDocuments.0.gender')).toBe(at(body, 'travelers.1.gender'));
+  });
+
+  it('H-10: el documento de cada infante en brazos va en el adulto que Sabre le empareja, en orden', async () => {
+    // CERT rechaza documentos sobre el infante (UNABLE_TO_ADD_IDENTITY_DOCUMENT_INFANT_ASSOCIATION).
+    // Sabre empareja el primer infante con el primer adulto, el segundo con el segundo.
+    const harness = wire({ [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())] });
+    const [a, b] = passengers();
+    const familia: Passenger[] = [
+      { ...a!, paxType: 'INF', gender: 'F', birthdate: '2026-01-01' },
+      a!,
+      { ...b!, paxType: 'INF', gender: 'M', birthdate: '2026-02-02' },
+      b!,
+    ];
+
+    await harness.create.createBooking(orderRequest(shopOffer(), { passengers: familia }), CTX);
+
+    const body = harness.bodyAt(SABRE_CREATE_BOOKING_PATH);
+    expect(at(body, 'travelers.0.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.2.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.1.identityDocuments.1.birthDate')).toBe('2026-01-01');
+    expect(at(body, 'travelers.1.identityDocuments.1.gender')).toBe('INFANT_FEMALE');
+    expect(at(body, 'travelers.3.identityDocuments.1.birthDate')).toBe('2026-02-02');
+    expect(at(body, 'travelers.3.identityDocuments.1.gender')).toBe('INFANT_MALE');
+  });
+
+  it('H-10: más infantes en brazos que adultos no sale', async () => {
+    const harness = wire({ [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())] });
+    const [a, b] = passengers();
+    const sinAdulto: Passenger[] = [a!, { ...a!, paxType: 'INF' }, { ...b!, paxType: 'INF' }];
+
+    await expect(
+      harness.create.createBooking(orderRequest(shopOffer(), { passengers: sinAdulto }), CTX),
+    ).rejects.toThrow(/más infantes en brazos que adultos/);
+    expect(harness.paths()).not.toContain(SABRE_CREATE_BOOKING_PATH);
   });
 });
