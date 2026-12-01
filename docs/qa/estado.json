@@ -1811,7 +1811,7 @@
       "prueba": "apps/api/src/providers-sabre/cert-run (book-cancel --pax), providers/sabre/src/booking-phase.e2e.test.ts",
       "hallazgo": "",
       "nota": "CERT desde la Mac con el rodeo de H-07: 1ADT1CHD, 1ADT1INF y 2ADT1CHD1INF reservados y cancelados (PNDHUX, PWJQMU, PNEBHB). Antes fallaban: con niño Flight Check no cotizaba (H-09) y con infante Sabre rechazaba el documento (H-10); corregidos en la tanda 46. Repetir sin el rodeo cuando cierre H-07 (SAB-09).",
-      "arreglo": "rama"
+      "arreglo": "vps"
     },
     "SAB-17": {
       "fase": "parcial",
@@ -1841,7 +1841,7 @@
       "fase": "parcial",
       "corrida": "mac",
       "fecha": "2026-12-01",
-      "arreglo": "rama",
+      "arreglo": "vps",
       "prueba": "tools/latam/capture.mjs --pax 2ADT1CHD1INF --return-days 7, providers/latam-ndc/src/http/latam-http.client.test.ts",
       "nota": "Sandbox: búsqueda (2.373 ofertas ida y vuelta), revalidación, reserva, relectura y cancelación con 2ADT+1CHD+1INF, en solo ida y en ida y vuelta; también 2ADT, 1ADT1CHD y 1ADT1INF. OrderCreate de la familia ida y vuelta tardaba 34 s y el cliente cortaba a los 30 s: la venta quedaba «pendiente de conciliación». Corregido en la tanda 46 (75 s para OrderCreate) y repetido dos veces en la Mac. Falta: LATAM no informa el desglose por pasajero (docs/sabre/16 §5)."
     },
