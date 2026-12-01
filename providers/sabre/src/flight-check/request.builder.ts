@@ -2,6 +2,7 @@ import type { Offer } from '@sales-travel/canonical';
 import type { FlightSearchCriteria } from '@sales-travel/domain';
 import { z } from 'zod';
 import { sabrePassengerGroups } from '../shop/request.builder';
+import { SABRE_RAW_OTHER_PAX_FARE_BASES } from '../shop/response.mapper';
 
 /** `basePath: /v1/offers` + `/flightCheck` (`flightcheck-api-v1.yml:15-16,23`). */
 export const SABRE_FLIGHT_CHECK_PATH = '/v1/offers/flightCheck';
@@ -256,7 +257,12 @@ function buildFareBasisPreferences(offer: Offer): SabreFlightCheckFareBasisPrefe
   }
 
   const valuesByJourney = new Map<number, string[]>();
-  const components = offer.fareComponents ?? [];
+  // Los del primer pasajero (canónicos) y, detrás, los de los demás (niño, infante): sin éstos
+  // Flight Check cotiza a todos con la tarifa del adulto y no puede con el niño (H-09).
+  const components: readonly FareBasisSource[] = [
+    ...(offer.fareComponents ?? []),
+    ...otherPaxFareBases(offer),
+  ];
   for (let componentIndex = 0; componentIndex < components.length; componentIndex += 1) {
     const component = components[componentIndex];
     // Shop entrega el fare basis con el designador de tiquete (`OLN0AHM5/SHRF`). Flight Check sólo
@@ -295,4 +301,23 @@ function buildFareBasisPreferences(offer: Offer): SabreFlightCheckFareBasisPrefe
   return [...valuesByJourney.entries()]
     .sort(([left], [right]) => left - right)
     .map(([journeyIndex, values]) => ({ values, journeyIndices: [journeyIndex] }));
+}
+
+interface FareBasisSource {
+  readonly fareBasisCode?: string;
+  readonly segmentRefs: readonly number[];
+}
+
+function otherPaxFareBases(offer: Offer): FareBasisSource[] {
+  const raw = offer.provider.raw?.[SABRE_RAW_OTHER_PAX_FARE_BASES];
+  if (!Array.isArray(raw)) return [];
+  const out: FareBasisSource[] = [];
+  for (const item of raw) {
+    if (item === null || typeof item !== 'object' || Array.isArray(item)) continue;
+    const { fareBasisCode, segmentRefs } = item as Record<string, unknown>;
+    if (typeof fareBasisCode !== 'string' || !Array.isArray(segmentRefs)) continue;
+    if (!segmentRefs.every((ref): ref is number => Number.isSafeInteger(ref))) continue;
+    out.push({ fareBasisCode, segmentRefs });
+  }
+  return out;
 }

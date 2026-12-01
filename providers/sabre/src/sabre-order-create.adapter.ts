@@ -840,6 +840,42 @@ function travelerOf(
   // sepa lo pasa por el builder, que sí lo admite.
 }
 
+/**
+ * ATPCO no acepta documentos sobre el viajero infante en brazos: CERT contesta
+ * `UNABLE_TO_ADD_IDENTITY_DOCUMENT_INFANT_ASSOCIATION` («Documents cannot be associated to infant
+ * traveler», 2026-12-01, docs/sabre/12 H-10). El pasaporte del infante va como un documento más del
+ * adulto que lo lleva, como en la colección (`CreateBooking - change of gauge`): el DOCS de un
+ * infante sale en el nombre del adulto con el género de infante. Sabre empareja en orden —el primer
+ * infante con el primer adulto— y aquí se sigue ese mismo orden, así que el documento acaba en el
+ * adulto al que Sabre asocia el infante. El infante con asiento (`INS`) es un viajero con todo: no
+ * se toca.
+ */
+function infantDocumentsOnTheirAdults(travelers: SabreTravelerInput[]): SabreTravelerInput[] {
+  const adults = travelers.filter((t) => t.passengerCode === PASSENGER_CODE_BY_PAX_TYPE.ADT);
+  let next = 0;
+  const extra = new Map<SabreTravelerInput, SabreIdentityDocumentInput[]>();
+  const out = travelers.map((traveler): SabreTravelerInput => {
+    if (traveler.passengerCode !== PASSENGER_CODE_BY_PAX_TYPE.INF) return traveler;
+    const adult = adults[next];
+    next += 1;
+    const docs = traveler.identityDocuments;
+    if (docs === undefined || docs.length === 0) return traveler;
+    if (adult === undefined) {
+      throw new SabreOrderCreateInputError(
+        'hay más infantes en brazos que adultos: cada infante viaja con un adulto',
+      );
+    }
+    extra.set(adult, [...(extra.get(adult) ?? []), ...docs]);
+    const { identityDocuments: _moved, ...rest } = traveler;
+    return rest;
+  });
+  return out.map((traveler) => {
+    const docs = extra.get(traveler);
+    if (docs === undefined) return traveler;
+    return { ...traveler, identityDocuments: [...(traveler.identityDocuments ?? []), ...docs] };
+  });
+}
+
 interface PricePassengerBindingRaw {
   readonly pricePassengerId: string;
   readonly requestedTravelerIndex: number;
@@ -864,8 +900,10 @@ function travelersOf(request: OrderCreateRequest): {
   if (priceOfferId === null || priceOfferItemIds === null) {
     const codes = passengerCodes(request);
     return {
-      travelers: request.passengers.map((passenger) =>
-        travelerOf(passenger, undefined, codes.get(passenger)),
+      travelers: infantDocumentsOnTheirAdults(
+        request.passengers.map((passenger) =>
+          travelerOf(passenger, undefined, codes.get(passenger)),
+        ),
       ),
       order: [...request.passengers],
     };
