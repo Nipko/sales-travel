@@ -31,6 +31,20 @@ const xmlParser = new XMLParser({
   trimValues: true,
 });
 
+export const LATAM_DEFAULT_TIMEOUT_MS = 30_000;
+
+/**
+ * OrderCreate es la llamada más lenta y la única en la que cortar antes deja una reserva en duda:
+ * en el sandbox, 2 adultos + niño + infante ida y vuelta tardó 34 s (2026-12-01, docs/qa/01
+ * LAT-07) y con 30 s toda venta familiar quedaba «pendiente de conciliación». 75 s deja margen
+ * por debajo de los 100 s con que Cloudflare corta la petición del panel.
+ */
+export const LATAM_ORDER_CREATE_TIMEOUT_MS = 75_000;
+
+export function timeoutFor(path: string): number {
+  return /\/order\/create$/.test(path) ? LATAM_ORDER_CREATE_TIMEOUT_MS : LATAM_DEFAULT_TIMEOUT_MS;
+}
+
 export function parseLatamXml<T = unknown>(xml: string): T {
   return xmlParser.parse(xml) as T;
 }
@@ -89,9 +103,9 @@ export class LatamHttpClient {
       );
     }
 
-    // Timeout 30s (la búsqueda NDC puede ser lenta); red/abort → LatamApiError(status 0).
+    // Red/abort → LatamApiError(status 0). El tope depende de la operación: ver `timeoutFor`.
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30_000);
+    const timer = setTimeout(() => controller.abort(), timeoutFor(path));
     let res: Response;
     try {
       res = await fetch(url, {
