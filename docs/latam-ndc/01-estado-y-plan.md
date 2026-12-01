@@ -3,6 +3,21 @@
 > Fecha: 2026-11-04; estado actualizado al 2026-11-05. Alcance: `providers/latam-ndc` (la capa anticorrupción, ACL), su cableado en `apps/api` y lo que ve `apps/web-b2b`.
 > Estado: **contrastado con la documentación oficial del portal de LATAM** (§1). P0 y P1 hechos salvo el arnés del sandbox y la recotización 70K; de P2 sólo el enlace de pago (§Estado al 2026-11-05).
 
+## Sandbox, 2026-12-01 (tanda 46 de QA)
+
+Con `tools/latam/capture.mjs` desde el contenedor de la API de la Mac (GRU-GIG, BRL, +40 días):
+
+- **Familias:** 2ADT+1CHD+1INF, 2ADT, 1ADT1CHD y 1ADT1INF reservan, se releen y se cancelan, en solo ida y en ida
+  y vuelta. **OrderCreate de la familia ida y vuelta tarda 34 s** y el cliente cortaba a los 30 s: la venta quedaba
+  «pendiente de conciliación». Desde la tanda 46 OrderCreate espera hasta 75 s (`http/latam-http.client.ts`,
+  `timeoutFor`).
+- **Cancelación BNPL:** 13-15 s, al primer intento en 12 de 12. El 409 intermitente no se reprodujo.
+- **ServiceList:** sobre una orden sin pagar responde `911 Order is not ready for this flow`, así que el equipaje se
+  compra después de pagar. La plataforma lo muestra como «sin servicios», con el aviso de LATAM.
+- **Enlace de pago:** respuesta inestable: 200 sin cuerpo (4 veces) o 500 (2 veces), y la orden no cambia al
+  releerla. Falta que LATAM diga qué devuelve cuando acepta el envío; hasta entonces la plataforma informa el 200
+  vacío como «no se pudo enviar».
+
 ## Estado al 2026-11-05
 
 Contrastado con `providers/latam-ndc` y `apps/api/src/providers-latam` en `main`.
