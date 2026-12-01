@@ -73,7 +73,9 @@ FOR CLASS USED`** en `groupedItineraryResponse.messages[]`, en el mismo 200: Sab
 
 ## 5. Pendiente
 
-- **Reserva con niños e infantes en CERT**: pendiente de que Sabre resuelva H-07
-  (`12-hallazgos-sandbox.md`).
+- **Reserva con niños e infantes en CERT**: probada el 2026-12-01 con el rodeo de H-07, después de
+  corregir H-09 (Flight Check sólo recibía el fare basis del adulto) y H-10 (el documento del infante
+  va en su adulto). Falta repetirla sin el rodeo cuando Sabre active H-07 (`12-hallazgos-sandbox.md`
+  §2.6).
 - **LATAM NDC** no informa el desglose por pasajero, así que sus tarjetas no muestran «Precio por
   pasajero», y todavía no recibe las edades.
