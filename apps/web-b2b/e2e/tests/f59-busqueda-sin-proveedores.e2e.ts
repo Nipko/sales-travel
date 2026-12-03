@@ -6,7 +6,7 @@ import { elegirDias, elegirLugar, fechaEn } from '../support/venta';
 
 /**
  * Tanda 34 en el navegador (docs/qa/01 §5 BYO): BYO-11. Con el falso apagado para la agencia (agencia B) y
- * LATAM y Sabre sin credenciales, la búsqueda no trae vuelos y dice qué proveedores no se consultaron y
+ * LATAM y Sabre sin credenciales y Travelport apagado por defecto (`opt-in`), la búsqueda no trae vuelos y dice qué proveedores no se consultaron y
  * por qué, en vez de un «Ningún vuelo disponible» a secas.
  */
 
@@ -43,12 +43,15 @@ test.describe('BYO-11 por qué no hay vuelos', { tag: '@auth' }, () => {
         });
       }).toPass({ timeout: 45_000 });
       const nota = page.getByRole('status').filter({ hasText: 'no se consultaron' });
-      await expect(nota).toContainText('3 proveedores no se consultaron:');
+      await expect(nota).toContainText('4 proveedores no se consultaron:');
       await expect(nota).toContainText(
         'fake-flights · Deshabilitado por la plataforma para esta agencia.',
       );
       await expect(nota).toContainText(
         'latam-ndc · Esta agencia no tiene credenciales propias ni heredadas',
+      );
+      await expect(nota).toContainText(
+        'travelport · Deshabilitado por la plataforma para esta agencia.',
       );
     } finally {
       await sa.delete(`/admin/providers/fake-flights/tenants/${agencia}`);
