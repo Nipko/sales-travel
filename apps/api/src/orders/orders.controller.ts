@@ -24,6 +24,7 @@ import { AgentCarsExceptionFilter } from '../cars/agent-cars-exception.filter.js
 import type { ProviderCapabilities, ProviderCapability } from '../providers/provider.types.js';
 import { LatamNdcExceptionFilter } from '../providers-latam/latam-ndc-exception.filter.js';
 import { SabreExceptionFilter } from '../providers-sabre/sabre-exception.filter.js';
+import { TravelportExceptionFilter } from '../providers-travelport/travelport-exception.filter.js';
 import { TboHotelsExceptionFilter } from '../providers-tbo/tbo-hotels-exception.filter.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { BookingHoldLedger, type OpenWalletHold } from '../portfolios/booking-hold.ledger.js';
@@ -119,6 +120,7 @@ const ORDER_PAYMENT_USES: readonly string[] = ['order-pay', 'order-payment-link'
 @UseFilters(
   LatamNdcExceptionFilter,
   SabreExceptionFilter,
+  TravelportExceptionFilter,
   AgentCarsExceptionFilter,
   TboHotelsExceptionFilter,
 )

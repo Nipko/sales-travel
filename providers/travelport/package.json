@@ -1,0 +1,37 @@
+{
+  "name": "@sales-travel/travelport",
+  "version": "0.0.0-experimental",
+  "private": true,
+  "experimental": true,
+  "main": "./dist/index.js",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/__fixtures__"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src",
+    "clean": "rm -rf dist .turbo *.tsbuildinfo",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@sales-travel/canonical": "workspace:*",
+    "@sales-travel/core": "workspace:*",
+    "@sales-travel/domain": "workspace:*",
+    "@sales-travel/validation": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8"
+  }
+}

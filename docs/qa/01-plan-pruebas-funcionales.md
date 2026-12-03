@@ -391,6 +391,23 @@ agencia B en BR/BRL). Se amplía con INF-2. Reglas que ya rigen:
 | LAT-08 | Mapeo con fixtures reales grabadas (hoy 1 XML sintético): AirShopping, OfferPrice, OrderCreate, Retrieve, errores | U     | P1  | 2   | ⬜     |
 | LAT-09 | Enlace de pago y lectura del plazo de pago (puede tardar ~20 min en aparecer)                                     | R     | P2  | 5   | ⬜     |
 
+### 5.12b TVP · Travelport (preproducción, BYOC)
+
+Rama `feat/travelport-acl`. Credenciales en Infisical (`development`, `/sandbox`), inyectadas en la corrida
+con `infisical run --path /sandbox -- ./pruebas.sh e2e` (`apps/web-b2b/e2e/api/travelport-real.api.ts`).
+
+| ID     | Caso                                                                                            | Nivel | Pri | Ola | Estado |
+| ------ | ----------------------------------------------------------------------------------------------- | ----- | --- | --- | ------ |
+| TVP-01 | El consolidador carga la cuenta (heredable) y el superadmin enciende Travelport (`opt-in`)      | R     | P0  | 1   | ✅     |
+| TVP-02 | La agencia A hereda la cuenta; BOG→MIA trae tarifas de Travelport marcadas de prueba            | R     | P0  | 1   | ✅     |
+| TVP-03 | Revalidación (AirPrice) de la tarifa elegida                                                    | R     | P0  | 1   | ✅     |
+| TVP-04 | Reserva sin cobro de 1 ADT con pasaporte → PNR, y cancelación                                   | R     | P0  | 1   | ✅     |
+| TVP-05 | Ida y vuelta: combinación de tramos (`CombinabilityCode`) y precio del viaje completo           | R     | P1  | 2   | ⬜     |
+| TVP-06 | Multipasajero 2ADT+1CHD+1INF y cédula en vez de pasaporte                                       | R     | P1  | 2   | ⬜     |
+| TVP-07 | La venta por el panel (F12 con Travelport): elegir, cargar pasajero, reservar en < 2 min        | R     | P1  | 2   | ⬜     |
+| TVP-08 | Emisión con `TRAVELPORT_OPERATIONS=issue` (FOP CASH) y anulación en lote con `void`             | R     | P0  | 5   | ⬜     |
+| TVP-09 | Errores del proveedor (2599, cambio de precio en el commit en dos pasos) con mensaje en español | R + U | P1  | 5   | ⬜     |
+
 ### 5.13 HOT · Hoteles (TBO, Despegar)
 
 | ID     | Caso                                                                                                                                                                                                        | Nivel | Pri | Ola | Estado |

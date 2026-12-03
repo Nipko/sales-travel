@@ -45,14 +45,31 @@ function validSabreDraft(): DraftSections {
 }
 
 describe('catálogo de proveedores', () => {
-  it('incluye a Sabre, TBO Holidays y Despegar junto a los dos que ya estaban', () => {
+  it('incluye a Sabre, Travelport, TBO Holidays y Despegar junto a los dos que ya estaban', () => {
     expect(Object.keys(PROVIDERS).sort()).toEqual([
       'agent-cars',
       'despegar-hotels',
       'latam-ndc',
       'sabre',
       'tbo-hotels',
+      'travelport',
     ]);
+  });
+
+  it('Travelport: secretos OAuth sin recortar, PCC o access group, y arranca en sandbox', () => {
+    const form = providerFormFor('travelport')!;
+    expect(form.initialStatus).toBe('sandbox');
+    expect(form.fallsBackToPlatformCredentials).toBe(false);
+    const payload = buildProviderAccountPayload(form, {
+      credentials: { username: 'u', password: ' p ', clientId: 'c', clientSecret: 's' },
+      config: {},
+    });
+    expect(payload.credentials['password']).toBe(' p ');
+    expect(payload.config).toMatchObject({ environment: 'pp', gds: '1G', contentSources: 'GDS' });
+    expect(form.draftIssues!(payload)['pcc']).toBeDefined();
+    expect(form.draftIssues!({ ...payload, config: { ...payload.config, pcc: '79JP' } })).toEqual(
+      {},
+    );
   });
 
   it('Despegar: api key cifrada, factura en el blob cifrado y entorno por URL', () => {

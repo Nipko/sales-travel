@@ -20,6 +20,7 @@ import { AgentCarsExceptionFilter } from '../cars/agent-cars-exception.filter.js
 import { LatamNdcExceptionFilter } from '../providers-latam/latam-ndc-exception.filter.js';
 import { SabreExceptionFilter } from '../providers-sabre/sabre-exception.filter.js';
 import { TboHotelsExceptionFilter } from '../providers-tbo/tbo-hotels-exception.filter.js';
+import { TravelportExceptionFilter } from '../providers-travelport/travelport-exception.filter.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import type { AdminOrderActionsService } from './admin-order-actions.service.js';
 import { AdminOrdersController } from './admin-orders.controller.js';
@@ -167,6 +168,7 @@ describe('AdminOrdersController: sólo el superadmin', () => {
     expect(Reflect.getMetadata(EXCEPTION_FILTERS_METADATA, AdminOrdersController)).toEqual([
       LatamNdcExceptionFilter,
       SabreExceptionFilter,
+      TravelportExceptionFilter,
       AgentCarsExceptionFilter,
       TboHotelsExceptionFilter,
     ]);
