@@ -185,3 +185,9 @@ describe('humanizeTravelportError', () => {
     );
   });
 });
+
+describe('liquidación (CAMP-39)', () => {
+  it('Travelport liquida por la red como Sabre: la reserva retiene la cartera', () => {
+    expect(new TravelportProviderFactory({} as never).settlement).toBe('network-wallet');
+  });
+});
