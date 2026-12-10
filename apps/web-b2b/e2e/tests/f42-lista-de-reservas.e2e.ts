@@ -101,7 +101,7 @@ test.describe('lista de reservas', { tag: '@desktop' }, () => {
     );
     await expect(filas).toHaveCount(2);
 
-    await page.getByRole('button', { name: 'Canceladas', exact: true }).click();
+    await page.getByRole('button', { name: 'Canceladas o fallidas', exact: true }).click();
     await expect(page.getByText(`#${cancelada.orderNumber}`, { exact: false })).toBeVisible();
     await expect(page.getByText(`#${confirmada.orderNumber} `, { exact: false })).toHaveCount(0);
     await page.getByRole('button', { name: 'Confirmadas', exact: true }).click();
