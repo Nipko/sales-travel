@@ -1,6 +1,7 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import {
   LatamApiError,
+  LatamBusinessError,
   LatamNdcFlightSearchAdapter,
   missingLatamCredentials,
   type LatamNdcConfig,
@@ -20,7 +21,7 @@ import {
   type TenantAdapter,
   type TenantProviderFactory,
 } from '../providers/provider.types.js';
-import { humanizeLatamError } from './latam-ndc-errors.js';
+import { humanizeLatamError, isLatamInternalError } from './latam-ndc-errors.js';
 
 const PROVIDER_CODE = 'latam-ndc';
 
@@ -150,8 +151,15 @@ export class LatamNdcProviderFactory implements TenantProviderFactory<FlightProv
 
   /** Los errores LANZADOS por el ACL (red/auth/config) ya tienen traducción propia. */
   humanizeError(err: unknown): string {
-    if (err instanceof LatamApiError) return humanizeLatamError(err.status, err.body);
-    return err instanceof Error ? err.message : String(err);
+    if (!(err instanceof LatamApiError)) return err instanceof Error ? err.message : String(err);
+    if (err instanceof LatamBusinessError && isLatamInternalError(err.body)) {
+      // El vendedor ve «error interno del proveedor»; el código técnico queda acá, sin las
+      // descripciones (sólo códigos, endpoint y track de LATAM: nada del pasajero).
+      this.logger.warn(
+        `latam.internal_error path=${err.path} codes=${err.errors.map((e) => e.code).join(',')} track=${err.trackId ?? '-'}`,
+      );
+    }
+    return humanizeLatamError(err.status, err.body, err.path);
   }
 
   /** Conserva sólo la entrada vigente por owner (al rotar credenciales el `updatedAt` cambia la key). */

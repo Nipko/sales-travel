@@ -9,6 +9,7 @@ import type {
   ProviderCredentialsService,
   ResolvedProviderAccount,
 } from '../provider-credentials/provider-credentials.service.js';
+import { LatamBusinessError } from '@sales-travel/latam-ndc';
 import { LatamNdcProviderFactory } from './latam-ndc.factory.js';
 
 function resolved(overrides: Partial<ResolvedProviderAccount> = {}): ResolvedProviderAccount {
@@ -54,6 +55,28 @@ describe('LatamNdcProviderFactory', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+  });
+
+  it('CAMP-05: un error interno de LATAM llega legible al vendedor y el código queda sólo en el log', () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const err = new LatamBusinessError(
+      [
+        {
+          code: 'SABRE_UNEXPECTED_EXCEPTION',
+          desc: 'SABRE Error: Multiple issues detected: [DPE PRICE ADJ CO]',
+        },
+      ],
+      '/ndc/v192/airshopping',
+      'track-1',
+    );
+    const msg = factoryWith(() => Promise.resolve(resolved())).humanizeError(err);
+    expect(msg).toBe(
+      'LATAM no pudo cotizar esta búsqueda (error interno del proveedor). Intenta de nuevo en unos minutos.',
+    );
+    const logged = warn.mock.calls.map((c) => String(c[0])).join(' ');
+    expect(logged).toContain('codes=SABRE_UNEXPECTED_EXCEPTION');
+    expect(logged).toContain('track=track-1');
+    expect(logged).not.toContain('DPE PRICE ADJ');
   });
 
   it('LATAM cobra la orden por su cuenta: no declara `network-wallet` ni retiene cartera (SAB-10)', () => {

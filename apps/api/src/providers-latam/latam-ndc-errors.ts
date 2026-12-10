@@ -6,6 +6,27 @@
  */
 import { LATAM_BUSINESS_ERROR_STATUS } from '@sales-travel/latam-ndc';
 
+/**
+ * Texto de un error INTERNO del proveedor, no de negocio: excepciones del motor de LATAM (que corre
+ * sobre Sabre), ajustes de precio del DPE, trazas. Al vendedor no le sirve ni le corresponde leerlo
+ * («SABRE_UNEXPECTED_EXCEPTION: SABRE Error: Multiple issues detected: [DPE PRICE ADJ …», CAMP-05):
+ * no puede hacer nada con él salvo reintentar. Los rechazos de negocio («Birthdate is required»,
+ * códigos 911/933) no coinciden y se siguen mostrando.
+ */
+const INTERNAL_DETAIL =
+  /exception|unexpected|internal (server )?error|system error|\bsabre\b|\bdpe\b|stack ?trace|null ?pointer/i;
+
+export function isLatamInternalError(detail: string): boolean {
+  return INTERNAL_DETAIL.test(detail);
+}
+
+/** Lo que ve el vendedor ante un error interno de LATAM, según la operación. */
+function internalMessage(path: string | undefined): string {
+  return path?.includes('airshopping')
+    ? 'LATAM no pudo cotizar esta búsqueda (error interno del proveedor). Intenta de nuevo en unos minutos.'
+    : 'LATAM tuvo un error interno y no pudo completar la operación. Intenta de nuevo en unos minutos.';
+}
+
 function extractMessage(body: string): string {
   const raw = body.trim();
   try {
@@ -19,7 +40,12 @@ function extractMessage(body: string): string {
   return raw;
 }
 
-export function humanizeLatamError(status: number, body: string): string {
+/**
+ * `path` es el endpoint de LATAM que falló (`LatamApiError.path`): sólo elige el texto de un error
+ * interno («cotizar esta búsqueda» en la búsqueda). El detalle técnico nunca sale de acá: queda en
+ * los logs del ACL y del factory.
+ */
+export function humanizeLatamError(status: number, body: string, path?: string): string {
   const detail = extractMessage(body);
   const m = detail.toLowerCase();
 
@@ -39,6 +65,7 @@ export function humanizeLatamError(status: number, body: string): string {
   // credenciales porque sus textos («Birthdate is required») contienen "required" y se leían
   // como «credenciales inválidas».
   if (status === LATAM_BUSINESS_ERROR_STATUS) {
+    if (isLatamInternalError(detail)) return internalMessage(path);
     return detail && detail.length <= 220
       ? `LATAM rechazó la operación: ${detail}`
       : 'LATAM rechazó la operación. Revisa los datos e inténtalo nuevamente.';
@@ -59,6 +86,7 @@ export function humanizeLatamError(status: number, body: string): string {
     return 'Las credenciales de LATAM (API key/secret/agencia) son inválidas o faltan. Verifícalas en Mi Red → Credenciales → LATAM NDC.';
   }
 
+  if (isLatamInternalError(detail)) return internalMessage(path);
   if (detail && detail.length <= 160) {
     return `LATAM rechazó la operación: ${detail}`;
   }
