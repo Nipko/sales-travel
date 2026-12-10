@@ -1345,6 +1345,16 @@ interface WaterfallStep {
 }
 
 const VERTICALS = ['all', 'flights', 'hotels', 'cars', 'assistance', 'activities'];
+/** Los verticales en castellano: el código viaja al API, el vendedor lee esto (CAMP-33). */
+const VERTICAL_LABEL: Readonly<Record<string, string>> = {
+  all: 'Todos',
+  flights: 'Vuelos',
+  hotels: 'Hoteles',
+  cars: 'Autos',
+  assistance: 'Asistencia al viajero',
+  activities: 'Actividades',
+};
+const verticalLabelOf = (v: string): string => VERTICAL_LABEL[v] ?? v;
 
 function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () => void }) {
   const [rules, setRules] = useState<MarkupRule[]>([]);
@@ -1522,7 +1532,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             >
               <div className="flex items-center gap-2">
                 <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--color-fg-muted)]">
-                  {r.vertical}
+                  {verticalLabelOf(r.vertical)}
                 </span>
                 <span className="font-medium text-[var(--color-fg)]">
                   {r.ruleType === 'percentage'
@@ -1576,7 +1586,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           >
             {VERTICALS.map((v) => (
               <option key={v} value={v}>
-                {v}
+                {verticalLabelOf(v)}
               </option>
             ))}
           </select>
@@ -1625,7 +1635,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             >
               {VERTICALS.filter((v) => v !== 'all').map((v) => (
                 <option key={v} value={v}>
-                  {v}
+                  {verticalLabelOf(v)}
                 </option>
               ))}
             </select>
