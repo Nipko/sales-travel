@@ -219,8 +219,7 @@ export default function ConfiguracionPage() {
           Configuración de la Agencia
         </h1>
         <p className="text-xs text-[var(--color-fg-muted)]">
-          Gestione la identidad visual, preferencias del sistema y dominios personalizados de su
-          workspace.
+          Gestiona la identidad visual, las preferencias y el dominio de tu agencia.
         </p>
       </header>
 
@@ -300,7 +299,7 @@ function GeneralTab({
         <CardContent className="p-6 space-y-6">
           <SectionHeader
             title="Información general"
-            description="Datos básicos de identificación y operación de su agencia de viajes."
+            description="Datos básicos de identificación y operación de tu agencia de viajes."
           />
 
           <div className="space-y-5">
@@ -397,7 +396,7 @@ function GeneralTab({
           </div>
         ) : (
           <div className="text-xs text-[var(--color-fg-subtle)] font-medium">
-            Configure los cambios antes de guardar
+            Revisa los cambios antes de guardar
           </div>
         )}
         <div className="ml-auto">
@@ -436,7 +435,7 @@ function BrandingTab({
         <CardContent className="p-6 space-y-5">
           <SectionHeader
             title="Logotipo Corporativo"
-            description="Suba el logo oficial de su marca. Se utilizará en la barra lateral, reportes y cotizaciones por correo."
+            description="Sube el logo oficial de tu marca. Se usa en la barra lateral, los reportes y las cotizaciones por correo."
           />
 
           <div className="space-y-4">
@@ -468,7 +467,7 @@ function BrandingTab({
               <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]/30 px-6 py-10 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/[0.02]">
                 <Upload className="mb-3 size-8 text-[var(--color-fg-subtle)]" />
                 <p className="text-xs font-bold text-[var(--color-fg-muted)]">
-                  Arrastre o seleccione su logotipo
+                  Arrastra o selecciona tu logotipo
                 </p>
                 <p className="mt-1 text-[10px] text-[var(--color-fg-subtle)]">
                   Formatos recomendados: PNG, SVG de fondo transparente (200x200px)
@@ -494,7 +493,7 @@ function BrandingTab({
         <CardContent className="p-6 space-y-6">
           <SectionHeader
             title="Colores Corporativos"
-            description="Personalice la experiencia visual adaptando los botones, alertas y acentos a los colores de su marca."
+            description="Personaliza la experiencia visual: botones, alertas y acentos con los colores de tu marca."
           />
 
           <div className="space-y-6">
@@ -593,7 +592,7 @@ function BrandingTab({
           <CardContent className="p-6 space-y-4">
             <SectionHeader
               title="Previsualización en tiempo real"
-              description="Previsualice cómo se adaptará la interfaz con los colores y logotipo cargados."
+              description="Mira cómo se verá la interfaz con los colores y el logotipo cargados."
             />
 
             <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] shadow-[var(--shadow-sm)]">
@@ -668,7 +667,7 @@ function BrandingTab({
           </div>
         ) : (
           <div className="text-xs text-[var(--color-fg-subtle)] font-medium">
-            Configure los cambios antes de guardar
+            Revisa los cambios antes de guardar
           </div>
         )}
         <div className="ml-auto">
