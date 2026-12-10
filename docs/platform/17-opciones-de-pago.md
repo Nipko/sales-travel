@@ -130,6 +130,7 @@ Se reutiliza el patrón de `provider_enablement` (0048): una función SQL `gover
 - Ese perfil se **asigna a la plataforma** (global), de modo que el día del deploy nada cambia.
 - Las filas de `provider_enablement` siguen siendo las reglas a mano de su nodo (no se copian a otra tabla).
 - Desde ese momento, el superadmin apaga o cambia lo que quiera. Ningún proveedor ni forma de pago nuevo se enciende solo.
+  - Ejemplo: Travelport entró después de la siembra y nace apagado entero. Para emitir hay que encender, para el nodo o global, el proveedor (Gobierno o Proveedores → Activación, que escriben la misma regla) **y** la forma de emisión (`cash` o `invoice`) en Gobierno. Si falta algo, el 403 al vendedor dice qué falta y dónde (CAMP-03).
 
 ## 7. Enlace de pago LATAM
 
