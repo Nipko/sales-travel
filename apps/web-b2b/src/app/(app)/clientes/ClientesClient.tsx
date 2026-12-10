@@ -62,6 +62,24 @@ interface Customer {
   createdAt: string;
 }
 
+/** La fecha de nacimiento como fecha, sin la hora en UTC que trae el API (CAMP-37). */
+export function birthdateLabel(raw: string): string {
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+  if (day === null) return raw;
+  return `${day[3]}/${day[2]}/${day[1]}`;
+}
+
+/** Las preferencias guardadas del cliente, una por línea. */
+export function preferenceLines(p: Customer['preferences']): string[] {
+  if (p === undefined) return [];
+  return [
+    p.seat ? `💺 Asiento: ${p.seat}` : null,
+    p.meal ? `🥗 Dieta: ${p.meal}` : null,
+    p.hotelRoom ? `🏨 Hotel: ${p.hotelRoom}` : null,
+    p.specialNeeds ? `♿ Necesidades: ${p.specialNeeds}` : null,
+  ].filter((l): l is string => l !== null);
+}
+
 interface Opportunity {
   id: string;
   tenantId: string;
@@ -710,7 +728,7 @@ export function ClientesClient({
                             {cust.firstName} {cust.lastName}
                           </div>
                           <div className="text-[10px] text-[var(--color-fg-subtle)]">
-                            Nac: {cust.birthdate}
+                            Nac: {birthdateLabel(cust.birthdate)}
                           </div>
                         </td>
                         <td className="py-3 px-4">
@@ -820,7 +838,7 @@ export function ClientesClient({
                   </div>
                   <div className="flex justify-between py-1 border-b border-[var(--color-border)]">
                     <span className="text-[var(--color-fg-subtle)]">Fecha Nacimiento:</span>
-                    <span>{selectedCustomer.birthdate}</span>
+                    <span>{birthdateLabel(selectedCustomer.birthdate)}</span>
                   </div>
                 </div>
 
@@ -829,10 +847,15 @@ export function ClientesClient({
                   <h4 className="text-xs font-bold text-[var(--color-fg-muted)] uppercase tracking-wider">
                     Preferencias de Viaje
                   </h4>
+                  {/* Las del cliente, no un ejemplo fijo igual para todos (CAMP-37). */}
                   <div className="p-3 rounded-lg bg-[var(--color-surface-muted)] border border-[var(--color-border)] text-xs text-[var(--color-fg-subtle)] space-y-1">
-                    <p>💺 Asiento: Pasillo preferido</p>
-                    <p>🥗 Dieta: Sin restricciones</p>
-                    <p>🏨 Hotel: Cama King, piso alto</p>
+                    {preferenceLines(selectedCustomer.preferences).length > 0 ? (
+                      preferenceLines(selectedCustomer.preferences).map((line) => (
+                        <p key={line}>{line}</p>
+                      ))
+                    ) : (
+                      <p>Sin preferencias registradas.</p>
+                    )}
                   </div>
                 </div>
 
