@@ -1203,7 +1203,38 @@ function isShopPartialOutcome(
         type: issue.type,
       }).kind === 'BUSINESS',
   );
-  return negocio && hasPricedItinerary(grouped);
+  return negocio && (hasPricedItinerary(grouped) || isNoScheduleOutcome(grouped));
+}
+
+/** Lo que BFM dice cuando la ruta o la fecha no tienen vuelos. Ausencia, no falla. */
+const SHOP_NO_SCHEDULE_TEXT =
+  /^(NO SCHEDULE|NO COMPLETE JOURNEY|NO ITINERAR(Y|IES)|NO AVAILABILITY|NO FARES?)\b/i;
+/** El error genérico con que BFM acompaña al anterior; solo, no prueba nada. */
+const SHOP_GENERIC_ERROR_TEXT = /^Error during Processing$/i;
+
+/**
+ * La ruta sin vuelos (CAMP-13). BFM no devuelve una lista vacía: devuelve `itineraryCount: 0` con
+ * `HPIS/PROCESS «NO SCHEDULE»` y un `ERR/ERR «Error during Processing»` (CERT, PVA → LET,
+ * 2026-12-10). Como rechazo, la búsqueda lo mostraba como «Sabre no respondió».
+ *
+ * Exige las tres cosas: cero itinerarios, al menos un mensaje de error que diga «no hay» y que
+ * cualquier otro error sea el genérico. Un error con otro texto —una fecha inválida, un código de
+ * ciudad que no existe— sigue siendo rechazo.
+ */
+function isNoScheduleOutcome(grouped: Record<string, unknown>): boolean {
+  const stats = sabreEnvelopeRecord(grouped['statistics']);
+  if (stats?.['itineraryCount'] !== 0) return false;
+  const messages = grouped['messages'];
+  if (!Array.isArray(messages)) return false;
+  const errors = messages
+    .map((m) => sabreEnvelopeRecord(m))
+    .filter((m): m is Record<string, unknown> => m !== null)
+    .filter((m) => typeof m['severity'] === 'string' && /^error$/i.test(m['severity']))
+    .map((m) => (typeof m['text'] === 'string' ? m['text'].trim() : ''));
+  return (
+    errors.some((t) => SHOP_NO_SCHEDULE_TEXT.test(t)) &&
+    errors.every((t) => SHOP_NO_SCHEDULE_TEXT.test(t) || SHOP_GENERIC_ERROR_TEXT.test(t))
+  );
 }
 
 function hasPricedItinerary(grouped: Record<string, unknown>): boolean {

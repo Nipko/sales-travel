@@ -206,6 +206,11 @@ function rejectionMessage(warnings: readonly TicketIssueWarning[]): string {
       'el precio cambió en la aerolínea. Consulta la reserva y vuelve a cotizar antes de emitir',
     );
   }
+  if (warnings.includes('ticket-printer-missing')) {
+    return issueFailureMessage(
+      'la oficina de emisión del proveedor no tiene impresora de tiquetes asignada. El administrador de la cuenta debe indicar el país de la impresora de tiquetes en Mi Red → Credenciales; no se emitió ningún tiquete',
+    );
+  }
   return issueFailureMessage('la aerolínea rechazó la emisión y no se emitió ningún tiquete');
 }
 

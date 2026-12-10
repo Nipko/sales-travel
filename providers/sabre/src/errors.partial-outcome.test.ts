@@ -803,3 +803,31 @@ describe('(9) en BFM se entrega lo cotizado aunque haya combinaciones sin tarifa
     expect((await post(priced([MIP]), GET_BOOKING_PATH)).rejected).toBe(true);
   });
 });
+
+describe('(10) una ruta sin vuelos en BFM es una lista vacía, no un rechazo (CAMP-13)', () => {
+  // Capturado en CERT el 2026-12-10, PVA → LET (sólo los mensajes de error; los Info no cuentan).
+  const NO_SCHEDULE = { severity: 'Error', type: 'HPIS', code: 'PROCESS', text: 'NO SCHEDULE' };
+  const GENERICO = { severity: 'Error', type: 'ERR', code: 'ERR', text: 'Error during Processing' };
+  const INFO = { severity: 'Info', type: 'SERVER', code: 'GCA14', text: '27131' };
+  const sinVuelos = (messages: unknown[], itineraryCount = 0) => ({
+    groupedItineraryResponse: { version: '5.0', messages, statistics: { itineraryCount } },
+  });
+
+  it('«NO SCHEDULE» con cero itinerarios entrega el cuerpo: el mapper devuelve cero ofertas', async () => {
+    const out = await post(sinVuelos([INFO, NO_SCHEDULE, GENERICO]), SHOP_PATH);
+    expect(out.rejected).toBe(false);
+  });
+
+  it('el genérico solo no prueba nada: sigue siendo rechazo', async () => {
+    expect((await post(sinVuelos([INFO, GENERICO]), SHOP_PATH)).rejected).toBe(true);
+  });
+
+  it('otro error junto al «NO SCHEDULE» sigue siendo rechazo', async () => {
+    const otro = { severity: 'Error', type: 'HPIS', code: 'PROCESS', text: 'INVALID CITY' };
+    expect((await post(sinVuelos([NO_SCHEDULE, otro]), SHOP_PATH)).rejected).toBe(true);
+  });
+
+  it('si dice que hay itinerarios, no es la ruta vacía', async () => {
+    expect((await post(sinVuelos([NO_SCHEDULE, GENERICO], 3), SHOP_PATH)).rejected).toBe(true);
+  });
+});
