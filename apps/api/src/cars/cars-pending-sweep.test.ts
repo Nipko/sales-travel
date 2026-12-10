@@ -65,6 +65,7 @@ function setup(opts: {
   statuses: Record<string, string | Error>;
   enabled?: boolean;
   casMisses?: string[];
+  holdOutcome?: string;
 }) {
   const selects: { tenantId: string; wheres: unknown[][]; limit?: number }[] = [];
   const updates: { tenantId: string; id: string; status: string }[] = [];
@@ -122,16 +123,18 @@ function setup(opts: {
   const factory = { forTenant: vi.fn(() => Promise.resolve(adapter)) };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const governance = { isEnabled: vi.fn(() => Promise.resolve(opts.enabled ?? true)) };
+  const holds = { settle: vi.fn(() => Promise.resolve(opts.holdOutcome ?? 'released')) };
   const service = new CarsPendingSweepService(
     db as never,
     factory as never,
     audit as never,
     governance as never,
+    holds as never,
   );
   const pause = vi
     .spyOn(service as unknown as { pause: (ms: number) => Promise<void> }, 'pause')
     .mockResolvedValue(undefined);
-  return { service, adapter, factory, audit, governance, selects, updates, pause };
+  return { service, adapter, factory, audit, governance, holds, selects, updates, pause };
 }
 
 beforeEach(() => {
@@ -139,6 +142,34 @@ beforeEach(() => {
   vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe('CarsPendingSweepService: la retención de cartera (CAMP-30)', () => {
+  it('libera la retención de las que cierra canceladas o rechazadas; la confirmada la cobra la base', async () => {
+    const s = setup({
+      rows: { [T1]: [row('o1', 'AAA111'), row('o2', 'BBB222'), row('o3', 'CCC333')] },
+      statuses: { AAA111: 'Activo', BBB222: 'Cancelada', CCC333: 'Rechazada' },
+    });
+    await s.service.sweep(NOW);
+    expect(s.holds.settle.mock.calls).toEqual([
+      [T1, 'o2', 'user-1'],
+      [T1, 'o3', 'user-1'],
+    ]);
+  });
+
+  it('una liberación en conflicto se escala sin frenar el barrido', async () => {
+    const s = setup({
+      rows: { [T1]: [row('o1', 'AAA111')] },
+      statuses: { AAA111: 'Cancelada' },
+      holdOutcome: 'conflict',
+    });
+    const report = await s.service.sweep(NOW);
+    expect(report.cancelled).toBe(1);
+    const types = s.audit.emit.mock.calls.map(
+      (c) => (c as unknown as [{ eventType: string }])[0].eventType,
+    );
+    expect(types).toEqual(['OrderEscalated', 'CarReservationCancelled']);
+  });
+});
 
 describe('CarsPendingSweepService', () => {
   it('mueve las resueltas con su evento y deja las que siguen en espera', async () => {

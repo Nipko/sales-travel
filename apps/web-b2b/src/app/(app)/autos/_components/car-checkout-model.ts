@@ -7,6 +7,12 @@ import type {
   Money,
   PaymentType,
 } from '../actions';
+import {
+  PORTFOLIO_TITLES,
+  fundingNotice,
+  parseFunding,
+  type FundingNoticeView,
+} from '../../hoteles/checkout/_components/funding-view';
 import { saleOf } from './car-format';
 import { hourLabel, nowAt, whenLabel } from './car-search-model';
 
@@ -235,4 +241,27 @@ export function priceChangeOf(previous: Money | undefined, current: Money): Pric
     delta: { amountMinor: Math.abs(diff), currency: current.currency },
     needsAcceptance: diff > 0,
   };
+}
+
+// ───────────────────────── Cartera (CAMP-30) ─────────────────────────
+
+/**
+ * El aviso de cartera del checkout de autos: la selección trae `funding` (la misma decisión que la
+ * reserva, sin bloquear carteras), y si la agencia o su red no cubren la tarifa en su moneda, el
+ * vendedor lo sabe antes de «Confirmar reserva» y el botón no se habilita. Mismo vocabulario y
+ * mismos textos que el PreBook de hoteles. Sin `funding` no se frena nada: decide la reserva.
+ */
+export function carFundingNotice(
+  selection: Pick<CarSelection, 'funding'>,
+): FundingNoticeView | undefined {
+  return fundingNotice(parseFunding(selection.funding));
+}
+
+/**
+ * El error de la reserva como lo ve el vendedor: un 409 de cartera lleva el título de su motivo
+ * arriba del texto del API, como en hoteles. Cualquier otro error, tal cual.
+ */
+export function bookErrorText(error: string, reason: string | undefined): string {
+  const title = reason === undefined ? undefined : PORTFOLIO_TITLES[reason];
+  return title === undefined ? error : `${title} ${error}`;
 }

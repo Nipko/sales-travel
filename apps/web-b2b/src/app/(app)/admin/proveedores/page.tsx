@@ -512,6 +512,9 @@ export default function ProveedoresPage() {
           const idleOwn = activeOwn ? undefined : ownAccounts[0];
           const ownable = canOwnAccount(form, selectedTenant?.tenantType ?? '');
           const isResolved = isResolvedOrigin(origin);
+          // Mientras se consulta la resolución no se sabe nada: «No configurado» se leía como un
+          // proveedor sin cuenta aunque la agencia la heredara (CAMP-11).
+          const checking = origins === null;
 
           return (
             <Card
@@ -539,7 +542,11 @@ export default function ProveedoresPage() {
 
                   {/* Estado Badge */}
                   <div>
-                    {isResolved ? (
+                    {checking ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-[10px] font-medium text-[var(--color-fg-subtle)]">
+                        Consultando…
+                      </span>
+                    ) : isResolved ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-2xs">
                         <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         Conectado ({origin.inherited ? 'Heredado' : 'Propio'})
@@ -565,13 +572,15 @@ export default function ProveedoresPage() {
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-[var(--color-fg-subtle)] font-medium">Resolución:</span>
                     <span className="font-semibold text-[var(--color-fg)]">
-                      {isResolved
-                        ? origin.inherited
-                          ? `Heredada de ${ownerNameOf(origin.ownerTenantId)}`
-                          : `Cuenta propia (${origin.label})`
-                        : form.fallsBackToPlatformCredentials
-                          ? 'Credenciales globales de plataforma'
-                          : 'Sin cuenta activa (no cotiza)'}
+                      {checking
+                        ? 'Consultando…'
+                        : isResolved
+                          ? origin.inherited
+                            ? `Heredada de ${ownerNameOf(origin.ownerTenantId)}`
+                            : `Cuenta propia (${origin.label})`
+                          : form.fallsBackToPlatformCredentials
+                            ? 'Credenciales globales de plataforma'
+                            : 'Sin cuenta activa (no cotiza)'}
                     </span>
                   </div>
 

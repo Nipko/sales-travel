@@ -768,7 +768,8 @@ export default function ReservasPage() {
                     ) : (
                       <>
                         {/* Emitir sin tarjeta, con la forma de pago de la cuenta (SAB-08). */}
-                        {canIssueTicket(order) && (
+                        {/* Un vuelo que ya salió no se emite ni se paga (CAMP-28). */}
+                        {canIssueTicket(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="primary"
                             size="sm"
@@ -781,7 +782,7 @@ export default function ReservasPage() {
                           </Button>
                         )}
                         {/* Maletas y servicios antes de emitir; se cobran con el tiquete (SAB-20). */}
-                        {canManageServices(order) && (
+                        {canManageServices(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -794,6 +795,7 @@ export default function ReservasPage() {
                           </Button>
                         )}
                         {(order.status === 'pending' || order.status === 'confirmed') &&
+                          !isExpiredFlightOrder(order) &&
                           supportsOrderCapability(order.capabilities, 'pay') && (
                             <Button
                               variant="primary"
@@ -1169,13 +1171,16 @@ function OrderDetailModal({
     supportsOrderCancellation(order.capabilities, order.status);
   // Pagar/Emitir es de vuelos, y sólo si el proveedor lo declara; los autos se pagan en su
   // propio checkout, nunca aquí.
+  // Un vuelo que ya salió sin emitir no se paga, no se emite ni se le agregan servicios (CAMP-28).
+  const expired = isExpiredFlightOrder(order);
   const canPay =
     !isCar &&
+    !expired &&
     !!order.pnr &&
     (order.status === 'pending' || order.status === 'confirmed') &&
     supportsOrderCapability(order.capabilities, 'pay');
-  const canIssue = !isCar && canIssueTicket(order) && !issueInFlight;
-  const canServices = !isCar && canManageServices(order) && !issueInFlight;
+  const canIssue = !isCar && !expired && canIssueTicket(order) && !issueInFlight;
+  const canServices = !isCar && !expired && canManageServices(order) && !issueInFlight;
   // Lo mismo que muestra la fila de la lista (QA-H-16).
   const canReshop =
     !isCar && order.status === 'ticketed' && supportsOrderCapability(order.capabilities, 'reshop');

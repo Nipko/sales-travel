@@ -4,6 +4,8 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { OrderStatus } from '../database/database.types.js';
 import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
+import { ORDER_EVENTS } from '../orders/order-events.js';
+import { BookingHoldLedger } from '../portfolios/booking-hold.ledger.js';
 import { AgentCarsProviderFactory } from '../providers-agent-cars/agent-cars.factory.js';
 import { classifyCarReservationStatus } from './car-reservation-status.js';
 
@@ -73,6 +75,12 @@ export class CarsPendingSweepService {
     private readonly factory: AgentCarsProviderFactory,
     private readonly audit: AuditService,
     @Optional() private readonly governance?: GovernancePaymentsService,
+    /**
+     * La retención de cartera de la reserva (CAMP-30). Una en espera que AgentCars confirma la cobra
+     * el trigger de 0060; una que se cancela, vence o se rechaza la libera esta corrida. Opcional
+     * para los dobles de las suites: en la app siempre está.
+     */
+    @Optional() private readonly holds?: BookingHoldLedger,
   ) {}
 
   async sweep(now: number = Date.now()): Promise<CarPendingSweepReport> {
@@ -165,6 +173,7 @@ export class CarsPendingSweepService {
         continue;
       }
       report[outcome] += 1;
+      if (next !== 'confirmed') await this.releaseHold(tenantId, order);
       await this.audit.emit({
         eventType: CAR_RESERVATION_EVENTS[outcome],
         tenantId,
@@ -180,6 +189,38 @@ export class CarsPendingSweepService {
           source: 'pending-sweep',
         },
       });
+    }
+  }
+
+  /**
+   * Libera la retención de una orden que el barrido cerró `cancelled` o `failed`, en todos sus
+   * niveles, por la misma vía que la cancelación de un auto. Best-effort: la orden ya se movió; si la
+   * liberación falla o queda en conflicto, se escala y la retoma el rechazo desde Carteras.
+   */
+  private async releaseHold(tenantId: string, order: PendingCarOrder): Promise<void> {
+    if (this.holds === undefined) return;
+    let reason: string | undefined;
+    try {
+      const outcome = await this.holds.settle(tenantId, order.id, order.user_id);
+      if (outcome === 'conflict') reason = 'portfolio-hold-state-conflict';
+    } catch (err) {
+      reason = 'portfolio-hold-release-failed';
+      this.logger.warn(
+        `cars.pending_sweep.hold_release_failed tenant=${tenantId} order=${order.id} error=${errorName(err)}`,
+      );
+    }
+    if (reason === undefined) return;
+    try {
+      await this.audit.emit({
+        eventType: ORDER_EVENTS.escalated,
+        tenantId,
+        actorUserId: null,
+        aggregateType: 'order',
+        aggregateId: order.id,
+        payload: { provider: PROVIDER, reason, queued: false, source: 'pending-sweep' },
+      });
+    } catch {
+      this.logger.warn(`cars.pending_sweep.hold_escalation_unsaved order=${order.id}`);
     }
   }
 

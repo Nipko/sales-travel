@@ -97,7 +97,27 @@ describe('offerReferenceOf — qué tarifas se revalidan por el PreBook neutral'
     });
   });
 
-  it('una de Despegar, que reserva por su flujo propio, no (D-TBO-08 A)', () => {
+  it('una de Despegar del listado o del detalle: trae la búsqueda que dejó contexto (CAMP-29)', () => {
+    expect(
+      offerReferenceOf({
+        provider: {
+          name: 'despegar-hotels',
+          offerRef: 'r9',
+          raw: { searchId: 'dsp-0123456789abcdef01234567' },
+        },
+      }),
+    ).toEqual({
+      providerCode: 'despegar-hotels',
+      searchId: 'dsp-0123456789abcdef01234567',
+      offerRef: 'r9',
+    });
+  });
+
+  it('una sin la búsqueda que dejó contexto, no: no hay qué revalidar', () => {
+    // Así llegaban las de Despegar del listado antes de CAMP-29.
+    expect(
+      offerReferenceOf({ provider: { name: 'despegar-hotels', offerRef: 'r9' } }),
+    ).toBeUndefined();
     expect(
       offerReferenceOf({
         provider: { name: 'despegar-hotels', offerRef: 'CH-1', raw: { choiceId: 'CH-1' } },

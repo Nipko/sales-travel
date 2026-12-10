@@ -1,5 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
-import { como, sql, type Api } from './support/cliente';
+import { como, nodo, sql, type Api } from './support/cliente';
 
 /**
  * Tanda 39 (docs/qa/01 §5 AUT) por HTTP, contra la arrendadora FALSA del stack E2E (INF-4,
@@ -107,6 +108,42 @@ async function estadoDeOrden(codigo: string): Promise<string | undefined> {
   );
   return o?.status;
 }
+
+/**
+ * Los autos retienen la cartera B2B antes de llamar al proveedor (CAMP-30), en cascada por la red:
+ * el consolidador y la agencia A necesitan cartera en USD con saldo, como la necesitan hoteles y vuelos.
+ */
+async function prepararCarterasUsd(): Promise<void> {
+  const sa = await como('superadmin');
+  for (const tenantId of [await nodo('e2e-consolidador'), await nodo('e2e-agencia-a')]) {
+    const vista = await sa.get<{
+      portfolios: { id: string; currency: string; availableMinor: number }[];
+    }>(`/tenants/${tenantId}/portfolios`);
+    let usd = vista.body.portfolios.find((c) => c.currency === 'USD');
+    if (!usd) {
+      const alta = await sa.post<{
+        portfolio: { id: string; currency: string; availableMinor: number };
+      }>(`/tenants/${tenantId}/portfolios`, {
+        currency: 'USD',
+        creditLimitMinor: 0,
+        reason: 'CAMP-30 autos falsos',
+      });
+      expect(alta.status, alta.text.slice(0, 300)).toBeLessThan(300);
+      usd = alta.body.portfolio;
+    }
+    if (usd.availableMinor < 5_000_000) {
+      const dep = await sa.pedir('POST', `/tenants/${tenantId}/portfolios/${usd.id}/deposits`, {
+        body: { amountMinor: 10_000_000, reason: 'Saldo CAMP-30 autos falsos' },
+        headers: { 'idempotency-key': randomUUID() },
+      });
+      expect(dep.status, dep.text.slice(0, 300)).toBeLessThan(300);
+    }
+  }
+}
+
+test.beforeAll(async () => {
+  await prepararCarterasUsd();
+});
 
 test('AUT-01 sugerencias, tres autos y un lugar sin autos', async () => {
   const api = await como('vendedorA');

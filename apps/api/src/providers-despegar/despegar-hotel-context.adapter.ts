@@ -1,8 +1,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import type {
+  HotelOffer,
   HotelRatesQuery,
   HotelRoomOccupancy,
   HotelRoompack,
+  HotelSearchCriteria,
   Money,
 } from '@sales-travel/canonical';
 import {
@@ -37,7 +39,9 @@ import type {
   HotelRatesContextPort,
   HotelRatesWithContext,
   HotelRepriceComparison,
+  HotelSearchContextPort,
   HotelSearchPackContext,
+  HotelSearchWithContext,
 } from '../providers/hotel-provider.types.js';
 import { despegarGuestName } from './despegar-guest-name.js';
 import {
@@ -60,7 +64,7 @@ import {
  * que queda en el servidor y nunca llega al navegador.
  */
 
-/** Cuánto vive el contexto de un detalle. Despegar no publica la vida de un `choice_id`. */
+/** Cuánto vive el contexto de un listado o un detalle. Despegar no publica la vida de un `choice_id`. */
 export const DESPEGAR_DETAIL_CONTEXT_TTL_MS = 30 * 60_000;
 
 /** `providerData` de una tarifa: lo que hace falta para volver a pedirla y reservarla. */
@@ -79,6 +83,40 @@ const DespegarPackDataSchema = z
   })
   .strict();
 type DespegarPackData = z.infer<typeof DespegarPackDataSchema>;
+
+/** La estadía con la que se volverá a pedir el detalle: la del listado o la del detalle. */
+type DespegarStay = Pick<
+  HotelRatesQuery,
+  'checkinDate' | 'checkoutDate' | 'currency' | 'pointOfSaleCountry' | 'language'
+>;
+
+/** El contexto de UNA tarifa: lo que el PreBook reenvía para volver a pedirla y reservarla. */
+function packContextOf(
+  hotelId: string,
+  pack: HotelRoompack,
+  stay: DespegarStay,
+  roomReferences: readonly number[],
+): HotelSearchPackContext {
+  const providerData: DespegarPackData = {
+    roompackId: pack.id,
+    hotelId,
+    checkinDate: stay.checkinDate,
+    checkoutDate: stay.checkoutDate,
+    currency: stay.currency,
+    roomReferences: [...roomReferences],
+    ...(stay.pointOfSaleCountry === undefined ? {} : { countryCode: stay.pointOfSaleCountry }),
+    ...(stay.language === undefined
+      ? {}
+      : { language: stay.language.toUpperCase() as 'ES' | 'PT' | 'EN' }),
+  };
+  return {
+    hotelId,
+    offerRef: pack.provider.offerRef,
+    totalText: moneyText(pack.price.total),
+    currency: pack.price.total.currency,
+    providerData,
+  };
+}
 
 function packDataOf(data: HotelProviderData | undefined): DespegarPackData {
   const parsed = DespegarPackDataSchema.safeParse(data ?? {});
@@ -258,6 +296,7 @@ export function newDespegarBookingReference(environment: 'test' | 'live'): strin
 export class DespegarContextHotelProviderAdapter
   extends DespegarHotelProviderAdapter
   implements
+    HotelSearchContextPort,
     HotelRatesContextPort,
     HotelPrebookContextPort,
     HotelBookingContextPort,
@@ -282,6 +321,41 @@ export class DespegarContextHotelProviderAdapter
     return { ...this.#account };
   }
 
+  // ───────────────────────── Listado con contexto ─────────────────────────
+
+  /**
+   * El listado también deja contexto (CAMP-29): sin él, sus tarifas llegaban al navegador sin
+   * `provider.raw.searchId` y la tarjeta decía "no se puede reservar" de la misma tarifa que el
+   * detalle sí reservaba. El flujo de Despegar es listado → detalle por `roompack_id` → prebook
+   * (docs/despegar/01): el `choice_id` no viene en el listado, y no hace falta, porque el PreBook
+   * vuelve a pedir el detalle de ESE roompack antes de abrir el prebook. Lo que se guarda es lo
+   * mismo que deja el detalle: el roompack, la estadía y la numeración de habitaciones.
+   */
+  async searchAvailabilityWithContext(
+    criteria: HotelSearchCriteria,
+    _ctx: SearchContext,
+  ): Promise<HotelSearchWithContext> {
+    const searchSentAt = Date.now();
+    const offers: HotelOffer[] = await this.searchBookableAvailability(criteria);
+    const packs = offers.flatMap((offer) =>
+      offer.roompacks.map((pack) =>
+        packContextOf(
+          offer.hotelId,
+          pack,
+          criteria,
+          pack.rooms.map((r) => r.reference),
+        ),
+      ),
+    );
+    return {
+      searchId: `dsp-${randomBytes(12).toString('hex')}`,
+      searchSentAt,
+      expiresAt: searchSentAt + DESPEGAR_DETAIL_CONTEXT_TTL_MS,
+      packs,
+      offers,
+    };
+  }
+
   // ───────────────────────── Detalle con contexto ─────────────────────────
 
   async getHotelRatesWithContext(
@@ -295,28 +369,13 @@ export class DespegarContextHotelProviderAdapter
       const choiceId = typeof raw?.['choiceId'] === 'string' ? raw['choiceId'] : undefined;
       const references = raw?.['roomReferences'];
       if (choiceId === undefined || !Array.isArray(references)) return [];
-      const providerData: DespegarPackData = {
-        roompackId: pack.id,
-        hotelId: offer.hotelId,
-        checkinDate: query.checkinDate,
-        checkoutDate: query.checkoutDate,
-        currency: query.currency,
-        roomReferences: references.filter((r): r is number => typeof r === 'number'),
-        ...(query.pointOfSaleCountry === undefined
-          ? {}
-          : { countryCode: query.pointOfSaleCountry }),
-        ...(query.language === undefined
-          ? {}
-          : { language: query.language.toUpperCase() as 'ES' | 'PT' | 'EN' }),
-      };
       return [
-        {
-          hotelId: offer.hotelId,
-          offerRef: pack.provider.offerRef,
-          totalText: moneyText(pack.price.total),
-          currency: pack.price.total.currency,
-          providerData: { ...providerData, roomReferences: [...providerData.roomReferences] },
-        },
+        packContextOf(
+          offer.hotelId,
+          pack,
+          query,
+          references.filter((r): r is number => typeof r === 'number'),
+        ),
       ];
     });
     return {

@@ -123,7 +123,8 @@ function respuestaDisponibilidad(): unknown {
 function atribuido(offers: DespegarHotelOffer[], checkinDate: string): HotelOffer[] {
   return offers.map((o) => ({
     ...o,
-    roompacks: o.roompacks.map((p) => ({
+    // El código crudo del régimen es del ACL: el listado de siempre no lo expone.
+    roompacks: o.roompacks.map(({ mealPlanId: _meal, ...p }) => ({
       ...p,
       cancellation: withDespegarCancellationDates(p.cancellation, checkinDate),
       provider: { name: DESPEGAR_HOTELS_PROVIDER_CODE, offerRef: p.id },

@@ -40,6 +40,16 @@ export function humanizeTravelportError(err: unknown): string {
     return 'Travelport rechazó las credenciales (usuario, cliente o access group/PCC). Verifícalas en Mi Red → Credenciales → Travelport.';
   }
   if (err.status === TRAVELPORT_BUSINESS_ERROR_STATUS) {
+    // Cotizar o reservar por referencia a un catálogo de búsqueda que ya venció (Travelport no
+    // guarda la búsqueda mucho tiempo): el vendedor reabre una cotización de hace horas y veía
+    // «rechazó la operación (código 1G/9016)» sin saber qué hacer (CAMP-31). El rango 9000 es el
+    // de búsqueda: con la ruta del catálogo, es la búsqueda vencida.
+    if (
+      /catalog/i.test(err.path) &&
+      err.issues.some((i) => i.severity === 'ERROR' && /^9\d{3}$/.test(i.sourceCode ?? ''))
+    ) {
+      return 'Esta tarifa de Travelport ya no se puede cotizar: la búsqueda que la trajo venció. Vuelve a buscar para ver el precio vigente.';
+    }
     const codes = err.issues
       .filter((i) => i.severity === 'ERROR')
       .map((i) => `${i.sourceId ?? 'API'}/${i.sourceCode ?? '?'}`)

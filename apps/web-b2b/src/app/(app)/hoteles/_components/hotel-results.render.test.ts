@@ -332,7 +332,32 @@ describe('HotelResultRates — Reservar desde la tarjeta', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it('una tarifa sin contexto de búsqueda (Despegar) dice que no se reserva desde el panel', () => {
+  it('CAMP-29: la tarifa de Despegar del listado trae su búsqueda y se reserva como en la ficha', () => {
+    // Hotel Estelar Blue: la más barata era de Despegar y llegaba sin `provider.raw.searchId`
+    // (sólo el detalle dejaba contexto); el API ahora lo deja también en el listado.
+    const html = rates({
+      ...TBO_HOTEL,
+      // Tarjeta agrupada (RF-34): el mismo hotel en los dos proveedores.
+      providerHotels: [
+        { provider: 'tbo-hotels', hotelId: '1' },
+        { provider: 'despegar-hotels', hotelId: '7' },
+      ],
+      roompacks: [
+        tarifaTbo('A', 690_000_00),
+        tarifa('D', 215_04, {
+          provider: {
+            name: 'despegar-hotels',
+            offerRef: 'r9',
+            raw: { searchId: 'dsp-0123456789abcdef01234567' },
+          },
+        }),
+      ],
+    });
+    expect(bookButtons(html)).toHaveLength(2);
+    expect(html).not.toContain('Esta tarifa todavía no se puede reservar desde el panel.');
+  });
+
+  it('una tarifa sin contexto de búsqueda dice que no se reserva desde el panel', () => {
     const html = rates({
       ...TBO_HOTEL,
       roompacks: [tarifaTbo('A', 690_000_00), tarifa('D', 700_000_00)],

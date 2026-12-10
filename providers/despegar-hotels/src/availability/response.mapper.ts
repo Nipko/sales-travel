@@ -237,8 +237,12 @@ function mapHotelItem(it: RawHotelItem): HotelOffer {
         ? { lat: loc.latitude, lng: loc.longitude }
         : undefined,
     // El listado muestra todo lo que trae Despegar; el filtro de `room_type_id` va en el detalle,
-    // que es desde donde se reserva.
-    roompacks: (it.roompacks ?? []).map(mapRoompack),
+    // que es desde donde se abre el prebook. El código de régimen crudo va también acá: una tarifa
+    // del listado se reserva comparándola (C1) con el detalle, que lo trae.
+    roompacks: (it.roompacks ?? []).map((rp) => {
+      const pack = mapRoompack(rp);
+      return rp.meal_plan?.id ? { ...pack, mealPlanId: rp.meal_plan.id } : pack;
+    }),
   };
 }
 

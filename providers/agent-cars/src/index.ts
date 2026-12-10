@@ -238,11 +238,18 @@ export class AgentCarsAdapter {
     const params: Record<string, string | undefined> = {};
     if (q?.date) params['date'] = q.date;
     if (q?.language) params['language'] = q.language;
-    const raw = await this.http.get<Parameters<typeof mapDailyReport>[0]>(
-      this.cfg.baseUrl,
-      '/get-daily-report',
-      params,
-    );
-    return mapDailyReport(raw);
+    try {
+      const raw = await this.http.get<Parameters<typeof mapDailyReport>[0]>(
+        this.cfg.baseUrl,
+        '/get-daily-report',
+        params,
+      );
+      return mapDailyReport(raw);
+    } catch (err) {
+      // Un día sin recogidas ni devoluciones: AgentCars lo dice como error `NO_DATA`, no como
+      // lista vacía. Es «sin movimientos», no una falla (CAMP-18).
+      if (err instanceof AgentCarsApiError && /\bNO_DATA\b/.test(err.body)) return [];
+      throw err;
+    }
   }
 }

@@ -67,18 +67,34 @@ function setup() {
     ),
     pricingForTenant: vi.fn(() => Promise.resolve(null)),
   };
-  const orders = { recordExternalOrder: vi.fn(() => Promise.resolve({ id: 'order-1' })) };
+  // La orden se abre antes de confirmar (CAMP-30): su total es el que se retiene.
+  const orders = {
+    openExternalCreateIntent: vi.fn(() =>
+      Promise.resolve({ id: 'order-1', create_request_key: 'c:k' }),
+    ),
+    failExternalCreateIntent: vi.fn(() => Promise.resolve(true)),
+    settleExternalCreateIntent: vi.fn(() => Promise.resolve({ id: 'order-1' })),
+  };
+  const policy = {
+    assertBookingHoldAffordable: vi.fn(() => Promise.resolve()),
+    holdBookingIntent: vi.fn(() => Promise.resolve({ status: 'held' })),
+    previewBookingHold: vi.fn(() => Promise.resolve({ status: 'ok', currency: 'USD' })),
+  };
+  const holds = { settle: vi.fn(() => Promise.resolve('released')) };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const selections = new CarSelectionStore();
   const service = new CarsService(
     factory as never,
     {} as never,
     pricing as never,
-    orders as never,
+    {} as never,
     audit as never,
     {} as never,
     undefined,
     selections,
+    policy as never,
+    holds as never,
+    orders as never,
   );
   vi.spyOn(
     service as unknown as { resolveSource: () => Promise<string> },
@@ -127,7 +143,7 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
         total: SELECTION.rateAmount,
       }),
     );
-    expect(orders.recordExternalOrder).toHaveBeenCalledWith(
+    expect(orders.openExternalCreateIntent).toHaveBeenCalledWith(
       TENANT,
       USER,
       expect.objectContaining({ totalAmountMinor: 14350 + 650 }),
@@ -147,7 +163,7 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
       'CAR_PRICE_MISMATCH',
     );
     expect(adapter.confirm).not.toHaveBeenCalled();
-    expect(orders.recordExternalOrder).not.toHaveBeenCalled();
+    expect(orders.openExternalCreateIntent).not.toHaveBeenCalled();
   });
 
   it('sin selección guardada (otra sesión, otro nodo o vencida) no reserva', async () => {

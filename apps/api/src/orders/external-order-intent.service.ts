@@ -23,7 +23,8 @@ import type { OrderRow } from './orders.service.js';
  *     se va a mandar y la cuenta con la que se va a reservar, en UNA transacción comprometida
  *     antes de volver. Un segundo envío con la misma clave es 409 `duplicateRequest`.
  *  2. `settleExternalCreateIntent`: el proveedor contestó algo definitivo. CAS sobre `pending` con
- *     `provider_raw` nulo; `failed` libera la clave.
+ *     `provider_raw` nulo; `failed` libera la clave. `pending` (con localizador) es una reserva
+ *     hecha que el proveedor todavía no firmó (autos en espera): conserva la clave y la retención.
  *  3. `failExternalCreateIntent`: la llamada NO salió (revalidación, breaker, auditoría). Libera
  *     la clave para que el vendedor reintente.
  *
@@ -171,6 +172,17 @@ const SettleInputSchema = z.discriminatedUnion('status', [
       snapshot: RevalidatedSnapshotSchema.optional(),
     })
     .strict(),
+  // La reserva existe del otro lado pero todavía no está firme: una de autos en espera (ON HOLD) u
+  // «on request». Lleva su localizador, para que el barrido la lea y la cierre después.
+  z
+    .object({
+      status: z.literal('pending'),
+      providerOrderId: z.string().trim().min(1).max(100),
+      providerRaw: ProviderRawWhitelistSchema,
+      errorMessage: ErrorMessageSchema,
+      snapshot: RevalidatedSnapshotSchema.optional(),
+    })
+    .strict(),
   z
     .object({
       status: z.literal('failed'),
@@ -216,6 +228,14 @@ export interface OpenExternalCreateIntentInput {
 export type ExternalCreateOutcome =
   | {
       status: 'confirmed';
+      providerOrderId: string;
+      providerRaw: Record<string, string | number | boolean | null>;
+      errorMessage?: string | null;
+      snapshot?: RevalidatedSnapshot;
+    }
+  | {
+      /** Reservada pero sin firmar (en espera / on request): la orden queda `pending`. */
+      status: 'pending';
       providerOrderId: string;
       providerRaw: Record<string, string | number | boolean | null>;
       errorMessage?: string | null;
@@ -318,7 +338,12 @@ export class ExternalOrderIntentService {
       providerRaw: {
         ...valid.providerRaw,
         phase: 'create',
-        outcome: valid.status === 'confirmed' ? 'CONFIRMED' : 'FAILED',
+        outcome:
+          valid.status === 'confirmed'
+            ? 'CONFIRMED'
+            : valid.status === 'pending'
+              ? 'PENDING'
+              : 'FAILED',
       },
       errorMessage: valid.errorMessage ?? null,
       ...(valid.snapshot === undefined

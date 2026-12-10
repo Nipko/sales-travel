@@ -304,13 +304,23 @@ function atPropertyChargesOf(pack: DespegarHotelRoompack): HotelFee[] | undefine
   return charges.length > 0 ? charges : undefined;
 }
 
+/**
+ * Qué lleva cada pack según desde dónde se reserva:
+ * - `listing`: el listado de siempre, para quien no reserva desde él (la clave de plataforma).
+ * - `bookable-listing`: el listado de una cuenta que reserva por la saga con órdenes. Lleva lo que
+ *   la comparación C1 del PreBook mira —el literal del régimen y los cargos en el hotel—, como el
+ *   detalle: sin eso, C1 vería un "cambio de régimen" que es sólo que el listado no lo decía.
+ * - `detail`: lo anterior más el `choiceId` y la numeración de habitaciones del detalle.
+ */
+export type DespegarPackView = 'listing' | 'bookable-listing' | 'detail';
+
 /** El pack del ACL en la forma canónica: sólo los campos del contrato neutral. */
 function neutralPack(
   pack: DespegarHotelRoompack,
-  withBookingRef: boolean,
+  view: DespegarPackView,
   checkinDate: string,
 ): HotelRoompack {
-  const raw = withBookingRef ? bookingRawOf(pack) : undefined;
+  const raw = view === 'detail' ? bookingRawOf(pack) : undefined;
   const {
     mealPlanId,
     promo: _promo,
@@ -326,9 +336,9 @@ function neutralPack(
         ? { name: DESPEGAR_HOTELS_PROVIDER_CODE, offerRef: pack.id }
         : { name: DESPEGAR_HOTELS_PROVIDER_CODE, offerRef: pack.id, raw },
   };
-  // El literal del régimen y el desglose de cargos van en el detalle, que es desde donde se reserva
-  // y lo que compara el PreBook; el listado sigue con el contrato de siempre.
-  if (withBookingRef) {
+  // El literal del régimen y el desglose de cargos van donde se reserva y lo compara el PreBook; el
+  // listado de quien no reserva desde él sigue con el contrato de siempre.
+  if (view !== 'listing') {
     if (mealPlanId !== undefined) out.mealTypeRaw = mealPlanId.slice(0, 80);
     const charges = atPropertyChargesOf(pack);
     if (charges !== undefined) out.atPropertyCharges = charges;
@@ -338,13 +348,13 @@ function neutralPack(
 
 function attributeOffer(
   offer: DespegarHotelOffer,
-  withBookingRef: boolean,
+  view: DespegarPackView,
   checkinDate: string,
 ): HotelOffer {
   const { notices, ...rest } = offer;
   const out: HotelOffer = {
     ...rest,
-    roompacks: offer.roompacks.map((pack) => neutralPack(pack, withBookingRef, checkinDate)),
+    roompacks: offer.roompacks.map((pack) => neutralPack(pack, view, checkinDate)),
   };
   if (notices !== undefined && notices.length > 0) out.notices = notices;
   return out;
@@ -756,7 +766,24 @@ export class DespegarHotelProviderAdapter
       ...stayQuery(criteria),
       hotelIds: [...criteria.hotelIds],
     });
-    return offers.map((offer) => attributeOffer(offer, false, criteria.checkinDate));
+    return offers.map((offer) => attributeOffer(offer, 'listing', criteria.checkinDate));
+  }
+
+  /**
+   * El listado como lo necesita quien reserva desde él (`bookable-listing`): con el régimen del
+   * catálogo y los cargos en el hotel, igual que el detalle con el que el PreBook lo compara.
+   */
+  protected async searchBookableAvailability(criteria: HotelSearchCriteria): Promise<HotelOffer[]> {
+    const [offers, mealPlans] = await Promise.all([
+      this.acl.searchAvailability({
+        ...stayQuery(criteria),
+        hotelIds: [...criteria.hotelIds],
+      }),
+      this.mealPlans(),
+    ]);
+    return offers.map((offer) =>
+      withMealPlans(attributeOffer(offer, 'bookable-listing', criteria.checkinDate), mealPlans),
+    );
   }
 
   async getHotelRates(query: HotelRatesQuery, _ctx: SearchContext): Promise<HotelOffer> {
@@ -768,7 +795,7 @@ export class DespegarHotelProviderAdapter
       }),
       this.mealPlans(),
     ]);
-    return withMealPlans(attributeOffer(offer, true, query.checkinDate), mealPlans);
+    return withMealPlans(attributeOffer(offer, 'detail', query.checkinDate), mealPlans);
   }
 
   #mealPlans: { at: number; value: Promise<ReadonlyMap<string, MealPlanEntry>> } | undefined;

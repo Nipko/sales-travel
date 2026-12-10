@@ -90,7 +90,7 @@ export function parseOfferReference(value: unknown): HotelOfferReference | undef
 /**
  * Con qué se revalida una tarifa por el PreBook neutral, o `undefined` si no se puede: sólo las
  * tarifas cuya búsqueda dejó contexto en el servidor traen `provider.raw.searchId`. Las de un
- * proveedor que reserva por su flujo propio (Despegar, D-TBO-08 A) no lo traen.
+ * proveedor sin reserva por órdenes (Despegar con la clave de plataforma) no lo traen.
  */
 export function offerReferenceOf(
   pack: Pick<HotelRoompack, 'provider'>,

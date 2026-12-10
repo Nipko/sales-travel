@@ -1,4 +1,13 @@
-import { Body, Controller, ForbiddenException, Get, Post, Query, UseFilters } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Headers,
+  Post,
+  Query,
+  UseFilters,
+} from '@nestjs/common';
 import { ActiveTenantService } from '../request-context/active-tenant.service.js';
 import type {
   CancelResult,
@@ -122,10 +131,12 @@ export class CarsController {
   async book(
     @CurrentUser() userId: string | undefined,
     @Body(new ZodValidationPipe(ConfirmInputSchema)) body: ConfirmInput,
+    /** UUID por intento del checkout: un doble envío ve la orden abierta y no reserva otra vez. */
+    @Headers('idempotency-key') idempotencyKey?: string,
   ): Promise<CarBookOutcome> {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.tenant(userId);
-    return this.cars.book(tenantId, userId, body);
+    return this.cars.book(tenantId, userId, body, idempotencyKey);
   }
 
   @Post('reservation')

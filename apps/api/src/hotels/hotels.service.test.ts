@@ -585,7 +585,12 @@ describe('HotelsService.searchAvailability — pricing waterfall', () => {
     const b = banco();
     const res = await b.service.searchAvailability(TENANT, entrada());
 
-    expect(sinProveedor(res.hotels)).toEqual(ofertasDespegar(CATALOGO));
+    // El código crudo del régimen (`mealPlanId`) es del ACL: el listado neutral no lo expone.
+    const delAcl = ofertasDespegar(CATALOGO).map((o) => ({
+      ...o,
+      roompacks: o.roompacks.map(({ mealPlanId: _meal, ...rp }) => rp),
+    }));
+    expect(sinProveedor(res.hotels)).toEqual(delAcl);
     expect(res.hotels.flatMap((o) => o.roompacks).some((rp) => 'pricing' in rp)).toBe(false);
   });
 
