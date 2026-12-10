@@ -190,7 +190,7 @@ for (const e of ESCENARIOS) {
           status: r.status,
           detalle:
             r.status < 300
-              ? `${oferta.total.amount} → ${r.body.offer.total.amount} ${r.body.offer.total.currency}`
+              ? `${JSON.stringify(oferta.total)} → ${JSON.stringify(r.body.offer.total)}${r.body.priceChanged ? ' · cambió' : ''}`
               : r.text,
           valor: r.status < 300 ? r.body.offer : oferta,
         };
