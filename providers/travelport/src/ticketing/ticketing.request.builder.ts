@@ -65,9 +65,20 @@ export function buildPaymentRequest(
   };
 }
 
-export function buildBatchVoidRequest(locator: string): Record<string, unknown> {
+/**
+ * Sólo los tipos de documento que la reserva tiene: pedir `EMD` en una reserva sin EMD hace que
+ * Travelport rechace el lote entero con 2999 «VOID NOT SUPPORTED FOR REQUESTED DOCUMENT TYPE» y no
+ * anule ni el tiquete (pp, 2026-12-10).
+ */
+export function buildBatchVoidRequest(
+  locator: string,
+  opts: { readonly withEmd?: boolean } = {},
+): Record<string, unknown> {
   return {
     locator: { value: locator },
-    documentVoid: [{ documentType: 'Ticket' }, { documentType: 'EMD' }],
+    documentVoid: [
+      { documentType: 'Ticket' },
+      ...(opts.withEmd === true ? [{ documentType: 'EMD' }] : []),
+    ],
   };
 }

@@ -5,6 +5,7 @@ import {
   type OrderCreateRequest,
 } from '@sales-travel/domain';
 import { describe, expect, it } from 'vitest';
+import { buildBatchVoidRequest } from './ticketing/ticketing.request.builder';
 import { BASE_CONFIG, fakeFetch, type FakeRoute } from './__fixtures__/fake-fetch';
 import {
   PRICE_RESPONSE,
@@ -539,5 +540,18 @@ describe('búsqueda sin ofertas (CAMP-13)', () => {
       { method: 'POST', match: 'catalogproductofferings', body: conError('INVALID CITY CODE') },
     ]);
     await expect(a.search(criteria, ctx)).rejects.toThrow();
+  });
+});
+
+describe('anulación en lote (CAMP-04)', () => {
+  it('sin EMD en la reserva pide sólo tiquetes: con EMD de más Travelport rechaza el lote (2999)', () => {
+    expect(buildBatchVoidRequest('ABC123')).toEqual({
+      locator: { value: 'ABC123' },
+      documentVoid: [{ documentType: 'Ticket' }],
+    });
+    expect(buildBatchVoidRequest('ABC123', { withEmd: true }).documentVoid).toEqual([
+      { documentType: 'Ticket' },
+      { documentType: 'EMD' },
+    ]);
   });
 });

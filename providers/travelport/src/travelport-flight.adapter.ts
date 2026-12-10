@@ -398,7 +398,9 @@ export class TravelportFlightAdapter
     const voidRes = await this.http.sendOk({
       method: 'POST',
       path: BATCH_VOID_PATH,
-      body: buildBatchVoidRequest(orderId),
+      body: buildBatchVoidRequest(orderId, {
+        withEmd: documentsOf(reservation).some((d) => d.kind === 'EMD'),
+      }),
       ...trace(ctx),
     });
     const statuses = objs(unwrap(voidRes.data, 'DocumentVoidListResponse')?.['documentStatus']);
