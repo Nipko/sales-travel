@@ -112,9 +112,16 @@ export default function QuotationsListPage() {
           <h1 className="text-xl font-semibold tracking-tight text-[var(--color-fg)]">
             Cotizaciones guardadas
           </h1>
-          <p className="mt-1 text-sm text-[var(--color-fg-muted)]">
-            {quotations.length} {quotations.length === 1 ? 'cotización' : 'cotizaciones'}
-            {hasMore ? ' (las más recientes)' : ' en total'}
+          {/* Mientras carga no hay total que decir: «0 cotizaciones en total» se leía como vacío (CAMP-20). */}
+          <p className="mt-1 text-sm text-[var(--color-fg-muted)]" aria-live="polite">
+            {loading ? (
+              'Cargando cotizaciones…'
+            ) : (
+              <>
+                {quotations.length} {quotations.length === 1 ? 'cotización' : 'cotizaciones'}
+                {hasMore ? ' (las más recientes)' : ' en total'}
+              </>
+            )}
           </p>
         </div>
         <Link href="/cotizaciones">
