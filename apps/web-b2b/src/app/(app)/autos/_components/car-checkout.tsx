@@ -17,6 +17,7 @@ import {
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Card } from '../../../../components/ui/card';
 import { Field, TextInput } from '../../../../components/ui/field';
@@ -27,6 +28,7 @@ import {
   MAX_DRIVER_AGE,
   MIN_DRIVER_AGE,
   canHold,
+  carFundingNotice,
   checkDriver,
   countdownLabel,
   holdDeadlineLabel,
@@ -39,6 +41,11 @@ import {
   type DriverField,
   type PriceChange,
 } from './car-checkout-model';
+import {
+  PORTFOLIOS_HREF,
+  PORTFOLIOS_LINK_LABEL,
+  type FundingNoticeView,
+} from '../../hoteles/checkout/_components/funding-view';
 import { CarPhoto, CompanyLogo } from './car-photo';
 import {
   PAYMENT_LABELS,
@@ -539,6 +546,8 @@ function CheckoutSummary({
   const price = priceBreakdown(selection, rateDetail, paymentType);
   const days = rentalDays(values);
   const dropoffPlace = placeLabel(criteria.dropoff ?? criteria.pickup);
+  // CAMP-30: si la cartera no cubre la tarifa, se avisa y no se confirma (la reserva se rechazaría).
+  const funding = carFundingNotice(selection);
 
   return (
     <Card className="overflow-hidden">
@@ -671,6 +680,7 @@ function CheckoutSummary({
               </p>
             </div>
           ) : null}
+          {funding && !expired ? <FundingNotice notice={funding} /> : null}
           {error ? (
             <p
               role="alert"
@@ -696,7 +706,7 @@ function CheckoutSummary({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={booking || renewing || mustAccept}
+            disabled={booking || renewing || mustAccept || funding !== undefined}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {booking ? (
@@ -713,6 +723,35 @@ function CheckoutSummary({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * La cartera de la agencia (o la de su red) no cubre esta tarifa en su moneda: la reserva se
+ * rechazaría, así que se dice antes del botón y con a dónde ir. Los motivos de la red no llevan el
+ * enlace: los resuelve quien financia.
+ */
+function FundingNotice({ notice }: { notice: FundingNoticeView }) {
+  return (
+    <div className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5 px-3 py-2.5 text-xs text-[var(--color-fg)]">
+      <p className="flex items-start gap-1.5">
+        <TriangleAlert
+          aria-hidden="true"
+          className="mt-px size-3.5 shrink-0 text-[var(--color-warning)]"
+        />
+        <span>
+          <strong className="font-semibold">{notice.title}</strong> {notice.detail}
+        </span>
+      </p>
+      {notice.action === 'portfolios' ? (
+        <Link
+          href={PORTFOLIOS_HREF}
+          className="mt-1.5 inline-block pl-5 font-medium text-[var(--color-primary)] underline-offset-2 hover:underline"
+        >
+          {PORTFOLIOS_LINK_LABEL}
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

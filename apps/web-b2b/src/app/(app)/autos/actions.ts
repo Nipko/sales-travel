@@ -79,6 +79,11 @@ export interface CarSelection extends CarOffer {
   uniqid: string;
   /** ID de la tarifa efectiva; usar en rate-detail y confirmación (no reusar 'best'). */
   rateCode?: string;
+  /**
+   * Si la cartera de la agencia (y la de su red) cubre hoy esta tarifa, como el PreBook de hoteles
+   * (CAMP-30). Crudo: lo lee `parseFunding`. Sin él no se sabe y decide la reserva.
+   */
+  funding?: unknown;
 }
 
 export interface RateChargeItem {
@@ -329,6 +334,8 @@ export interface BookResult {
   ok: boolean;
   result?: CarBookResult;
   error?: string;
+  /** El motivo máquina del 409 de cartera (`PORTFOLIO_CURRENCY_NOT_ENABLED`…), si vino. */
+  reason?: string;
 }
 
 /** Extras y opciones de la reserva (todos opcionales). */
@@ -344,12 +351,19 @@ export interface BookOptions {
   counterCharges?: readonly { name: string; amount: Money }[];
 }
 
-/** Confirma la reserva. Convierte los Money de la selección a montos mayores para el API. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Confirma la reserva. Convierte los Money de la selección a montos mayores para el API.
+ * `idempotencyKey`: un UUID por tarifa abierta; un reenvío del mismo checkout ve la orden abierta
+ * en vez de reservar otra vez.
+ */
 export async function bookCarAction(
   search: CarSearchValues,
   selection: CarSelection,
   driver: DriverValues,
   options: BookOptions = {},
+  idempotencyKey?: string,
 ): Promise<BookResult> {
   if (!driver.firstName.trim() || !driver.lastName.trim()) {
     return { ok: false, error: 'Nombre y apellido del conductor son requeridos.' };
@@ -405,11 +419,15 @@ export async function bookCarAction(
   const res = await api<CarBookResult>('/cars/book', {
     method: 'POST',
     body: JSON.stringify(body),
+    ...(idempotencyKey && UUID_RE.test(idempotencyKey)
+      ? { headers: { 'Idempotency-Key': idempotencyKey } }
+      : {}),
   });
   if (!res.ok) {
     return {
       ok: false,
       error: isUncertainBookStatus(res.error.status) ? UNCERTAIN_BOOKING : res.error.message,
+      ...(res.error.reason ? { reason: res.error.reason } : {}),
     };
   }
   return { ok: true, result: res.data };

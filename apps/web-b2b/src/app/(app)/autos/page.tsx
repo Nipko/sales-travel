@@ -20,7 +20,7 @@ import {
 import { CarBookingDone } from './_components/car-booking-done';
 import { CarCheckout } from './_components/car-checkout';
 import { saleOf } from './_components/car-format';
-import { priceBreakdown } from './_components/car-checkout-model';
+import { bookErrorText, priceBreakdown } from './_components/car-checkout-model';
 import { CarResultSkeleton } from './_components/car-result-card';
 import { CarResults } from './_components/car-results';
 import { CarSearchForm } from './_components/car-search-form';
@@ -114,6 +114,9 @@ export default function AutosPage() {
   const [renewing, startRenew] = useTransition();
   const [booking, setBooking] = useState(false);
   const bookingLock = useRef(false);
+  // Una clave de idempotencia por tarifa abierta (`uniqid`): si la confirmación quedó en duda, el
+  // reintento ve la orden abierta y no reserva otra vez. Renovar la tarifa abre otra clave.
+  const bookKey = useRef<{ uniqid: string; key: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [booked, setBooked] = useState<Booked | null>(null);
   const [manage, setManage] = useState<{
@@ -225,12 +228,23 @@ export default function AutosPage() {
         selected.rateDetail,
         paymentType,
       );
-      const res = await bookCarAction(criteria.values, selected.selection, driver, {
-        ...options,
-        ...(counterCharges.length > 0 ? { counterCharges } : {}),
-      });
+      if (bookKey.current?.uniqid !== selected.selection.uniqid) {
+        bookKey.current = { uniqid: selected.selection.uniqid, key: crypto.randomUUID() };
+      }
+      const res = await bookCarAction(
+        criteria.values,
+        selected.selection,
+        driver,
+        {
+          ...options,
+          ...(counterCharges.length > 0 ? { counterCharges } : {}),
+        },
+        bookKey.current.key,
+      );
       if (!res.ok || !res.result) {
-        setCheckoutError(res.error ?? 'No se pudo confirmar la reserva.');
+        setCheckoutError(
+          bookErrorText(res.error ?? 'No se pudo confirmar la reserva.', res.reason),
+        );
         return;
       }
       setBooked({

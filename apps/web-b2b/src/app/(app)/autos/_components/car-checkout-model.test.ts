@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { CarRateDetail, CarSelection } from '../actions';
 import {
   SESSION_TTL_MS,
+  bookErrorText,
   bookingStatusView,
   canHold,
+  carFundingNotice,
   checkDriver,
   countdownLabel,
   holdDeadlineLabel,
@@ -174,5 +176,53 @@ describe('priceChangeOf', () => {
     const change = priceChangeOf(usd(130), { amountMinor: 50_000_000, currency: 'COP' });
     expect(change?.delta).toBeUndefined();
     expect(change?.needsAcceptance).toBe(true);
+  });
+});
+
+describe('la cartera en el checkout de autos (CAMP-30)', () => {
+  it('sin cartera en la moneda avisa con el texto del API y lleva a Cartera B2B', () => {
+    const notice = carFundingNotice({
+      funding: {
+        status: 'blocked',
+        currency: 'USD',
+        reason: 'PORTFOLIO_CURRENCY_NOT_ENABLED',
+        message: 'La agencia no tiene cartera en USD: pídele a quien te financia que la habilite.',
+      },
+    });
+    expect(notice).toEqual({
+      title: 'No se puede reservar en esta moneda.',
+      detail: 'La agencia no tiene cartera en USD: pídele a quien te financia que la habilite.',
+      action: 'portfolios',
+    });
+  });
+
+  it('un nivel de la red que no cubre no lleva a Cartera B2B: lo resuelve quien financia', () => {
+    const notice = carFundingNotice({
+      funding: {
+        status: 'blocked',
+        reason: 'PORTFOLIO_NETWORK_FUNDS_UNAVAILABLE',
+        message: 'Tu red no tiene cupo disponible en USD para esta reserva.',
+      },
+    });
+    expect(notice?.action).toBe('financier');
+  });
+
+  it('con cartera que cubre, con la cuenta propia o sin saberlo, no avisa', () => {
+    expect(carFundingNotice({ funding: { status: 'ok', currency: 'USD' } })).toBeUndefined();
+    expect(carFundingNotice({ funding: { status: 'own-account' } })).toBeUndefined();
+    expect(carFundingNotice({})).toBeUndefined();
+  });
+
+  it('el 409 de la reserva lleva el título de su motivo; otro error, tal cual', () => {
+    expect(
+      bookErrorText(
+        'La cartera en USD de la agencia no tiene saldo ni cupo suficiente para esta reserva.',
+        'PORTFOLIO_FUNDS_INSUFFICIENT',
+      ),
+    ).toBe(
+      'Falta saldo para esta reserva. La cartera en USD de la agencia no tiene saldo ni cupo suficiente para esta reserva.',
+    );
+    expect(bookErrorText('AgentCars no respondió.', undefined)).toBe('AgentCars no respondió.');
+    expect(bookErrorText('Otro.', 'CAR_PRICE_MISMATCH')).toBe('Otro.');
   });
 });
