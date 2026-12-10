@@ -537,8 +537,9 @@ export default function ReservasPage() {
             <FilterChip active={statusF === 'pending'} onClick={() => setStatusF('pending')}>
               Pendientes
             </FilterChip>
+            {/* Junta las canceladas y las que nunca se reservaron: el nombre lo dice (CAMP-36). */}
             <FilterChip active={statusF === 'cancelled'} onClick={() => setStatusF('cancelled')}>
-              Canceladas
+              Canceladas o fallidas
             </FilterChip>
             {dueSoonIds.size > 0 || dueSoonF ? (
               <>
