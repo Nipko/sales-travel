@@ -6,8 +6,8 @@ import type { HotelRateRow } from './hotel-rate-view';
 /*
  * Reservar una tarifa, la misma acción en la tarjeta del listado y en el detalle del hotel: lleva
  * al checkout, que la revalida con el proveedor (PR-6.3). Sólo las tarifas que se revalidan por el
- * PreBook neutral: las de un proveedor que reserva por su flujo propio (Despegar, D-TBO-08 A) no
- * tienen checkout en el panel, y se dice.
+ * PreBook neutral: las de un proveedor sin reserva por órdenes (Despegar con la clave de
+ * plataforma) no tienen checkout en el panel, y se dice.
  */
 
 /** El texto de una tarifa que el panel todavía no puede llevar al checkout. */

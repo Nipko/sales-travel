@@ -1,9 +1,11 @@
 import { DespegarApiError, DespegarHotelsAdapter } from '@sales-travel/despegar-hotels';
 import type { HotelBookingRoomGuests, SearchContext } from '@sales-travel/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type {
-  HotelBookContextRequest,
-  HotelPrebookContextRequest,
+import { searchRateFactsOf } from '../hotels/hotel-search-context.store.js';
+import {
+  supportsHotelSearchContext,
+  type HotelBookContextRequest,
+  type HotelPrebookContextRequest,
 } from '../providers/hotel-provider.types.js';
 import {
   DESPEGAR_DETAIL_CONTEXT_TTL_MS,
@@ -16,6 +18,7 @@ import {
 } from './despegar-hotel-context.adapter.js';
 import {
   DespegarHotelInputError,
+  DespegarHotelProviderAdapter,
   boardFromMealPlan,
   type DespegarNeutralOptions,
 } from './despegar-hotel-provider.adapter.js';
@@ -259,6 +262,143 @@ describe('detalle con contexto', () => {
 
   it('declara la cuenta con la que buscó', () => {
     expect(adapter().searchAccount).toEqual(ACCOUNT);
+  });
+});
+
+/** El listado (`/hotels-api/availability`): como el detalle, pero sin `choice_id` ni avisos. */
+function listado(total = 120): unknown {
+  return {
+    items: [
+      {
+        id: 7,
+        hotel_info: { name: 'Hotel Estelar Blue', type: 'HOTEL' },
+        roompacks: [
+          {
+            id: 'r1',
+            meal_plan: { id: 'BB' },
+            rooms: [{ name: 'Doble', reference: 0, room_type_id: 'RT-1' }],
+            cancellation_policy: {
+              status: 'fully_refundable',
+              cancellation_policy_rules: [
+                {
+                  type: 'cancellation',
+                  penalty: { percentage: 100 },
+                  anticipation: { from: 0, to: 48 },
+                },
+              ],
+            },
+            price_detail: {
+              currency: 'USD',
+              total,
+              charge_at_destination: 5,
+              charge_at_destination_detail: [{ code: 'TT', amount: 5 }],
+            },
+          },
+          {
+            id: 'r9',
+            meal_plan: { id: 'RO' },
+            rooms: [
+              { name: 'Doble', reference: 0, room_type_id: 'RT-1' },
+              { name: 'Doble', reference: 1, room_type_id: 'RT-1' },
+            ],
+            cancellation_policy: { status: 'non_refundable' },
+            price_detail: { currency: 'USD', total: 215.04 },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+const SEARCH_CRITERIA = {
+  hotelIds: ['7'],
+  checkinDate: '2026-12-10',
+  checkoutDate: '2026-12-12',
+  currency: 'USD',
+  rooms: [{ adults: 2, childrenAges: [] }],
+  pointOfSaleCountry: 'CO',
+  language: 'es' as const,
+};
+
+describe('listado con contexto (CAMP-29)', () => {
+  it('el listado de una cuenta de la bóveda deja contexto: sus tarifas se reservan como las del detalle', async () => {
+    // Antes sólo el detalle dejaba contexto: las tarifas del listado llegaban sin
+    // `provider.raw.searchId` y la tarjeta decía "no se puede reservar" de una tarifa que el
+    // detalle sí reservaba.
+    expect(supportsHotelSearchContext(adapter())).toBe(true);
+    const { calls } = stubSequence([{ body: listado() }]);
+    const antes = Date.now();
+
+    const found = await adapter().searchAvailabilityWithContext(SEARCH_CRITERIA, CTX);
+
+    expect(calls[0]?.url).toContain('/hotels-api/availability?');
+    expect(found.searchId).toMatch(/^dsp-[0-9a-f]{24}$/);
+    expect(found.searchSentAt).toBeGreaterThanOrEqual(antes);
+    expect(found.expiresAt - found.searchSentAt).toBe(DESPEGAR_DETAIL_CONTEXT_TTL_MS);
+    // Todas las tarifas del listado, también la que no trae `choice_id`: el PreBook lo pide al
+    // detalle de ESE roompack.
+    expect(found.offers[0]?.roompacks.map((p) => p.provider.offerRef)).toEqual(['r1', 'r9']);
+    expect(found.packs).toEqual([
+      {
+        hotelId: '7',
+        offerRef: 'r1',
+        totalText: '120.00',
+        currency: 'USD',
+        providerData: PROVIDER_DATA,
+      },
+      {
+        hotelId: '7',
+        offerRef: 'r9',
+        totalText: '215.04',
+        currency: 'USD',
+        providerData: { ...PROVIDER_DATA, roompackId: 'r9', roomReferences: [0, 1] },
+      },
+    ]);
+  });
+
+  it('el listado lleva lo que C1 compara, como el detalle: reservar desde él no inventa cambios', async () => {
+    mealPlans = [{ id: 'BB', description: { es: 'Desayuno incluido' } }];
+    stubSequence([{ body: listado() }, { body: detalle() }, { body: PREBOOK }]);
+    const dsp = adapter();
+
+    const found = await dsp.searchAvailabilityWithContext(SEARCH_CRITERIA, CTX);
+    const pack = found.offers[0]?.roompacks[0];
+    expect(pack).toMatchObject({ board: 'BB', boardLabel: 'Desayuno incluido', mealTypeRaw: 'BB' });
+    expect(pack?.atPropertyCharges).toEqual([
+      {
+        description: 'Cargo en destino (TT)',
+        descriptionRaw: 'TT',
+        amount: { amountMinor: 500, currency: 'USD' },
+      },
+    ]);
+    // En el navegador no viaja nada del proveedor: el servicio pone `raw = { searchId }`.
+    expect(pack?.provider).toEqual({ name: 'despegar-hotels', offerRef: 'r1' });
+
+    const context = found.packs[0];
+    if (pack === undefined || context === undefined) throw new Error('sin tarifa');
+    const prebook = await dsp.prebookWithContext(
+      prebookRequest({
+        searchId: found.searchId,
+        baseline: { stage: 'C1', totalText: context.totalText, seen: searchRateFactsOf(pack) },
+        ...(context.providerData === undefined ? {} : { providerData: context.providerData }),
+      }),
+      CTX,
+    );
+    expect(prebook.comparison).toMatchObject({
+      stage: 'C1',
+      outcome: 'UNCHANGED',
+      price: 'SAME',
+      changes: [],
+    });
+  });
+
+  it('la clave de plataforma no reserva por órdenes: su listado sigue sin contexto', () => {
+    const acl = new DespegarHotelsAdapter({
+      apiKey: 'k',
+      baseUrl: 'https://api-dev.despegar.com/v3',
+      language: 'ES',
+    });
+    expect(supportsHotelSearchContext(new DespegarHotelProviderAdapter(acl, {}))).toBe(false);
   });
 });
 
