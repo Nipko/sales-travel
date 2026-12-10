@@ -1,4 +1,3 @@
-import { NODE_KIND_LABEL } from '@/lib/tenant-network';
 import {
   ArrowRight,
   Calendar,
@@ -20,6 +19,7 @@ import { parseMemberships, resolveActiveMembership } from '../../lib/agencies';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { isAdminRole } from '../../lib/roles';
+import { NODE_KIND_LABEL } from '../../lib/tenant-network';
 import { shouldLandOnPlatformOverview } from '../../lib/platform-overview';
 import { PLATFORM_LANDING } from '../../lib/platform-status';
 import {

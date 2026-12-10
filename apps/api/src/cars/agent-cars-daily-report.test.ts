@@ -16,7 +16,7 @@ const adapter = () =>
 const responder = (status: number, body: unknown) =>
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => new Response(JSON.stringify(body), { status })),
+    vi.fn(() => Promise.resolve(new Response(JSON.stringify(body), { status }))),
   );
 
 afterEach(() => {
