@@ -119,6 +119,8 @@ import { TicketIssueStore } from './ticket-issue.store.js';
     HotelOrderCancellationStore,
     StaleCancelClaimService,
     BookingHoldLedger,
+    // La reserva de autos retiene con la misma política que vuelos (CAMP-30).
+    BookingHoldPolicyService,
     FlightTicketIssueService,
     FlightDeadlineAlertService,
     FlightOrderLifecycleService,

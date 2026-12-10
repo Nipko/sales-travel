@@ -12,6 +12,7 @@ import type { FlightProviderRegistry } from '../providers/flight-provider.regist
 import type { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
 import { platformRootId } from '../__fixtures__/platform-root.js';
 import { BookingHoldRejectedError, type BookingHoldQuote } from './booking-hold.js';
+import { BookingHoldLedger } from './booking-hold.ledger.js';
 import { PortfoliosService } from './portfolios.service.js';
 import { WalletFinancingService } from './wallet-financing.service.js';
 import { clearWalletHoldsOfTenants, seedWallet } from './__fixtures__/wallet-hold-seed.js';
@@ -376,5 +377,36 @@ d('la retención elige la cartera por la moneda de la tarifa (API como app_user)
       'released',
     );
     expect((await wallets())['USD']?.balance).toBe(0);
+  });
+
+  it('CAMP-30: un auto retiene antes de AgentCars; en espera conserva la retención y al cancelarse se libera', async () => {
+    const ledger = new BookingHoldLedger(database);
+    const before = (await wallets())['COP']?.balance ?? 0;
+    const car = await openIntent('cars', 10_000_00, 'COP');
+
+    await portfolios.holdBookingIntent(agency, car.id, seller, money(10_000_00, 'COP'));
+    expect((await wallets())['COP']?.balance).toBe(before - 10_000_00);
+
+    // AgentCars la dejó en espera: la orden queda pending con su código, y la retención sigue.
+    const onHold = await intents.settleExternalCreateIntent(agency, car, {
+      status: 'pending',
+      providerOrderId: `CAR-HOLD-${sfx}`,
+      providerRaw: { status: 'on_hold' },
+    });
+    expect(onHold).toMatchObject({ status: 'pending', provider_order_id: `CAR-HOLD-${sfx}` });
+    await expect(ledger.settle(agency, car.id, seller)).resolves.not.toBe('released');
+    expect((await wallets())['COP']?.balance).toBe(before - 10_000_00);
+
+    // El barrido la encuentra vencida en AgentCars: la orden pasa a cancelled y la plata vuelve.
+    await database.withTenant(agency, (trx) =>
+      trx
+        .updateTable('orders')
+        .set({ status: 'cancelled' })
+        .where('id', '=', car.id)
+        .where('status', '=', 'pending')
+        .execute(),
+    );
+    await expect(ledger.settle(agency, car.id, seller)).resolves.toBe('released');
+    expect((await wallets())['COP']?.balance).toBe(before);
   });
 });

@@ -6,8 +6,10 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { Money } from '@sales-travel/canonical';
+import { AgentCarsApiError } from '@sales-travel/agent-cars';
 import type {
   CancelQuery,
   CancelResult,
@@ -34,6 +36,11 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { ActiveTenantService } from '../request-context/active-tenant.service.js';
 import { OrdersService, type OrderRow } from '../orders/orders.service.js';
+import { ExternalOrderIntentService } from '../orders/external-order-intent.service.js';
+import { ORDER_EVENTS } from '../orders/order-events.js';
+import { BookingHoldPolicyService } from '../portfolios/booking-hold-policy.service.js';
+import { BookingHoldLedger } from '../portfolios/booking-hold.ledger.js';
+import type { BookingHoldPreview, BookingHoldQuote } from '../portfolios/booking-hold.js';
 import { sql } from 'kysely';
 import { AgentCarsProviderFactory } from '../providers-agent-cars/agent-cars.factory.js';
 import {
@@ -74,7 +81,23 @@ export const CAR_RESERVATION_UNRECORDED_EVENT = 'CarReservationUnrecorded';
 const PERSIST_RETRY_DELAYS_MS = [250, 1000] as const;
 
 export type PricedCarOffer = CarOffer & { pricing?: CarPricing };
-export type PricedCarSelection = CarSelection & { pricing?: CarPricing };
+/**
+ * `funding`: si la cartera de la agencia (y la de su red) cubriría hoy esta tarifa, como el PreBook
+ * de hoteles (CAMP-30). Sólo avisa: el Book vuelve a decidir con las carteras bloqueadas. Sin él no
+ * se sabe, y decide el Book.
+ */
+export type PricedCarSelection = CarSelection & {
+  pricing?: CarPricing;
+  funding?: BookingHoldPreview;
+};
+
+/** La venta que el Book retiene: el neto cotizado y su precio con el waterfall de la base. */
+interface CarSale {
+  readonly netMinor: number;
+  readonly finalMinor: number;
+  readonly totalMarkupMinor: number;
+  readonly currency: string;
+}
 
 @Injectable()
 export class CarsService {
@@ -91,6 +114,14 @@ export class CarsService {
     @Optional() private readonly governance?: GovernancePaymentsService,
     /** El neto de cada selección, para que el Book no lo tome del cliente (AUT-05). */
     @Optional() private readonly selections: CarSelectionStore = new CarSelectionStore(),
+    /**
+     * La retención de cartera antes de confirmar con AgentCars (CAMP-30): la misma política, el mismo
+     * libro y el mismo intent que la saga de vuelos. Opcionales sólo en la firma, para los dobles de
+     * las suites que no reservan: el Book falla cerrado si falta alguna, nunca reserva sin retener.
+     */
+    @Optional() private readonly walletPolicy?: BookingHoldPolicyService,
+    @Optional() private readonly holds?: BookingHoldLedger,
+    @Optional() private readonly intents?: ExternalOrderIntentService,
   ) {}
 
   /** AgentCars no pasa por los registries: su habilitación la mira el servicio (0089). */
@@ -154,7 +185,27 @@ export class CarsService {
     const selection = await adapter.getSelection(q);
     await this.selections.remember(tenantId, selection);
     const [priced] = await this.withPricing([selection], tenantId);
-    return priced ?? selection;
+    const funding = await this.fundingOf(tenantId, selection.rateAmount);
+    return { ...(priced ?? selection), ...(funding === undefined ? {} : { funding }) };
+  }
+
+  /**
+   * El aviso de cartera de la selección: la misma decisión que el Book, sobre el precio de venta que
+   * el Book va a retener (el waterfall del neto cotizado). Si no se puede evaluar, la selección sale
+   * sin aviso: el Book decide de todos modos. Un bloqueo de la red avisa al nivel que bloquea, como
+   * el PreBook de hoteles.
+   */
+  private async fundingOf(tenantId: string, net: Money): Promise<BookingHoldPreview | undefined> {
+    if (this.walletPolicy === undefined) return undefined;
+    try {
+      const sale = await this.saleOf(tenantId, net.amountMinor, net.currency);
+      return await this.walletPolicy.previewBookingHold(tenantId, this.holdQuote(sale), {
+        reportNetworkBlock: true,
+      });
+    } catch (err) {
+      this.logger.warn(`cars.selection.funding_check_failed error=${errorName(err)}`);
+      return undefined;
+    }
   }
 
   async getRateDetail(tenantId: string, q: RateDetailQuery): Promise<CarRateDetail> {
@@ -164,7 +215,21 @@ export class CarsService {
 
   // ───────────────────────── Reserva ─────────────────────────
 
-  async book(tenantId: string, userId: string, input: ConfirmInput): Promise<CarBookOutcome> {
+  /**
+   * Reserva un auto con la cartera de por medio (CAMP-30), con las reglas de la saga de vuelos:
+   * abre la orden, verifica que la cartera del nodo y su red cubren el precio de venta en la moneda
+   * de la tarifa (409 tipado si no, sin llamar a AgentCars), retiene sobre la orden abierta, confirma
+   * y cierra la orden. Si AgentCars dice que no, la retención se libera; si no se sabe, se conserva.
+   *
+   * `idempotencyKey`: la cabecera `Idempotency-Key` del panel. Sin ella se genera una: la reserva
+   * sale igual, pero un doble envío no se reconoce.
+   */
+  async book(
+    tenantId: string,
+    userId: string,
+    input: ConfirmInput,
+    idempotencyKey?: string,
+  ): Promise<CarBookOutcome> {
     await this.assertCarsEnabled(tenantId);
     if (this.governance) {
       await this.governance.assertEnabled(
@@ -211,13 +276,167 @@ export class CarsService {
     if (input.onHold !== undefined) req.onHold = input.onHold;
     if (input.language) req.language = input.language;
 
-    const result = await adapter.confirm(req);
+    const wallet = this.walletOrFail();
+    const sale = await this.saleOf(tenantId, quoted.rateAmount.amountMinor, input.currency);
+
+    // CAMP-30: la orden se abre ANTES de llamar a AgentCars, como en vuelos, para retener sobre ella.
+    // Un reenvío con la misma clave es 409 de duplicado y no llega al proveedor.
+    const intent = await wallet.intents.openExternalCreateIntent(tenantId, userId, {
+      provider: PROVIDER,
+      vertical: VERTICAL,
+      idempotencyKey: idempotencyKey?.trim() || randomUUID(),
+      searchCriteria: this.searchCriteriaOf(input),
+      selectedOffer: this.selectedOfferOf(input, input.sippCode, sale),
+      passengers: this.passengersOf(input),
+      contactInfo: { email: input.email },
+      totalAmountMinor: sale.finalMinor,
+      currency: sale.currency,
+      providerBookingRef: null,
+      // AgentCars no graba con qué cuenta se reservó: la base toma la que la bóveda resuelve hoy y
+      // no exime a la del propio nodo (doc 12 §14.1: el factory completa una cuenta sin token con
+      // el de Planetour). Sólo la plataforma queda sin retener.
+      providerAccountId: null,
+    });
+
+    // El aviso, que sólo lee: sin cartera en la moneda, suspendida, sin saldo ni cupo, o con un
+    // nivel de la red que no la cubre, no se le pregunta nada a AgentCars.
+    try {
+      await wallet.policy.assertBookingHoldAffordable(tenantId, this.holdQuote(sale), {
+        reportOrderId: intent.id,
+      });
+    } catch (error) {
+      await wallet.intents.failExternalCreateIntent(tenantId, intent);
+      throw error;
+    }
+
+    // La retención que vale, con las carteras bloqueadas, antes del write. Con la cuenta de la
+    // plataforma la base no retiene a nadie (`own-account`).
+    try {
+      await wallet.policy.holdBookingIntent(tenantId, intent.id, userId, {
+        amountMinor: sale.finalMinor,
+        currency: sale.currency,
+      });
+    } catch (error) {
+      const closed = await wallet.intents.failExternalCreateIntent(tenantId, intent);
+      // Un COMMIT confirmado con la respuesta perdida pudo dejar la retención: se libera.
+      if (closed) await this.settleHold(tenantId, intent.id, userId);
+      throw error;
+    }
+
+    let result: CarBookResult;
+    try {
+      result = await adapter.confirm(req);
+    } catch (error) {
+      await this.afterConfirmThrew(tenantId, userId, intent, error);
+      throw error;
+    }
     await this.selections.forget(tenantId, input.uniqid);
 
-    // La reserva YA ocurrió: persistirla NO debe poder tumbarla. Se reintenta; si igual no entra,
+    // La reserva YA ocurrió: cerrar la orden NO debe poder tumbarla. Se reintenta; si igual no entra,
     // queda un rastro durable y el vendedor recibe el código con el aviso, nunca un error genérico.
-    const recorded = await this.persistWithRetry(tenantId, userId, input, result);
+    // La orden sigue `pending` con la retención tomada, que es el lado seguro.
+    const recorded = await this.persistWithRetry(tenantId, userId, input, result, intent, sale);
     return { ...result, recorded };
+  }
+
+  /** Las piezas de la retención, o un error: nunca se reserva un auto sin retener. */
+  private walletOrFail(): {
+    policy: BookingHoldPolicyService;
+    intents: ExternalOrderIntentService;
+  } {
+    if (!this.walletPolicy || !this.holds || !this.intents) {
+      throw new Error('cars.book: la retención de cartera no está cableada');
+    }
+    return { policy: this.walletPolicy, intents: this.intents };
+  }
+
+  /** El precio de venta con el waterfall de la base sobre el neto cotizado: lo que se retiene. */
+  private async saleOf(tenantId: string, netMinor: number, currency: string): Promise<CarSale> {
+    const waterfall = await this.pricing.computeWaterfall(tenantId, VERTICAL, netMinor);
+    return {
+      netMinor: waterfall.netMinor,
+      finalMinor: waterfall.finalMinor,
+      totalMarkupMinor: waterfall.totalMarkupMinor,
+      currency: currency.trim().toUpperCase(),
+    };
+  }
+
+  private holdQuote(sale: CarSale): BookingHoldQuote {
+    return {
+      amount: { amountMinor: sale.finalMinor, currency: sale.currency },
+      // El mismo neto que la base lee de la orden (`selected_offer.pricing.netMinor`).
+      netMinor: sale.netMinor,
+      vertical: VERTICAL,
+      providerCode: PROVIDER,
+      providerAccountId: null,
+    };
+  }
+
+  /**
+   * AgentCars lanzó en la confirmación. Un 4xx de `/confirmation` es un "no reservé": la orden
+   * queda `failed` y la retención se libera. Cualquier otra cosa (sin respuesta, 5xx, 408, una
+   * respuesta sin código) pudo dejar la reserva hecha: la orden sigue `pending` con la retención y
+   * la clave tomadas hasta que alguien la concilie (D-TBO-24 A), y queda el aviso escalado.
+   */
+  private async afterConfirmThrew(
+    tenantId: string,
+    userId: string,
+    intent: OrderRow,
+    error: unknown,
+  ): Promise<void> {
+    if (isConfirmationDeclined(error)) {
+      try {
+        const closed = await this.intents?.settleExternalCreateIntent(tenantId, intent, {
+          status: 'failed',
+          providerRaw: { httpStatus: error.status },
+          errorMessage: 'CAR_CONFIRMATION_DECLINED',
+        });
+        if (closed) {
+          await this.settleHold(tenantId, intent.id, userId);
+          return;
+        }
+      } catch (err) {
+        this.logger.warn(`cars.book.decline_unsaved order=${intent.id} error=${errorName(err)}`);
+      }
+    }
+    await this.escalate(tenantId, userId, intent.id, 'car-confirmation-uncertain');
+  }
+
+  /**
+   * Cierra la retención de la orden según su estado (libera si quedó `failed` o `cancelled`, la
+   * conserva si sigue `pending`), como la saga de vuelos. Best-effort: si falla, queda el aviso
+   * escalado y la retoma el rechazo desde Carteras.
+   */
+  private async settleHold(tenantId: string, orderId: string, userId: string): Promise<void> {
+    if (this.holds === undefined) return;
+    try {
+      const outcome = await this.holds.settle(tenantId, orderId, userId);
+      if (outcome !== 'conflict') return;
+      await this.escalate(tenantId, userId, orderId, 'portfolio-hold-state-conflict');
+    } catch (err) {
+      this.logger.warn(`cars.book.hold_release_failed order=${orderId} error=${errorName(err)}`);
+      await this.escalate(tenantId, userId, orderId, 'portfolio-hold-release-failed');
+    }
+  }
+
+  private async escalate(
+    tenantId: string,
+    userId: string,
+    orderId: string,
+    reason: string,
+  ): Promise<void> {
+    try {
+      await this.audit.emit({
+        eventType: ORDER_EVENTS.escalated,
+        tenantId,
+        actorUserId: userId,
+        aggregateType: 'order',
+        aggregateId: orderId,
+        payload: { provider: PROVIDER, reason, retryForbidden: true, reconciliationRequired: true },
+      });
+    } catch {
+      this.logger.warn(`cars.book.escalation_unsaved order=${orderId} reason=${reason}`);
+    }
   }
 
   /**
@@ -272,12 +491,14 @@ export class CarsService {
     userId: string,
     input: ConfirmInput,
     result: CarBookResult,
+    intent: OrderRow,
+    sale: CarSale,
   ): Promise<boolean> {
     let lastError: unknown;
     for (let attempt = 0; attempt <= PERSIST_RETRY_DELAYS_MS.length; attempt++) {
       if (attempt > 0) await this.sleep(PERSIST_RETRY_DELAYS_MS[attempt - 1] ?? 0);
       try {
-        await this.persistOrder(tenantId, userId, input, result);
+        await this.persistOrder(tenantId, userId, input, result, intent, sale);
         return true;
       } catch (err) {
         lastError = err;
@@ -319,67 +540,34 @@ export class CarsService {
   }
 
   /**
-   * Persiste la reserva de auto como fila `orders` (provider='agent-cars') y emite el domain event.
-   * `total_amount` es el precio de VENTA: aplica el pricing waterfall del consolidador sobre el neto
-   * (input.total). El neto enviado al proveedor no se toca.
+   * Cierra la orden abierta con lo que confirmó AgentCars y emite el domain event. `total_amount` es
+   * el precio de VENTA (el waterfall sobre el neto, el mismo que se retuvo); el neto enviado al
+   * proveedor no se toca. Confirmada, el trigger de 0060 cobra la retención; en espera u on request
+   * queda `pending` con la retención tomada, y la cierra el barrido o la cancelación.
+   *
+   * @throws si la orden ya no está abierta (otro camino la cerró): se reintenta y, si sigue, queda el
+   *   rastro de una reserva sin orden.
    */
   private async persistOrder(
     tenantId: string,
     userId: string,
     input: ConfirmInput,
     result: CarBookResult,
+    intent: OrderRow,
+    sale: CarSale,
   ): Promise<void> {
-    const netTotalMinor = Math.round(input.total * 100);
-    const waterfall = await this.pricing.computeWaterfall(tenantId, VERTICAL, netTotalMinor);
     const status = result.status === 'confirmed' ? 'confirmed' : 'pending';
-    const rateAmount = Money.fromMajor(input.total, input.currency);
-
-    const order = await this.orders.recordExternalOrder(tenantId, userId, {
-      provider: 'agent-cars',
-      providerOrderId: result.confirmationCode,
+    const order = await this.intents?.settleExternalCreateIntent(tenantId, intent, {
       status,
-      searchCriteria: {
-        vertical: VERTICAL,
-        pickUpLocation: input.pickUpLocation,
-        dropOffLocation: input.dropOffLocation,
-        pickUpDate: input.pickUpDate,
-        dropOffDate: input.dropOffDate,
-        pickUpHour: input.pickUpHour,
-        dropOffHour: input.dropOffHour,
+      providerOrderId: result.confirmationCode,
+      providerRaw: { status: result.status, sippCode: result.sippCode, rateCode: result.rateCode },
+      snapshot: {
+        selectedOffer: this.selectedOfferOf(input, result.sippCode, sale),
+        totalAmountMinor: sale.finalMinor,
+        currency: sale.currency,
       },
-      selectedOffer: {
-        // Nombres legibles si el cliente los envió (de la selección); si no, el código como fallback.
-        category: input.category ?? result.sippCode,
-        carModel: input.carModel ?? result.sippCode,
-        companyName: input.companyName ?? input.companyCode,
-        sippCode: result.sippCode,
-        companyCode: input.companyCode,
-        rateAmount,
-        // El reparto que informó la arrendadora: base y lo que se cobra en el mostrador (`tax`),
-        // para que el detalle de la reserva lo muestre igual que el checkout.
-        base: Money.fromMajor(input.realBase, input.currency),
-        tax: Money.fromMajor(input.realTax, input.currency),
-        paymentType: input.paymentType,
-        ...(input.counterCharges?.length
-          ? {
-              counterCharges: input.counterCharges.map((charge) => ({
-                name: charge.name,
-                amount: Money.fromMajor(charge.amount, input.currency),
-              })),
-            }
-          : {}),
-        pricing: {
-          finalMinor: waterfall.finalMinor,
-          netMinor: waterfall.netMinor,
-          totalMarkupMinor: waterfall.totalMarkupMinor,
-          currency: input.currency,
-        },
-      },
-      passengers: [{ givenName: input.firstName, surname: input.lastName, paxType: 'DRIVER' }],
-      contactInfo: { email: input.email },
-      totalAmountMinor: waterfall.finalMinor,
-      currency: input.currency,
     });
+    if (!order) throw new Error('la orden de la reserva ya no estaba abierta');
 
     await this.audit.emit({
       eventType: 'CarReservationCreated',
@@ -391,10 +579,61 @@ export class CarsService {
         provider: 'agent-cars',
         confirmationCode: result.confirmationCode,
         status,
-        totalMinor: waterfall.finalMinor,
-        currency: input.currency,
+        totalMinor: sale.finalMinor,
+        currency: sale.currency,
       },
     });
+  }
+
+  private searchCriteriaOf(input: ConfirmInput): Record<string, unknown> {
+    return {
+      vertical: VERTICAL,
+      pickUpLocation: input.pickUpLocation,
+      dropOffLocation: input.dropOffLocation,
+      pickUpDate: input.pickUpDate,
+      dropOffDate: input.dropOffDate,
+      pickUpHour: input.pickUpHour,
+      dropOffHour: input.dropOffHour,
+    };
+  }
+
+  private passengersOf(input: ConfirmInput): unknown {
+    return [{ givenName: input.firstName, surname: input.lastName, paxType: 'DRIVER' }];
+  }
+
+  /**
+   * La oferta que guarda la orden. `pricing.netMinor` es el neto que la base lee para el costo de
+   * cada nivel de la red (`wallet_hold_net`), en la moneda de la orden.
+   */
+  private selectedOfferOf(input: ConfirmInput, sippCode: string, sale: CarSale): unknown {
+    return {
+      // Nombres legibles si el cliente los envió (de la selección); si no, el código como fallback.
+      category: input.category ?? sippCode,
+      carModel: input.carModel ?? sippCode,
+      companyName: input.companyName ?? input.companyCode,
+      sippCode,
+      companyCode: input.companyCode,
+      rateAmount: Money.fromMajor(input.total, input.currency),
+      // El reparto que informó la arrendadora: base y lo que se cobra en el mostrador (`tax`),
+      // para que el detalle de la reserva lo muestre igual que el checkout.
+      base: Money.fromMajor(input.realBase, input.currency),
+      tax: Money.fromMajor(input.realTax, input.currency),
+      paymentType: input.paymentType,
+      ...(input.counterCharges?.length
+        ? {
+            counterCharges: input.counterCharges.map((charge) => ({
+              name: charge.name,
+              amount: Money.fromMajor(charge.amount, input.currency),
+            })),
+          }
+        : {}),
+      pricing: {
+        finalMinor: sale.finalMinor,
+        netMinor: sale.netMinor,
+        totalMarkupMinor: sale.totalMarkupMinor,
+        currency: sale.currency,
+      },
+    };
   }
 
   /**
@@ -541,4 +780,19 @@ export class CarsService {
     if (input.lngDropOff !== undefined) q.lngDropOff = input.lngDropOff;
     return q;
   }
+}
+
+/** Un 4xx de `/confirmation` (salvo 408): AgentCars dijo que no reservó. */
+function isConfirmationDeclined(error: unknown): error is AgentCarsApiError {
+  return (
+    error instanceof AgentCarsApiError &&
+    error.path === '/confirmation' &&
+    error.status >= 400 &&
+    error.status < 500 &&
+    error.status !== 408
+  );
+}
+
+function errorName(err: unknown): string {
+  return err instanceof Error ? err.name.slice(0, 64) : 'UnknownError';
 }

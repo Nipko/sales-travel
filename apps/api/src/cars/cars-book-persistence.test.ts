@@ -62,14 +62,25 @@ async function setup(failures: number) {
     ),
   };
   let calls = 0;
-  const orders = {
-    recordExternalOrder: vi.fn(() => {
+  // Desde CAMP-30 la orden se abre antes de confirmar y se cierra después: el cierre es el que
+  // puede fallar.
+  const intents = {
+    openExternalCreateIntent: vi.fn(() =>
+      Promise.resolve({ id: 'order-1', create_request_key: 'c:k' }),
+    ),
+    failExternalCreateIntent: vi.fn(() => Promise.resolve(true)),
+    settleExternalCreateIntent: vi.fn(() => {
       calls += 1;
       return calls <= failures
         ? Promise.reject(new Error('connection terminated'))
         : Promise.resolve({ id: 'order-1' });
     }),
   };
+  const policy = {
+    assertBookingHoldAffordable: vi.fn(() => Promise.resolve()),
+    holdBookingIntent: vi.fn(() => Promise.resolve({ status: 'held' })),
+  };
+  const holds = { settle: vi.fn(() => Promise.resolve('released')) };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const selections = new CarSelectionStore();
   await selections.remember(TENANT, SELECTION as never);
@@ -77,24 +88,27 @@ async function setup(failures: number) {
     factory as never,
     {} as never,
     pricing as never,
-    orders as never,
+    {} as never,
     audit as never,
     {} as never,
     undefined,
     selections,
+    policy as never,
+    holds as never,
+    intents as never,
   );
   const sleep = vi
     .spyOn(service as unknown as { sleep: (ms: number) => Promise<void> }, 'sleep')
     .mockResolvedValue(undefined);
-  return { service, orders, audit, sleep };
+  return { service, intents, audit, sleep };
 }
 
 describe('CarsService.book: guardar la orden después de confirmar', () => {
   it('sin fallos guarda la orden una vez y devuelve recorded: true', async () => {
-    const { service, orders, audit, sleep } = await setup(0);
+    const { service, intents, audit, sleep } = await setup(0);
     const res = await service.book(TENANT, USER, INPUT);
     expect(res).toEqual({ ...BOOKED, recorded: true });
-    expect(orders.recordExternalOrder).toHaveBeenCalledTimes(1);
+    expect(intents.settleExternalCreateIntent).toHaveBeenCalledTimes(1);
     expect(sleep).not.toHaveBeenCalled();
     expect(audit.emit).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'CarReservationCreated' }),
@@ -102,10 +116,10 @@ describe('CarsService.book: guardar la orden después de confirmar', () => {
   });
 
   it('un fallo pasajero se reintenta y la orden queda', async () => {
-    const { service, orders, audit } = await setup(2);
+    const { service, intents, audit } = await setup(2);
     const res = await service.book(TENANT, USER, INPUT);
     expect(res.recorded).toBe(true);
-    expect(orders.recordExternalOrder).toHaveBeenCalledTimes(3);
+    expect(intents.settleExternalCreateIntent).toHaveBeenCalledTimes(3);
     const types = audit.emit.mock.calls.map(
       (c) => (c as unknown as [{ eventType: string }])[0].eventType,
     );
@@ -113,10 +127,10 @@ describe('CarsService.book: guardar la orden después de confirmar', () => {
   });
 
   it('agotados los intentos devuelve el código con recorded: false y deja el rastro', async () => {
-    const { service, orders, audit } = await setup(99);
+    const { service, intents, audit } = await setup(99);
     const res = await service.book(TENANT, USER, INPUT);
     expect(res).toEqual({ ...BOOKED, recorded: false });
-    expect(orders.recordExternalOrder).toHaveBeenCalledTimes(3);
+    expect(intents.settleExternalCreateIntent).toHaveBeenCalledTimes(3);
     expect(audit.emit).toHaveBeenCalledTimes(1);
     const [event] = audit.emit.mock.calls[0] as unknown as [
       { eventType: string; aggregateId: string; payload: Record<string, unknown> },
