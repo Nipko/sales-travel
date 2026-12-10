@@ -104,6 +104,26 @@ test('TVP-01 el consolidador carga Travelport desde Infisical y el superadmin lo
   });
   expect(on.status, on.text.slice(0, 300)).toBeLessThan(300);
 
+  // La emisión en efectivo (BSP) también es opt-in en el gobierno de pagos: sin esta regla, emitir
+  // responde 403 antes de llegar a Travelport.
+  // Dos niveles: el proveedor en el gobierno (`method: ''`) y la forma de pago.
+  for (const method of ['', 'cash']) {
+    const regla = () =>
+      sa.put('/admin/governance/rules', {
+        tenantId: consolidador,
+        provider: 'travelport',
+        method,
+        enabled: true,
+        reason: 'QA Travelport preproducción en la Mac',
+      });
+    let r = await regla();
+    if (r.status === 403 && r.text.includes('MFA_RECENT_REQUIRED')) {
+      await sa.stepUp();
+      r = await regla();
+    }
+    expect(r.status, r.text.slice(0, 300)).toBeLessThan(300);
+  }
+
   const resuelta = await cons.get<{ providerCode?: string }>(
     `/provider-accounts/resolve?tenantId=${await nodo('e2e-agencia-a')}&providerCode=travelport`,
   );

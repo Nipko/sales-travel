@@ -172,6 +172,7 @@ services:
       # refund, seats, services, modify (lista separada por comas). Vacía = ninguna. Un valor que no
       # se reconoce tumba el arranque del api. No se enciende nada hasta certificarlo en CERT.
       SABRE_OPERATIONS: ${SABRE_OPERATIONS:-}
+      TRAVELPORT_OPERATIONS: ${TRAVELPORT_OPERATIONS:-}
       # Notificaciones por email: URL del panel (link de verificación) + SMTP por defecto del
       # sistema (fallback cuando una agencia no configura su propio correo / BYO-email).
       APP_WEB_URL: ${APP_WEB_URL:-https://app.planetour.cloud}

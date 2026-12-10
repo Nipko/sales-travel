@@ -163,6 +163,7 @@ services:
       # Operaciones de Sabre que mueven dinero o cambian la reserva. En CERT se pueden encender para
       # certificarlas (issue, void, refund, seats, services, modify).
       SABRE_OPERATIONS: ${SABRE_OPERATIONS:-}
+      TRAVELPORT_OPERATIONS: ${TRAVELPORT_OPERATIONS:-}
       # Logos subidos (QA-H-38): los sirve la API; desde la Mac, por su puerto local.
       BLOB_PUBLIC_BASE_URL: http://127.0.0.1:4201/api/blobs
       APP_WEB_URL: ${APP_WEB_URL:-https://pruebas.planetour.cloud}

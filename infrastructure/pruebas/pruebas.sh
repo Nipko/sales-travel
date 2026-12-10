@@ -44,6 +44,7 @@ DESPEGAR_BASE_URL=https://api-dev.despegar.com/v3
 AGENT_CARS_ACCESS_TOKEN=
 AGENT_CARS_BASE_URL=https://api.dev.agentcars.com/v2/sites
 SABRE_OPERATIONS=
+TRAVELPORT_OPERATIONS=
 EOF
   echo "Creado $ENV_FILE (permisos 600). Completa las credenciales de sandbox que tengas."
 }
