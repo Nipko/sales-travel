@@ -471,6 +471,31 @@ describe('SearchService.searchFlights', () => {
       ]);
     });
 
+    it('un caído y los demás sin vuelos no es apagón: lista vacía con el caído en `providers`', async () => {
+      // Producción, 2026-12-10: Sabre rechazó PVA → LET y el resto contestó sin vuelos; la
+      // búsqueda entera salía como 502 con el error de Sabre, como si no hubiera nadie más.
+      const b = banco({
+        providers: [
+          { code: 'alfa-air', searchImpl: () => Promise.reject(new Error('HTTP 503')) },
+          { code: PRINCIPAL, offers: [] },
+        ],
+      });
+
+      const res = await b.service.searchFlights(criteria(), TENANT);
+
+      expect(res.offers).toEqual([]);
+      expect(res.providers).toEqual([
+        {
+          code: 'alfa-air',
+          status: 'error',
+          count: 0,
+          simulated: false,
+          reason: '[alfa-air] HTTP 503',
+        },
+        { code: PRINCIPAL, status: 'empty', count: 0, simulated: false },
+      ]);
+    });
+
     it('los proveedores se consultan en PARALELO, no uno después del otro', async () => {
       // El paralelismo se prueba por dependencia mutua y no por reloj: alfa sólo puede
       // terminar después de que el principal haya arrancado. Si el fan-out fuera secuencial,

@@ -425,7 +425,13 @@ export class SearchService {
     // Con TODOS los proveedores llamados caídos no hay degradación posible: se propaga el
     // error en vez de devolver una lista vacía, que el vendedor leería como "no hay vuelos"
     // y le diría eso a su cliente. Es 502 porque el fallo es del sistema de al lado.
-    if (kept.length === 0 && failures.size > 0) {
+    //
+    // Si alguno contestó (aunque sea sin vuelos), no es apagón: se devuelve lo que hay y el caído
+    // va en `providers` con su motivo, que la pantalla muestra como «resultados incompletos».
+    // Antes bastaba un caído y ninguna oferta para tumbar la búsqueda entera con el error de ese
+    // único proveedor, como si los demás no existieran.
+    const respondio = [...counts.keys()].some((code) => !failures.has(code));
+    if (kept.length === 0 && failures.size > 0 && !respondio) {
       throw new AllFlightProvidersFailedError(
         [...failures].map(([code, reason]) => ({ code, reason })),
       );
@@ -687,6 +693,7 @@ export class SearchService {
     }
 
     let supported = false;
+    let consultados = 0;
     const offers: Offer[] = [];
     const errores: unknown[] = [];
     for (const [code, known] of porProveedor) {
@@ -694,6 +701,7 @@ export class SearchService {
       const searchMoreFares = provider.adapter.searchMoreFares?.bind(provider.adapter);
       if (searchMoreFares === undefined) continue;
       supported = true;
+      consultados += 1;
       // Cada proveedor en la moneda en que cotizó sus ofertas, no en la del primero de la lista.
       const providerCriteria = { ...criteria, currency: known[0]!.total.currency };
       const providerRequest = { ...request, known };
@@ -712,8 +720,9 @@ export class SearchService {
         errores.push(err);
       }
     }
-    // Si todos los que sabían fallaron, el error sube; si alguno trajo, se devuelve lo que hay.
-    if (errores.length > 0 && offers.length === 0) throw errores[0];
+    // Si todos los que sabían fallaron, el error sube; si alguno contestó (aunque sin tarifas
+    // nuevas), se devuelve lo que hay.
+    if (errores.length > 0 && errores.length === consultados) throw errores[0];
     return { supported, offers };
   }
 
