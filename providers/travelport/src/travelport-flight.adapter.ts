@@ -73,6 +73,7 @@ import {
 } from './errors';
 import {
   TravelportHttpClient,
+  assertNoErrors,
   type TravelportRequest,
   type TravelportResponse,
 } from './http/travelport-http.client';
@@ -160,12 +161,18 @@ export class TravelportFlightAdapter
   // ── Búsqueda y precio ────────────────────────────────────────────────────────────────
 
   async search(criteria: FlightSearchCriteria, ctx: SearchContext): Promise<Offer[]> {
-    const res = await this.http.sendOk({
+    const res = await this.http.send({
       method: 'POST',
       path: SEARCH_PATH,
       body: buildSearchRequest(criteria, this.cfg),
       ...trace(ctx),
     });
+    const errors = res.issues.filter((i) => i.severity === 'ERROR');
+    // «Sin ofertas» no es una falla del proveedor: es una ruta o fecha sin vuelos. Travelport lo
+    // dice como Error 9000 «NO OFFERS FOUND…» dentro de un 200 (visto en pp el 2026-12-10, PVA →
+    // LET). Como error, la búsqueda lo mostraba como «Travelport no respondió» (CAMP-13).
+    if (errors.length > 0 && errors.every(isNoOffers)) return [];
+    assertNoErrors(SEARCH_PATH, res.issues);
     const { offers, warnings } = mapSearchResponse(res.data, criteria, ctx.tenantId, this.now());
     if (warnings.length > 0) {
       this.options.logger?.warn('travelport.search.mapping_warnings', {
@@ -609,19 +616,37 @@ export class TravelportFlightAdapter
   }
 
   async checkTickets(orderId: string, ctx: SearchContext): Promise<TicketCheckResult> {
-    const view = await this.retrieveForDisplay(orderId, ctx);
+    const res = await this.http.sendOk({
+      method: 'GET',
+      path: reservationPath(orderId),
+      ...trace(ctx),
+    });
+    const reservation = reservationOf(res.data);
+    const tickets = documentsOf(reservation).filter((d) => d.kind === 'TICKET');
+    const isGds = !objs(reservation?.['Offer']).some(
+      (o) => str(o['ContentSource'])?.toUpperCase() === 'NDC',
+    );
+    // La ventana de anulación la decide la aerolínea/BSP y TripServices no la expone, así que no
+    // se puede declarar cada tiquete «anulable». Pero la anulación en lote sí existe en GDS y,
+    // fuera de la ventana, Travelport la rechaza sin cobrar nada: se ofrece el intento (una
+    // oferta VOID sin caducidad) y decide el proveedor (CAMP-04). Encendida con la operación
+    // `void`; NDC no tiene anulación en lote. El reembolso GDS no lo soporta TripServices
+    // (docs/travelport/01 §4.5).
+    const voidOffer =
+      this.operations.has('void') &&
+      isGds &&
+      tickets.length > 0 &&
+      tickets.every((d) => d.status === 'ISSUED');
     return {
       checkedAt: this.now().toISOString(),
-      tickets: (view.documents ?? [])
-        .filter((d) => d.kind === 'TICKET')
-        .map((d) => ({
-          number: d.number,
-          // La ventana de anulación la decide la aerolínea/BSP y la API no la expone; el reembolso
-          // GDS no lo soporta TripServices (docs/travelport/01 §4.5).
-          voidable: d.status === 'ISSUED' ? 'unknown' : 'no',
-          refundable: 'no',
-        })),
-      cancelOffers: [],
+      tickets: tickets.map((d) => ({
+        number: d.number,
+        voidable: d.status === 'ISSUED' ? 'unknown' : 'no',
+        refundable: 'no',
+      })),
+      cancelOffers: voidOffer
+        ? [{ offerRef: `travelport:batch-void:${orderId}`, kind: 'VOID' }]
+        : [],
     };
   }
 }
@@ -671,4 +696,11 @@ function declined(err: unknown): OrderCreateDeclinedError {
     codes.length > 0 ? codes : [NOT_COMMITTED],
     { cause: err },
   );
+}
+
+/** El «no hay ofertas» de la búsqueda: rango 9000 (búsqueda) y un mensaje de ausencia, no de fallo. */
+const NO_OFFERS =
+  /NO (OFFERS|FARES|AVAILABILITY|FLIGHTS?|ITINERAR(Y|IES)) (FOUND|AVAILABLE|EXIST)/i;
+function isNoOffers(i: TravelportIssue): boolean {
+  return i.sourceCode === '9000' && NO_OFFERS.test(i.message ?? '');
 }

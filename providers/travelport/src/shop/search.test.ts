@@ -94,7 +94,7 @@ describe('mapSearchResponse', () => {
     });
   });
 
-  it('ida y vuelta: combina por CombinabilityCode con la vuelta más barata', () => {
+  it('ida y vuelta: cada ida con todas sus vueltas combinables, de la más barata a la más cara (CAMP-06)', () => {
     const rt = FlightSearchCriteriaSchema.parse({
       origin: 'BOG',
       destination: 'LIM',
@@ -104,9 +104,10 @@ describe('mapSearchResponse', () => {
       currency: 'USD',
     });
     const { offers } = mapSearchResponse(SEARCH_ROUND_TRIP, rt, TENANT, NOW);
-    expect(offers).toHaveLength(1);
+    // Las dos vueltas comparten código con la ida: salen las dos, la más barata primero.
+    expect(offers.map((o) => o.provider.offerRef)).toEqual(['o1:p0|o2:p2', 'o1:p0|o2:p3']);
+    expect(new Set(offers.map((o) => o.itineraries![0]!.segments[0]!.departureAt)).size).toBe(1);
     const offer = offers[0]!;
-    expect(offer.provider.offerRef).toBe('o1:p0|o2:p2');
     expect(offer.itineraries).toHaveLength(2);
     expect(offer.itineraries![1]!.segments[0]!.departureAt).toBe('2026-12-22T10:30:00-05:00');
     expect(offer.fareComponents!.map((c) => c.segmentRefs)).toEqual([[0], [1]]);
