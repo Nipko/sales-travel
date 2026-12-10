@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { storageStateFile } from '../support/auth';
 import { hayBuzon, ultimoCorreo } from '../support/correo';
+import { panelApi } from '../support/panel';
 import { USERS } from '../support/users';
 
 /**
@@ -115,10 +116,9 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
 
   test('validaciones, vista previa, recarga y quitar logo', async ({ page }) => {
     await page.goto('/configuracion');
-    const original = (await (await page.request.get('/api/tenant/branding')).json()) as Record<
-      string,
-      unknown
-    >;
+    const leida = await panelApi<Record<string, unknown>>(page, 'GET', '/api/tenant/branding');
+    expect(leida.ok, 'lee la marca original').toBe(true);
+    const original = leida.data;
     const devolver = {
       logoUrl: original['logoUrl'] ?? null,
       primaryColor: original['primaryColor'] ?? null,
@@ -179,8 +179,8 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
       await expect(page.getByText('Arrastre o seleccione su logotipo')).toBeVisible();
       await expect(page.getByText('Logo actual activo')).toHaveCount(0);
     } finally {
-      const r = await page.request.patch('/api/tenant/branding', { data: devolver });
-      expect(r.ok(), 'devuelve la marca original').toBeTruthy();
+      const r = await panelApi(page, 'PATCH', '/api/tenant/branding', devolver);
+      expect(r.ok, `devuelve la marca original (${String(r.status)})`).toBe(true);
     }
   });
 });

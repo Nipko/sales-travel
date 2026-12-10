@@ -284,8 +284,8 @@
   "bloqueadoPor": "",
   "hallazgo": "QA-H-75",
   "prueba": "apps/web-b2b/e2e/tests/f58-axe-y-375-admin.e2e.ts",
-  "nota": "F26 (rutas de venta) + f58 (21 de administración y plataforma), temas claro y oscuro, escritorio y móvil: color-contrast salió de la línea base (a11y-baseline.json); sólo queda scrollable-region-focusable en / móvil.",
-  "fecha": "2026-11-30"
+  "nota": "F26 (rutas de venta) + f58 (21 de administración y plataforma), temas claro y oscuro, escritorio y móvil: color-contrast salió de la línea base (a11y-baseline.json); sólo queda scrollable-region-focusable en / móvil. Tanda 47: el contraste oscuro de la Mac fallaba por la marca que dejaba AGE-04; con la marca limpia pasa (QA-M-12 para colores sin contraste).",
+  "fecha": "2026-12-10"
  },
  {
   "id": "TRV-19",
@@ -316,8 +316,8 @@
   "bloqueadoPor": "",
   "hallazgo": "",
   "prueba": "apps/web-b2b/e2e/tests/f47-teclado-y-monedas.e2e.ts",
-  "nota": "f47 copia una venta COP de vendedor-a en USD: Inicio muestra una línea por moneda, Reportes ofrece COP y USD y el resumen de la plataforma una tarjeta «Ventas confirmadas en …» por moneda. Revisado el código: reportes, resumen, carteras y Mi Red agrupan por moneda en el SQL y en el panel.",
-  "fecha": "2026-11-28"
+  "nota": "f47 copia una venta COP de vendedor-a en USD: Inicio muestra una línea por moneda, Reportes ofrece COP y USD y el resumen de la plataforma una tarjeta «Ventas confirmadas en …» por moneda. Revisado el código: reportes, resumen, carteras y Mi Red agrupan por moneda en el SQL y en el panel. Tanda 47: ya no supone una venta COP confirmada de vendedor-a; clona su última orden como COP y USD confirmadas y las borra.",
+  "fecha": "2026-12-10"
  },
  {
   "id": "ACC-01",
@@ -732,8 +732,8 @@
   "bloqueadoPor": "",
   "hallazgo": "",
   "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
-  "nota": "«Reenviar correo» dice «Te enviamos un correo de verificación.» y el correo llega a Mailpit; el 6.º reenvío del minuto se frena con aviso; el enlace muestra «¡Correo verificado!» y el banner desaparece.",
-  "fecha": "2026-11-27"
+  "nota": "«Reenviar correo» dice «Te enviamos un correo de verificación.» y el correo llega a Mailpit; el 6.º reenvío del minuto se frena con aviso; el enlace muestra «¡Correo verificado!» y el banner desaparece. Tanda 47: navega a la ruta del enlace, no al host público del ambiente (en la Mac, detrás de Cloudflare Access).",
+  "fecha": "2026-12-10"
  },
  {
   "id": "ACC-27",
@@ -1036,8 +1036,8 @@
   "bloqueadoPor": "",
   "hallazgo": "QA-H-56",
   "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
-  "nota": "f49: nombre de 1 y 121 caracteres con mensaje en castellano antes de mandar; nombre con espacios de más se guarda normalizado; país, moneda e idioma se releen tras recargar; slug deshabilitado; devuelve los valores originales.",
-  "fecha": "2026-11-28"
+  "nota": "f49: nombre de 1 y 121 caracteres con mensaje en castellano antes de mandar; nombre con espacios de más se guarda normalizado; país, moneda e idioma se releen tras recargar; slug deshabilitado; devuelve los valores originales. Tanda 47: misma causa que AGE-04 con la configuración; ahora con fetch desde la página.",
+  "fecha": "2026-12-10"
  },
  {
   "id": "AGE-02",
@@ -1084,8 +1084,8 @@
   "bloqueadoPor": "",
   "hallazgo": "QA-H-49",
   "prueba": "apps/web-b2b/e2e/tests/f44-red-marca-y-equipo.e2e.ts",
-  "nota": "HTTP: #abc, #12345g, sin # y 8 dígitos → 400; http:// → 400; logoUrl null lo quita sin tocar colores. f44: vista previa con los colores, --color-primary/--color-accent tras recargar, «Quitar logo»; devuelve la marca original al terminar.",
-  "fecha": "2026-11-27"
+  "nota": "HTTP: #abc, #12345g, sin # y 8 dígitos → 400; http:// → 400; logoUrl null lo quita sin tocar colores. f44: vista previa con los colores, --color-primary/--color-accent tras recargar, «Quitar logo»; devuelve la marca original al terminar. Tanda 47: en la Mac (panel compilado por http) page.request no manda las cookies Secure y la marca no se devolvía; ahora lee y devuelve con fetch desde la página (e2e/support/panel.ts).",
+  "fecha": "2026-12-10"
  },
  {
   "id": "AGE-05",

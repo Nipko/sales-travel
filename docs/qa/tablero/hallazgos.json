@@ -858,5 +858,15 @@
   "estado": "en_vps",
   "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP.",
   "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-12",
+  "gravedad": "Mejora",
+  "que": "La marca de una agencia acepta cualquier hex de 6 dígitos, y el panel lo usa tal cual en botones y fondos bg-[var(--color-primary)]/10: con #1d4ed8 el tema oscuro ya no cumple contraste AA en /, /paquetes, /reservas, /admin/proveedores y /configuracion (axe, 2026-12-10). ¿Se avisa o se rechaza un color sin contraste, o se deriva un tono para el tema oscuro? Necesita decisión del founder",
+  "donde": "configuracion/_components (Marca), tenants branding DTO, globals.css",
+  "casos": "AGE-04, TRV-18",
+  "estado": "propuesta",
+  "nota": "Visto en la Mac cuando AGE-04 dejaba la marca #1d4ed8 en la agencia A: el contraste oscuro fallaba en 5 pantallas. Con la marca limpia pasa (39/39).",
+  "fecha": "2026-12-10"
  }
 ]

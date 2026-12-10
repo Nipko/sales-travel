@@ -176,8 +176,11 @@ test.describe('correo sin verificar', { tag: '@auth' }, () => {
       page.getByText(/muchos intentos|demasiad|too many|No se pudo reenviar/i).first(),
     ).toBeVisible();
 
-    // La página verifica al cargar (pide a la API desde el navegador): se espera el resultado.
-    await page.goto(enlace!);
+    // La página verifica al cargar (pide a la API desde el navegador): se espera el resultado. Sólo
+    // la ruta, como en f31/f32: el enlace trae el host público del ambiente (en la Mac, detrás de
+    // Cloudflare Access), no el del panel bajo prueba (docs/qa/02 F43).
+    const { pathname, search } = new URL(enlace!);
+    await page.goto(`${pathname}${search}`);
     await expect(page.getByRole('heading', { name: '¡Correo verificado!' })).toBeVisible();
     await page.getByRole('link', { name: 'Ir al panel' }).click();
     await expect(appShell(page)).toBeVisible();

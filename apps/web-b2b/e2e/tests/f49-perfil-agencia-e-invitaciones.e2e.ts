@@ -1,6 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { storageStateFile, submitCredentials, typeSixDigits } from '../support/auth';
 import { hayBuzon, ultimoCorreo } from '../support/correo';
+import { panelApi } from '../support/panel';
 import { freshTotp } from '../support/totp';
 import { E2E_PASSWORD, USERS, type UserKey } from '../support/users';
 
@@ -143,12 +144,14 @@ test.describe('AGE-01 General de la agencia', { tag: '@desktop' }, () => {
 
   test('valida el nombre, guarda y relee; el slug no se edita', async ({ page }) => {
     await page.goto('/configuracion');
-    const original = (await (await page.request.get('/api/tenant/config')).json()) as {
+    const leida = await panelApi<{
       name: string;
       countryCode: string;
       defaultCurrency: string;
       defaultLanguage: string;
-    };
+    }>(page, 'GET', '/api/tenant/config');
+    expect(leida.data.name, 'lee la configuración original').toBeTruthy();
+    const original = leida.data;
     try {
       const nombre = page.getByLabel('Nombre de la agencia');
       await expect(nombre).toHaveValue(original.name);
@@ -184,15 +187,13 @@ test.describe('AGE-01 General de la agencia', { tag: '@desktop' }, () => {
       await page.getByRole('button', { name: 'Dominio' }).click();
       await expect(page.getByRole('textbox', { name: 'Subdominio por defecto' })).toBeDisabled();
     } finally {
-      const r = await page.request.patch('/api/tenant/config', {
-        data: {
-          name: original.name,
-          countryCode: original.countryCode,
-          defaultCurrency: original.defaultCurrency,
-          defaultLanguage: original.defaultLanguage,
-        },
+      const r = await panelApi(page, 'PATCH', '/api/tenant/config', {
+        name: original.name,
+        countryCode: original.countryCode,
+        defaultCurrency: original.defaultCurrency,
+        defaultLanguage: original.defaultLanguage,
       });
-      expect(r.ok(), 'devuelve la configuración original').toBeTruthy();
+      expect(r.ok, `devuelve la configuración original (${String(r.status)})`).toBe(true);
     }
   });
 });
