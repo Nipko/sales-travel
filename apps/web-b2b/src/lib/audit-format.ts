@@ -198,6 +198,7 @@ const OPERATION_LABELS: Readonly<Record<string, string>> = {
   OrderTicketIssueFailed: 'La emisión de tiquetes no terminó',
   OrderTicketsVoided: 'Tiquetes anulados',
   OrderTicketingDeadlineApproaching: 'Aviso del plazo de emisión',
+  OrderLifecycleReconciled: 'Estado conciliado automáticamente con el proveedor',
   OrderSeatsNotConfirmed: 'La aerolínea no confirmó asientos',
   OrderProviderStatusChanged: 'Cambió el estado en el proveedor',
   OrderFlightDocumentsChanged: 'Cambiaron los documentos del vuelo',

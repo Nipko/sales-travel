@@ -666,6 +666,11 @@ export interface FlightOrderTrackingTable {
   /** 0085: lo mismo para el aviso de 2 h. */
   deadline_alert_2h_failures: Generated<number>;
   last_read_at: Timestamp | null;
+  /**
+   * 0105: cuándo el barrido tomó por última vez la relectura de conciliación (plazo vencido, salida
+   * pasada o creación atascada). Candado y ritmo; NULL: nunca.
+   */
+  lifecycle_checked_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }

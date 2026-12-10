@@ -1638,8 +1638,19 @@ export class OrdersService {
     if (this.hotelReads?.handles(row.provider) === true) {
       return this.hotelReads.retrieve(tenantId, row.id, actorUserId);
     }
-    // Un vuelo: lo que la consulta trajo queda guardado en la reserva (0082), y la respuesta es la
-    // misma lectura.
+    return this.retrieveFlightOrder(tenantId, row, actorUserId);
+  }
+
+  /**
+   * «Consultar estado» de una reserva de vuelo: lo que la consulta trajo queda guardado en la
+   * reserva (0082), y la respuesta es la misma lectura. La usa también la conciliación automática de
+   * reservas vencidas (CAMP-08), para que el barrido lea exactamente lo mismo que la persona.
+   */
+  async retrieveFlightOrder(
+    tenantId: string,
+    row: FlightOrderAccountRef & Pick<OrderRow, 'provider_order_id'>,
+    actorUserId?: string,
+  ): Promise<OrderView> {
     const view = await this.retrieveFromProvider(tenantId, row);
     await this.recordFlightRead(tenantId, row, view, 'retrieve', actorUserId);
     return view;

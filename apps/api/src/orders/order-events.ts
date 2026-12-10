@@ -61,6 +61,16 @@ export const ORDER_EVENTS = {
    * retiene cartera; nunca a quién se escribió.
    */
   ticketingDeadlineApproaching: 'OrderTicketingDeadlineApproaching',
+  /**
+   * El barrido de post-venta concilió el estado de una reserva de vuelo vencida o atascada
+   * (CAMP-08). `{ provider, source: 'lifecycle-sweep', previous, current, reason, trigger,
+   * testContent }` y, si la movió una lectura, `providerStatus` (sólo uno de los estados de
+   * cancelación reconocidos). `reason`: `provider-cancelled` (la lectura la dio por cancelada) o
+   * `create-unresolved` (creación sin localizador cerrada sin llamar al proveedor, con
+   * `reconciliationRequired`). `trigger`: `departed`, `deadline-passed` o `stuck`. Nunca el
+   * localizador ni datos del pasajero.
+   */
+  lifecycleReconciled: 'OrderLifecycleReconciled',
 
   // Maletas y servicios adicionales antes de emitir (SAB-20). Conteos, montos en unidades menores de
   // la moneda de la orden y vocabulario cerrado: nunca ids del proveedor ni datos del pasajero.

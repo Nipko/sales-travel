@@ -32,6 +32,10 @@ import type {
   DeadlineAlertSweepReport,
   FlightDeadlineAlertService,
 } from './flight-deadline-alert.service.js';
+import type {
+  FlightLifecycleSweepReport,
+  FlightOrderLifecycleService,
+} from './flight-order-lifecycle.service.js';
 
 /**
  * El barrido de post-venta (docs/tbo/09 PR-4.7; 08 RNF-10): recorre los tenants uno por uno —la API
@@ -136,6 +140,22 @@ function informeDeAvisos(
   };
 }
 
+function informeDeVencidas(
+  parcial: Partial<FlightLifecycleSweepReport> = {},
+): FlightLifecycleSweepReport {
+  return {
+    examined: 0,
+    read: 0,
+    cancelled: 0,
+    abandoned: 0,
+    unchanged: 0,
+    unavailable: 0,
+    skipped: 0,
+    failed: 0,
+    ...parcial,
+  };
+}
+
 /** La raíz `platform` de la base de mentira. */
 const PLATAFORMA = '00000000-0000-4000-8000-0000000000aa';
 
@@ -207,6 +227,9 @@ function banco(tenants: string[], redis = true) {
   const sweepTravelerChanges = vi.fn<FlightTravelersService['sweepTenant']>(() =>
     Promise.resolve(informeDePasajeros()),
   );
+  const sweepFlightLifecycle = vi.fn<FlightOrderLifecycleService['sweepTenant']>(() =>
+    Promise.resolve(informeDeVencidas()),
+  );
   const queue = new RecordingQueueService(redis);
   const work = new InflightWorkRegistry();
   const sweeper = new PostSaleSweeper(
@@ -223,6 +246,7 @@ function banco(tenants: string[], redis = true) {
     { sweepTenant: sweepDeadlineAlerts } as unknown as FlightDeadlineAlertService,
     { sweepTenant: sweepServiceChanges } as unknown as FlightServicesService,
     { sweepTenant: sweepTravelerChanges } as unknown as FlightTravelersService,
+    { sweepTenant: sweepFlightLifecycle } as unknown as FlightOrderLifecycleService,
   );
   return {
     sweeper,
@@ -235,6 +259,7 @@ function banco(tenants: string[], redis = true) {
     sweepDeadlineAlerts,
     sweepServiceChanges,
     sweepTravelerChanges,
+    sweepFlightLifecycle,
     queue,
     consulta,
     work,
@@ -390,6 +415,7 @@ describe('PostSaleSweeper — la corrida', () => {
       deadlineAlerts: informeDeAvisos(),
       serviceChanges: informeDeServicios(),
       travelerChanges: informeDePasajeros(),
+      flightLifecycle: informeDeVencidas(),
       tenants: 2,
       tenantsFailed: 0,
       ...informe({ examined: 3, advanced: 1, consolidated: 1, adopted: 1, 'not-found': 1 }),
@@ -564,6 +590,45 @@ describe('PostSaleSweeper — la corrida', () => {
     expect(report.tenantsFailed).toBe(1);
   });
 
+  it('concilia las reservas vencidas o atascadas al final de cada tenant, y su caída no frena al resto (CAMP-08)', async () => {
+    const b = banco([A, B]);
+    const orden: string[] = [];
+    b.sweepStaleClaims.mockImplementation((tenantId) => {
+      orden.push(`claims ${tenantId}`);
+      return Promise.resolve(informeDeClaims());
+    });
+    b.sweepDeadlineAlerts.mockImplementation((tenantId) => {
+      orden.push(`avisos ${tenantId}`);
+      return Promise.resolve(informeDeAvisos());
+    });
+    b.sweepFlightLifecycle.mockImplementation((tenantId) => {
+      orden.push(`vencidas ${tenantId}`);
+      return tenantId === A
+        ? Promise.reject(new Error('base caída'))
+        : Promise.resolve(informeDeVencidas({ examined: 2, read: 1, cancelled: 1, abandoned: 1 }));
+    });
+
+    const report = await b.sweeper.run(1_000);
+
+    expect(b.sweepFlightLifecycle.mock.calls).toEqual([
+      [A, 1_000],
+      [B, 1_000],
+    ]);
+    // Después de vencer los claims: una orden con una cancelación en vuelo no se concilia.
+    expect(orden).toEqual([
+      'claims ' + A,
+      'avisos ' + A,
+      'vencidas ' + A,
+      'claims ' + B,
+      'avisos ' + B,
+      'vencidas ' + B,
+    ]);
+    expect(report.flightLifecycle).toEqual(
+      informeDeVencidas({ examined: 2, read: 1, cancelled: 1, abandoned: 1 }),
+    );
+    expect(report.tenantsFailed).toBe(1);
+  });
+
   it('una conciliación que falla en un tenant no frena al resto del barrido', async () => {
     const b = banco([A, B]);
     b.sweepReconciliation.mockImplementation((tenantId) =>
@@ -638,6 +703,7 @@ describe('PostSaleSweeper — la corrida', () => {
       deadlineAlerts: informeDeAvisos(),
       serviceChanges: informeDeServicios(),
       travelerChanges: informeDePasajeros(),
+      flightLifecycle: informeDeVencidas(),
       tenants: 1,
       tenantsFailed: 0,
       ...informe(),
@@ -675,6 +741,9 @@ describe('PostSaleSweeper — el rastro de cada corrida (Sistema › Procesos)',
     );
     b.sweepServiceChanges.mockResolvedValue(informeDeServicios({ examined: 1, reconciling: 1 }));
     b.sweepTravelerChanges.mockResolvedValue(informeDePasajeros({ examined: 1, escalated: 1 }));
+    b.sweepFlightLifecycle.mockResolvedValue(
+      informeDeVencidas({ examined: 1, read: 1, cancelled: 1 }),
+    );
 
     const report = await b.sweeper.run(1_000);
 
@@ -699,6 +768,7 @@ describe('PostSaleSweeper — el rastro de cada corrida (Sistema › Procesos)',
         deadlineAlerts: informeDeAvisos({ examined: 2, claimed: 2, mailed: 2 }),
         serviceChanges: informeDeServicios({ examined: 2, reconciling: 2 }),
         travelerChanges: informeDePasajeros({ examined: 2, escalated: 2 }),
+        flightLifecycle: informeDeVencidas({ examined: 2, read: 2, cancelled: 2 }),
       },
     });
     // El informe que devuelve no cambia por dejar el rastro.

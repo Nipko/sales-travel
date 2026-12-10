@@ -90,6 +90,7 @@ import {
   sendOrderConfirmation,
 } from './order-actions';
 import { carOrderPrice, type CarOrderPriceInput } from './car-order-price';
+import { EXPIRED_ORDER_STATUS, isExpiredFlightOrder } from './expired-flight-order';
 import { legLabel } from '../../../lib/flight-legs';
 
 /** Lo que se pagó al reservar y lo que se paga en el mostrador, como lo vio el vendedor. */
@@ -599,7 +600,10 @@ export default function ReservasPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((order) => {
-            const statusInfo = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+            // Confirmada pero el vuelo ya salió sin emitir: «Vencida», no «Confirmada» (CAMP-08).
+            const statusInfo = isExpiredFlightOrder(order)
+              ? EXPIRED_ORDER_STATUS
+              : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
             const isCar = isCarOrder(order);
             const isHotel = isHotelOrder(order);
             const hotelRow = isHotel ? hotelOrderRowOf(order) : undefined;
@@ -1152,7 +1156,9 @@ function OrderDetailModal({
   // Diálogo de verdad (QA-H-48): foco atrapado, Escape cierra y el lector de pantalla lo anuncia.
   const panelRef = useModalBehavior(true, onClose);
   const titleId = useId();
-  const status = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+  const status = isExpiredFlightOrder(order)
+    ? EXPIRED_ORDER_STATUS
+    : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
   const isCar = isCarOrder(order);
   const pendingReconciliation = pendingOrderReconciliationMessage(order);
   const itineraries = order.selectedOffer?.itineraries ?? [];
