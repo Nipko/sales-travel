@@ -318,6 +318,15 @@ describe('errors[] dentro del cuerpo: el vocabulario de errores de la lista ofic
     ).toEqual(['provider-rejected', 'price-changed']);
   });
 
+  it('PRINTER_NOT_ASSIGNED avisa que falta la impresora de la oficina (CAMP-01)', () => {
+    expect(
+      mapSabreFulfillResponse(
+        withErrors({ category: 'APPLICATION_ERROR', type: 'PRINTER_NOT_ASSIGNED' }),
+        ONE,
+      ).warnings,
+    ).toEqual(['provider-rejected', 'ticket-printer-missing']);
+  });
+
   it('«ya estaba emitida» mezclado con otro error no se da por emitida', () => {
     expect(
       mapSabreFulfillResponse(

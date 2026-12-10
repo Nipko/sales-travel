@@ -89,6 +89,8 @@ export const TICKET_ISSUE_WARNINGS = [
   'fulfillment-not-confirmed',
   'documents-not-retrieved',
   'price-changed',
+  /** La oficina de emisión no tiene impresora de tiquetes: se arregla en la cuenta, no reintentando. */
+  'ticket-printer-missing',
   'already-fulfilled',
   'provider-rejected',
   'provider-error-uncertain',

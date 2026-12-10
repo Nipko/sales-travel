@@ -23,8 +23,9 @@ const OPERATIONS_QUERY_LIMIT = 50;
 /**
  * Reportes de ventas de la agencia activa y los KPIs de Inicio.
  *
- * Todo sale de `orders` confirmadas (`confirmed` y `ticketed`) del tenant activo. Nunca se suman
- * montos de monedas distintas: cada fila lleva su moneda. Sin ventas, listas vacías: hasta G-16 se
+ * Todo sale de `orders` confirmadas (`confirmed` y `ticketed`) del tenant activo, sin las reservas de
+ * prueba (ver {@link LIVE_ORDER}). Nunca se suman montos de monedas distintas: cada fila lleva su
+ * moneda. Sin ventas, listas vacías: hasta G-16 se
  * devolvían verticales, meses, vendedores y comisiones de demostración que una agencia no podía
  * distinguir de sus números.
  */
@@ -303,6 +304,21 @@ interface ReportWindow {
  */
 const ORDER_CURRENCY = sql<string>`upper(btrim(currency))`;
 
+/**
+ * La orden NO es una reserva de la cuenta de pruebas del proveedor (CAMP-09).
+ *
+ * Una reserva de prueba (sandbox, certificación) no emite un tiquete válido ni se factura: no es una
+ * venta, y sumarla en «Ventas del mes» o en Reportes mezclaba tarifas de mentira (LATAM sandbox en
+ * BRL) con las de verdad. Se excluye, como ya no sale la confirmación automática al pasajero; la
+ * orden sigue en Reservas, marcada «Prueba».
+ *
+ * La misma regla que `isTestSelectedOffer` (providers/provider-environment.ts): sólo un `test`
+ * explícito en `selected_offer.provider.environment` cuenta como prueba; ausente o `live` es real. El
+ * campo lo escribe siempre el servidor al crear la orden. Sin calificar: en las consultas de abajo
+ * sólo `orders` tiene esa columna.
+ */
+const LIVE_ORDER = sql<boolean>`(selected_offer #>> '{provider,environment}') IS DISTINCT FROM 'test'`;
+
 /** El comienzo del mes en curso, en la zona de los reportes. */
 const MONTH_START = sql`(date_trunc('month', now() AT TIME ZONE ${REPORTS_TIME_ZONE}::text) AT TIME ZONE ${REPORTS_TIME_ZONE}::text)`;
 
@@ -312,7 +328,7 @@ export class ReportsService {
 
   /**
    * Ventas confirmadas de los últimos {@link SALES_REPORT_MONTHS} meses: por vertical, por mes y por
-   * vendedor, cada una por moneda.
+   * vendedor, cada una por moneda. Sin reservas de prueba ({@link LIVE_ORDER}).
    */
   async getSalesMetrics(tenantId: string): Promise<SalesMetrics> {
     return this.db.withTenant(tenantId, async (trx) => {
@@ -327,6 +343,7 @@ export class ReportsService {
           FROM orders o
          WHERE o.tenant_id = ${tenantId}
            AND o.status IN ('confirmed', 'ticketed')
+           AND ${LIVE_ORDER}
            AND o.created_at >= ${range.from_at}
          GROUP BY o.provider, o.search_criteria->>'vertical', upper(btrim(o.currency))
       `.execute(trx);
@@ -341,6 +358,7 @@ export class ReportsService {
                   FROM orders o
                  WHERE o.tenant_id = ${tenantId}
                    AND o.status IN ('confirmed', 'ticketed')
+                   AND ${LIVE_ORDER}
                    AND o.created_at >= ${range.from_at}) s
          GROUP BY s.month, s.currency
       `.execute(trx);
@@ -353,6 +371,7 @@ export class ReportsService {
           JOIN users u ON u.id = o.user_id
          WHERE o.tenant_id = ${tenantId}
            AND o.status IN ('confirmed', 'ticketed')
+           AND ${LIVE_ORDER}
            AND o.created_at >= ${range.from_at}
          GROUP BY o.user_id, u.name, u.email, upper(btrim(o.currency))
       `.execute(trx);
@@ -393,6 +412,7 @@ export class ReportsService {
           .select((eb) => eb.fn.countAll<string>().as('count'))
           .where('tenant_id', '=', tenantId)
           .where('status', 'in', ['confirmed', 'ticketed'])
+          .where(LIVE_ORDER)
           .where(sql<boolean>`created_at >= ${MONTH_START}`)
           .executeTakeFirst(),
         trx
@@ -403,6 +423,7 @@ export class ReportsService {
           ])
           .where('tenant_id', '=', tenantId)
           .where('status', 'in', ['confirmed', 'ticketed'])
+          .where(LIVE_ORDER)
           .where(sql<boolean>`created_at >= ${MONTH_START}`)
           .groupBy(ORDER_CURRENCY)
           .execute(),

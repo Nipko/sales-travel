@@ -14,6 +14,8 @@ import { AdminOrdersService } from './admin-orders.service.js';
 import { ExternalOrderIntentService } from './external-order-intent.service.js';
 import { FlightDeadlineAlertService } from './flight-deadline-alert.service.js';
 import { FlightDeadlineAlertStore } from './flight-deadline-alert.store.js';
+import { FlightOrderLifecycleService } from './flight-order-lifecycle.service.js';
+import { FlightOrderLifecycleStore } from './flight-order-lifecycle.store.js';
 import { FlightOrderTrackingStore } from './flight-order-tracking.store.js';
 import { HotelOrderCancellationService } from './hotel-order-cancellation.service.js';
 import { HotelOrderCancellationStore } from './hotel-order-cancellation.store.js';
@@ -64,6 +66,9 @@ import { TicketIssueStore } from './ticket-issue.store.js';
  *
  * Los datos de los pasajeros de una reserva hecha (SAB-25) corren en el request, y sus `modify` que
  * quedaron pendientes los pasa a revisión el mismo barrido: `FlightTravelersService` se exporta.
+ *
+ * La conciliación de reservas de vuelo vencidas o atascadas en creación (CAMP-08) también la corre
+ * ese barrido: `FlightOrderLifecycleService` se exporta.
  */
 @Module({
   imports: [
@@ -99,6 +104,8 @@ import { TicketIssueStore } from './ticket-issue.store.js';
     FlightTicketIssueService,
     FlightDeadlineAlertStore,
     FlightDeadlineAlertService,
+    FlightOrderLifecycleStore,
+    FlightOrderLifecycleService,
     OrderServicesStore,
     FlightServicesService,
     OrderTravelersStore,
@@ -114,6 +121,7 @@ import { TicketIssueStore } from './ticket-issue.store.js';
     BookingHoldLedger,
     FlightTicketIssueService,
     FlightDeadlineAlertService,
+    FlightOrderLifecycleService,
     FlightServicesService,
     FlightTravelersService,
   ],

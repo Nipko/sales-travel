@@ -4,6 +4,7 @@ import { como, nodo, sql } from '../api/support/cliente';
 import { storageStateFile, submitCredentials, typeSixDigits } from '../support/auth';
 import { hayBuzon, ultimoCorreo } from '../support/correo';
 import { USERS, type UserKey } from '../support/users';
+import { borrarVentas, sembrarVentasReales } from '../support/ventas-reales';
 
 /**
  * Tanda 29 en el navegador (docs/qa/01 §5 ACC, CTA e INI):
@@ -197,6 +198,16 @@ test.describe('INI-02 / INI-05', { tag: '@desktop' }, () => {
 
   test.describe('vendedor', () => {
     test.use({ storageState: storageStateFile('vendedorA') });
+
+    // Una venta COP real propia: las reservas del proveedor falso son de prueba y Reportes no las
+    // cuenta (CAMP-09), así que no se puede suponer que la agencia tenga ventas.
+    let ventas: string[] = [];
+    test.beforeAll(async () => {
+      ventas = await sembrarVentasReales(USERS.vendedorA.email, ['COP']);
+    });
+    test.afterAll(async () => {
+      await borrarVentas(ventas);
+    });
 
     test('INI-05 período, KPI, tablas y CSV', async ({ page }) => {
       await page.goto('/reportes');

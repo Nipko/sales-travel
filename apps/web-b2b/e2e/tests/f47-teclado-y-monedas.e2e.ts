@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { sql } from '../api/support/cliente';
 import { storageStateFile } from '../support/auth';
 import { USERS } from '../support/users';
+import { borrarVentas, sembrarVentasReales } from '../support/ventas-reales';
 
 /**
  * Tanda 22 en el navegador (docs/qa/01 §5 TRV):
@@ -138,42 +138,15 @@ test.describe('TRV-20 una moneda por total', { tag: '@desktop' }, () => {
   let clones: string[] = [];
 
   /**
-   * Una venta confirmada en COP y otra en USD de vendedor-a, clonadas de su última orden en
-   * cualquier estado. Antes se copiaba una venta COP confirmada y se suponía que existía: en una base
-   * que no se resetea (la Mac, docs/qa/02) otras pruebas las cancelan todas y TRV-20 quedaba sin dato.
+   * Una venta confirmada REAL en COP y otra en USD de vendedor-a (ver `sembrarVentasReales`: sin la
+   * marca de prueba, que los reportes no cuentan desde CAMP-09).
    */
   test.beforeAll(async () => {
-    const cols = await sql<{ column_name: string }>(
-      `SELECT column_name FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = 'orders' AND is_generated = 'NEVER'
-          AND column_name NOT IN ('id', 'order_number', 'currency', 'status', 'create_request_key',
-                                  'provider_booking_ref', 'created_at', 'updated_at')
-        ORDER BY ordinal_position`,
-    );
-    const lista = cols.map((c) => `"${c.column_name}"`).join(', ');
-    const filas = await sql<{ id: string }>(
-      `WITH base AS (
-         SELECT * FROM orders
-          WHERE user_id = (SELECT id FROM users WHERE email = $1)
-          ORDER BY created_at DESC LIMIT 1
-       )
-       INSERT INTO orders (${lista}, order_number, currency, status, created_at, updated_at)
-       SELECT ${lista},
-              (SELECT coalesce(max(order_number), 0) FROM orders WHERE tenant_id = base.tenant_id)
-                + m.n,
-              m.moneda, 'confirmed', now(), now()
-         FROM base CROSS JOIN (VALUES (1, 'COP'), (2, 'USD')) AS m(n, moneda)
-       RETURNING id`,
-      [USERS.vendedorA.email],
-    );
-    expect(filas, 'hay una orden de vendedor-a para clonar en COP y USD').toHaveLength(2);
-    clones = filas.map((f) => f.id);
+    clones = await sembrarVentasReales(USERS.vendedorA.email, ['COP', 'USD']);
   });
 
   test.afterAll(async () => {
-    if (clones.length > 0) {
-      await sql('DELETE FROM orders WHERE id = ANY($1::uuid[])', [clones]).catch(() => []);
-    }
+    await borrarVentas(clones);
   });
 
   test.describe('agencia', () => {

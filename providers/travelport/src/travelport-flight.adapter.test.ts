@@ -5,6 +5,7 @@ import {
   type OrderCreateRequest,
 } from '@sales-travel/domain';
 import { describe, expect, it } from 'vitest';
+import { buildBatchVoidRequest } from './ticketing/ticketing.request.builder';
 import { BASE_CONFIG, fakeFetch, type FakeRoute } from './__fixtures__/fake-fetch';
 import {
   PRICE_RESPONSE,
@@ -484,5 +485,73 @@ describe('emisión', () => {
     const result = await a.issueTickets('ABC123', ctx, { travelerCount: 1 });
     expect(result.outcome).toBe('ALREADY_ISSUED');
     expect(calls.some((c) => c.url.includes('/formofpayment'))).toBe(false);
+  });
+});
+
+describe('condiciones de los tiquetes (CAMP-04)', () => {
+  const emitida = (): FakeRoute[] => [
+    {
+      method: 'GET',
+      match: '/book/reservation/reservations/ABC123',
+      body: reservation({ locator: 'ABC123', tickets: ['1341234567890'] }),
+    },
+  ];
+
+  it('con `void` encendida ofrece el intento de anulación en lote: decide Travelport', async () => {
+    const { a } = adapter(emitida(), { operations: new Set(['void']) });
+    const check = await a.checkTickets('ABC123', ctx);
+    expect(check.tickets).toEqual([
+      { number: '1341234567890', voidable: 'unknown', refundable: 'no' },
+    ]);
+    expect(check.cancelOffers).toEqual([
+      { offerRef: 'travelport:batch-void:ABC123', kind: 'VOID' },
+    ]);
+  });
+
+  it('sin `void` encendida no ofrece anular', async () => {
+    const { a } = adapter(emitida());
+    expect((await a.checkTickets('ABC123', ctx)).cancelOffers).toEqual([]);
+  });
+});
+
+describe('búsqueda sin ofertas (CAMP-13)', () => {
+  const conError = (message: string, sourceCode = '9000') => ({
+    CatalogProductOfferingsResponse: {
+      CatalogProductOfferings: { Identifier: { value: 'cat-1' } },
+      Result: {
+        Error: [{ StatusCode: 200, SourceID: '1G', SourceCode: sourceCode, Message: message }],
+      },
+    },
+  });
+
+  it('«NO OFFERS FOUND FOR THE CHANNEL» es una ruta sin vuelos, no una falla', async () => {
+    const { a } = adapter([
+      {
+        method: 'POST',
+        match: 'catalogproductofferings',
+        body: conError('NO OFFERS FOUND FOR THE CHANNEL'),
+      },
+    ]);
+    await expect(a.search(criteria, ctx)).resolves.toEqual([]);
+  });
+
+  it('otro error de la búsqueda sigue siendo error', async () => {
+    const { a } = adapter([
+      { method: 'POST', match: 'catalogproductofferings', body: conError('INVALID CITY CODE') },
+    ]);
+    await expect(a.search(criteria, ctx)).rejects.toThrow();
+  });
+});
+
+describe('anulación en lote (CAMP-04)', () => {
+  it('sin EMD en la reserva pide sólo tiquetes: con EMD de más Travelport rechaza el lote (2999)', () => {
+    expect(buildBatchVoidRequest('ABC123')).toEqual({
+      locator: { value: 'ABC123' },
+      documentVoid: [{ documentType: 'Ticket' }],
+    });
+    expect(buildBatchVoidRequest('ABC123', { withEmd: true }).documentVoid).toEqual([
+      { documentType: 'Ticket' },
+      { documentType: 'EMD' },
+    ]);
   });
 });

@@ -50,6 +50,17 @@ describe('decideIssue', () => {
     });
   });
 
+  it('FAILED sin impresora de tiquetes dice qué configurar y dónde (CAMP-01)', () => {
+    const decision = decideIssue({
+      outcome: 'FAILED',
+      warnings: ['provider-rejected', 'ticket-printer-missing'],
+    });
+    expect(decision).toMatchObject({ kind: 'rejected', outcome: 'FAILED' });
+    expect(decision.kind === 'rejected' && decision.message).toMatch(
+      /^No se pudo emitir: la oficina de emisión .*impresora de tiquetes.*Mi Red → Credenciales/,
+    );
+  });
+
   it('FAILED sin más dice que la aerolínea la rechazó sin emitir', () => {
     const decision = decideIssue({ outcome: 'FAILED', warnings: ['provider-rejected'] });
     expect(decision).toMatchObject({

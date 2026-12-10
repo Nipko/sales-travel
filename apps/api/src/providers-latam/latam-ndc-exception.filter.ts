@@ -29,7 +29,7 @@ export class LatamNdcExceptionFilter implements ExceptionFilter {
     res.status(status).json({
       statusCode: status,
       error: business ? 'Unprocessable Entity' : 'Bad Gateway',
-      message: humanizeLatamError(err.status, err.body),
+      message: humanizeLatamError(err.status, err.body, err.path),
     });
   }
 }

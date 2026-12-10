@@ -9,7 +9,7 @@ import { ReportsService } from './reports.service.js';
 
 /**
  * Reportes e Inicio contra la base, como `app_user` (el rol de producción, sujeto a la RLS): sólo
- * órdenes confirmadas de la agencia activa, de los últimos 12 meses, cada moneda por separado y los
+ * órdenes confirmadas y reales (sin las de prueba, CAMP-09) de la agencia activa, de los últimos 12 meses, cada moneda por separado y los
  * vendedores que de verdad vendieron.
  *
  * La agencia A vende en COP y en USD con dos vendedores; la agencia B (otra red) vende también, y
@@ -72,6 +72,8 @@ d('Reportes de ventas (orders como app_user)', () => {
       provider?: string;
       vertical?: string;
       ago?: string;
+      /** `test` = reserva de la cuenta de pruebas del proveedor (`selected_offer.provider.environment`). */
+      environment?: 'test' | 'live';
     },
   ): Promise<void> {
     seq += 1;
@@ -79,7 +81,7 @@ d('Reportes de ventas (orders como app_user)', () => {
       `INSERT INTO orders (tenant_id, user_id, provider, search_criteria, selected_offer, passengers,
                            contact_info, total_amount, currency, order_number, status, created_at,
                            updated_at)
-       VALUES ($1, $2, $3, $4::jsonb, '{}'::jsonb, '[]'::jsonb, '{}'::jsonb, $5, $6, $7, $8,
+       VALUES ($1, $2, $3, $4::jsonb, $10::jsonb, '[]'::jsonb, '{}'::jsonb, $5, $6, $7, $8,
                now() - $9::interval, now() - $9::interval)`,
       [
         tenantId,
@@ -91,6 +93,9 @@ d('Reportes de ventas (orders como app_user)', () => {
         seq,
         o.status,
         o.ago ?? '0 seconds',
+        JSON.stringify(
+          o.environment === undefined ? {} : { provider: { environment: o.environment } },
+        ),
       ],
     );
   }
@@ -125,6 +130,14 @@ d('Reportes de ventas (orders como app_user)', () => {
     await order(agencyA, ana, { status: 'cancelled', amount: 9_000_000 });
     await order(agencyA, ana, { status: 'failed', amount: 9_000_000 });
     await order(agencyA, ana, { status: 'pending', amount: 9_000_000 });
+    // CAMP-09: reservas de la cuenta de pruebas del proveedor (LATAM sandbox en BRL): no son ventas.
+    await order(agencyA, ana, {
+      status: 'confirmed',
+      amount: 95_488,
+      currency: 'BRL',
+      environment: 'test',
+    });
+    await order(agencyA, ana, { status: 'ticketed', amount: 3_000_000, environment: 'test' });
     // Dentro de los 12 meses, pero no de este mes.
     await order(agencyA, ana, { status: 'confirmed', amount: 7_000, ago: '10 months' });
     // Fuera de los 12 meses.
@@ -217,6 +230,33 @@ d('Reportes de ventas (orders como app_user)', () => {
       { userId: seller, name: 'Eva Gil', currency: 'COP', salesMinor: 3_000, count: 2 },
     ]);
     const kpis = await service.getDashboardKpis(agency);
+    expect(kpis.salesThisMonth).toEqual([{ currency: 'COP', amountMinor: 3_000 }]);
+  });
+
+  it('CAMP-09: una reserva de prueba no es una venta; `live` explícito sí', async () => {
+    const agency = await tenant('prueba', await platformRootId(admin));
+    const seller = await user('prueba', 'Leo Paz', agency);
+    await order(agency, seller, { status: 'confirmed', amount: 1_000, environment: 'live' });
+    await order(agency, seller, { status: 'confirmed', amount: 2_000 });
+    await order(agency, seller, {
+      status: 'confirmed',
+      amount: 95_488,
+      currency: 'BRL',
+      environment: 'test',
+    });
+    await order(agency, seller, { status: 'ticketed', amount: 4_000, environment: 'test' });
+    const metrics = await service.getSalesMetrics(agency);
+    expect(metrics.byVertical).toEqual([
+      { vertical: 'flights', currency: 'COP', totalAmountMinor: 3_000, count: 2 },
+    ]);
+    expect(metrics.monthlyTrend).toEqual([
+      { month: thisMonth, currency: 'COP', amountMinor: 3_000, count: 2 },
+    ]);
+    expect(metrics.topPerformers).toEqual([
+      { userId: seller, name: 'Leo Paz', currency: 'COP', salesMinor: 3_000, count: 2 },
+    ]);
+    const kpis = await service.getDashboardKpis(agency);
+    expect(kpis.confirmedThisMonth).toBe(2);
     expect(kpis.salesThisMonth).toEqual([{ currency: 'COP', amountMinor: 3_000 }]);
   });
 

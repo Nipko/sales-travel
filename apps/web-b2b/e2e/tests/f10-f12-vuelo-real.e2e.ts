@@ -96,7 +96,11 @@ test.describe('F10 · F12 · vuelo real', { tag: ['@real', '@desktop'] }, () => 
     const ms = Date.now() - inicio;
     test.info().annotations.push({ type: 'tiempo a venta', description: `${ms} ms` });
 
-    await expect(estado(page, 'Confirmada')).toBeVisible();
+    // Con la emisión encendida para la cuenta (SABRE_OPERATIONS=issue) la misma reserva se lee
+    // «Pendiente de emisión»: las dos son la reserva confirmada sin tiquete (CAMP-14).
+    await expect(
+      page.getByRole('status').filter({ hasText: /^(Confirmada|Pendiente de emisión)$/ }),
+    ).toBeVisible();
     await expect(
       page.getByText('Reserva hecha en el entorno de pruebas del proveedor'),
     ).toBeVisible();

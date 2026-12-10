@@ -231,6 +231,9 @@ export function classifySabreFulfillIssues(
   if (errors.length > 0 && errors.every(isNotIssuedError)) {
     warnings.add('provider-rejected');
     if (errors.some((issue) => issue.type === 'PRICE_MISMATCH')) warnings.add('price-changed');
+    if (errors.some((issue) => issue.type === 'PRINTER_NOT_ASSIGNED')) {
+      warnings.add('ticket-printer-missing');
+    }
     return { verdict: 'FAILED', warnings: [...warnings] };
   }
   warnings.add('provider-error-uncertain');
