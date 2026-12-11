@@ -732,6 +732,7 @@ export default function QuotationDetailPage() {
         body: JSON.stringify({
           offer: current.selectedOffer,
           searchCriteria: current.searchCriteria,
+          quotationId: current.id,
         }),
       });
       const read = await readOfferPriceResponse(res, selectedBeforeRequest);
@@ -896,7 +897,11 @@ export default function QuotationDetailPage() {
   function sendWhatsApp() {
     if (!contactPhone) return;
     const phone = whatsappDigits(contactDialCode, contactPhone);
-    const text = `Hola ${contactName || ''}! Te envío cotización #${quotation!.quoteNumber}:\n\n✈️ ${searchCriteria.origin} → ${searchCriteria.destination}\n📅 ${searchCriteria.departureDate}\n💰 ${formatMoney(selectedOffer.pricing?.finalMinor ?? selectedOffer.total.amountMinor, selectedOffer.total.currency)}\n🎫 ${fareSummary ?? 'Standard'}\n\n¿Te interesa?`;
+    // Ruta y fechas como el título (todos los tramos, con la vuelta), «Hola,» sin nombre y el
+    // respaldo en español: antes salía «Hola !», sólo el primer tramo y la fecha cruda.
+    const saludo = contactName ? `Hola ${contactName}!` : 'Hola,';
+    const ruta = routeTitle(legs) || `${searchCriteria.origin} → ${searchCriteria.destination}`;
+    const text = `${saludo} Te envío la cotización #${quotation!.quoteNumber}:\n\n✈️ ${ruta}\n📅 ${travelDates(legs)}\n💰 ${formatMoney(selectedOffer.pricing?.finalMinor ?? selectedOffer.total.amountMinor, selectedOffer.total.currency)}\n🎫 ${fareSummary ?? 'Tarifa'}\n\n¿Te interesa?`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`);
   }
 

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   TEST_CONTENT_NOTICE,
   TEST_CONTENT_SUBJECT_PREFIX,
+  quotationEmailHtml,
   ticketingDeadlineAlertEmailHtml,
+  tripOf,
 } from './templates.js';
 
 /**
@@ -39,7 +41,7 @@ describe('ticketingDeadlineAlertEmailHtml', () => {
     );
     expect(mail.html).toContain('#12 · PNR ABC123');
     expect(mail.html).toContain('BOG → LIM');
-    expect(mail.html).toContain('2026-10-20');
+    expect(mail.html).toContain('martes 20 de octubre de 2026');
     expect(mail.html).toContain('Ana, Luis');
     expect(mail.html).toContain('jue 15 oct, 18:00 (GMT-5, hora de tu agencia)');
     expect(mail.html).toContain('href="https://app.ejemplo.test/reservas?orden=o-1"');
@@ -129,5 +131,31 @@ describe('ticketingDeadlineAlertEmailHtml', () => {
     expect(mail.html).not.toContain('"><img');
     expect(mail.html).toContain('Enviado por Viajes &lt;b&gt;');
     expect(mail.html).not.toContain('url(x)');
+  });
+});
+
+describe('tripOf y montos del correo', () => {
+  it('multidestino lleva todos los tramos y sus fechas', () => {
+    const trip = tripOf({
+      origin: 'BOG',
+      destination: 'MIA',
+      legs: [
+        { origin: 'BOG', destination: 'MIA', departureDate: '2026-12-20' },
+        { origin: 'MIA', destination: 'CUN', departureDate: '2026-12-24' },
+        { origin: 'CUN', destination: 'BOG', departureDate: '2026-12-30' },
+      ],
+    });
+    expect(trip.route).toBe('BOG → MIA → CUN → BOG');
+    expect(trip.dates.split(' · ')).toHaveLength(3);
+  });
+
+  it('el total de la cotización conserva los centavos en USD', () => {
+    const mail = quotationEmailHtml({
+      quoteNumber: 1,
+      customerName: null,
+      searchCriteria: { origin: 'BOG', destination: 'MIA', departureDate: '2026-12-20' },
+      selectedOffer: { total: { amountMinor: 123456, currency: 'USD' } },
+    });
+    expect(mail.text).toMatch(/1\.234,56/);
   });
 });

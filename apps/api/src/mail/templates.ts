@@ -10,13 +10,44 @@ function num(v: unknown): number {
 function obj(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' ? (v as Record<string, unknown>) : {};
 }
+/** Monedas que se muestran sin decimales: las mismas que el panel (`lib/flight-format.ts`). */
+const NO_DECIMALS = new Set(['COP', 'CLP', 'PYG', 'JPY', 'KRW', 'VND', 'ISK', 'UGX']);
+
+/**
+ * Con los decimales de la moneda, como el panel: redondear a la unidad mandaba «US$ 1.235» por un
+ * total de 1.234,56 que la orden y la cartera tienen con centavos.
+ */
 function money(minor: number, currency: string): string {
+  const code = (currency || 'USD').toUpperCase();
+  const decimals = NO_DECIMALS.has(code) ? 0 : 2;
   return new Intl.NumberFormat('es-CO', {
     style: 'currency',
-    currency: currency || 'USD',
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
+    currency: code,
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
   }).format(minor / 100);
+}
+
+/**
+ * Ruta y fechas del viaje para un correo. En multidestino van todos los tramos: antes el cliente
+ * recibía sólo el primero (BOG → MIA) con el precio de los tres.
+ */
+export function tripOf(searchCriteria: unknown): { route: string; dates: string } {
+  const sc = obj(searchCriteria);
+  const legs = Array.isArray(sc['legs']) ? sc['legs'].map(obj) : [];
+  if (legs.length > 1) {
+    const stops = [s(legs[0]?.['origin']), ...legs.map((l) => s(l['destination']))];
+    return {
+      route: stops.filter(Boolean).join(' → '),
+      dates: legs.map((l) => travelDay(s(l['departureDate']))).join(' · '),
+    };
+  }
+  return {
+    route: `${s(sc['origin'])} → ${s(sc['destination'])}`,
+    dates: s(sc['returnDate'])
+      ? `${travelDay(s(sc['departureDate']))} – ${travelDay(s(sc['returnDate']))}`
+      : travelDay(s(sc['departureDate'])),
+  };
 }
 function esc(v: string): string {
   return v
@@ -107,10 +138,7 @@ export function quotationEmailHtml(input: {
   const fareFamily = obj(offer['fareFamily']);
   const currency = s(total['currency']) || 'USD';
   const finalMinor = num(pricing['finalMinor']) || num(total['amountMinor']);
-  const route = `${s(sc['origin'])} → ${s(sc['destination'])}`;
-  const dates = s(sc['returnDate'])
-    ? `${travelDay(s(sc['departureDate']))} – ${travelDay(s(sc['returnDate']))}`
-    : travelDay(s(sc['departureDate']));
+  const { route, dates } = tripOf(sc);
   const fare = s(fareFamily['name']) || 'Estándar';
   const price = money(finalMinor, currency);
   const hello = input.customerName ? `Hola ${esc(input.customerName)},` : 'Hola,';
@@ -167,10 +195,7 @@ export function orderConfirmationEmailHtml(input: {
     ? '¡Tu billete está emitido! Estos son los detalles:'
     : 'Tu reserva está hecha y el billete todavía no se emitió: la tarifa y los asientos se garantizan al emitir. Estos son los detalles:';
   const titulo = ticketed ? 'Billete emitido' : 'Reserva registrada';
-  const route = `${s(sc['origin'])} → ${s(sc['destination'])}`;
-  const dates = s(sc['returnDate'])
-    ? `${s(sc['departureDate'])} – ${s(sc['returnDate'])}`
-    : s(sc['departureDate']);
+  const { route, dates } = tripOf(sc);
   const price = money(input.totalAmount, input.currency);
   const paxArr = Array.isArray(input.passengers) ? input.passengers : [];
   const paxNames = paxArr
@@ -286,7 +311,7 @@ export function ticketingDeadlineAlertEmailHtml(input: {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #f4f4f5;border-bottom:1px solid #f4f4f5;margin-bottom:18px">
       ${row('Reserva', reserva)}
       ${input.route ? row('Ruta', input.route) : ''}
-      ${input.departureDate ? row('Salida', input.departureDate) : ''}
+      ${input.departureDate ? row('Salida', travelDay(input.departureDate)) : ''}
       ${names ? row('Pasajeros', names) : ''}
       ${row('Vence', deadline)}
       ${office ? row('En la oficina emisora', office) : ''}
@@ -462,8 +487,13 @@ export function hotelOrderConfirmationEmailHtml(input: {
 export function travelDay(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;
-  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(
-    'es-CO',
-    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' },
-  );
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])))
+    .toLocaleDateString('es-CO', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    })
+    .replace(',', '');
 }
