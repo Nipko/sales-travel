@@ -370,13 +370,13 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
   });
 
   it('con 2FA, el reset no levanta el bloqueo que frena los códigos; sin 2FA, sí', async () => {
-    const fede = await user('fede', 'vendedor', { mfa: true });
-    const gabi = await user('gabi', 'vendedor');
+    const conMfa = await user('reset-mfa', 'vendedor', { mfa: true });
+    const sinMfa = await user('reset-sin-mfa', 'vendedor');
     const lock = `UPDATE users SET failed_login_attempts = 5, locked_until = now() + interval '15 minutes' WHERE id = $1`;
-    await admin.query(lock, [fede]);
-    await admin.query(lock, [gabi]);
+    await admin.query(lock, [conMfa]);
+    await admin.query(lock, [sinMfa]);
 
-    for (const who of ['fede', 'gabi']) {
+    for (const who of ['reset-mfa', 'reset-sin-mfa']) {
       mailer.sendToTenant.mockClear();
       await resets.request(email(who));
       await resets.reset(lastMailedToken(), NEW_PASSWORD);
@@ -389,8 +389,8 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
           [id],
         )
       ).rows[0]?.locked;
-    expect(await locked(fede)).toBe(true);
-    expect(await locked(gabi)).toBe(false);
+    expect(await locked(conMfa)).toBe(true);
+    expect(await locked(sinMfa)).toBe(false);
   });
 
   it('con el cambio forzado, la misma contraseña de antes no sirve y el enlace sigue vigente', async () => {
