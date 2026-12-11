@@ -1,13 +1,25 @@
 'use client';
 
-import { ArrowRight, Clock, FileText, Plane, Plus, Search } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Clock,
+  FileText,
+  Plane,
+  Plus,
+  RotateCw,
+  Search,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Button } from '../../../../components/ui/button';
 import { TestContentBadge } from '../../../../components/test-content-badge';
 import { cn } from '../../../../lib/cn';
+import { formatMoney } from '../../../../lib/flight-format';
+import { readJson } from '../../../../lib/read-json';
 import { isTestFare } from '../../../../lib/test-content';
 import { LIST_MAX, LIST_PAGE, nextListLimit } from '../../../../lib/list-limit';
+import { QUOTATIONS_LIST_MESSAGES, quotationsListResultOf } from './quotations-list';
 
 interface QuotationSummary {
   id: string;
@@ -36,15 +48,6 @@ interface QuotationSummary {
   customerEmail: string | null;
   expiresAt: string;
   createdAt: string;
-}
-
-function formatMoney(amountMinor: number, currency: string): string {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amountMinor / 100);
 }
 
 function formatRelativeDate(iso: string): string {
@@ -80,19 +83,44 @@ export default function QuotationsListPage() {
   // Cuántas se piden y si hay más detrás (QA-H-15): «Ver más» sube el tope y relee.
   const [listLimit, setListLimit] = useState(LIST_PAGE);
   const [hasMore, setHasMore] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  // «Reintentar» relee con el mismo tope: el intento es parte de lo que dispara la lectura.
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    fetch(`/api/quotations?limit=${listLimit}`)
-      .then((res) => res.json() as Promise<{ quotations?: QuotationSummary[]; hasMore?: boolean }>)
-      .then((data) => {
-        // Una página que falla no borra lo que ya se veía.
-        if (data.quotations === undefined) return;
-        setQuotations(data.quotations);
-        setHasMore(data.hasMore === true);
+    let alive = true;
+    fetch(`/api/quotations?limit=${listLimit}`, { cache: 'no-store' })
+      .then(async (res) => {
+        const result = quotationsListResultOf<QuotationSummary>(
+          res.status,
+          await readJson<{ quotations?: QuotationSummary[]; hasMore?: boolean }>(res),
+        );
+        if (!alive) return;
+        // Una página que falla no borra lo que ya se veía: se avisa encima de la lista.
+        if (!result.ok) {
+          setLoadError(result.message);
+          return;
+        }
+        setLoadError(null);
+        setQuotations(result.quotations);
+        setHasMore(result.hasMore);
       })
-      .catch(() => undefined)
-      .finally(() => setLoading(false));
-  }, [listLimit]);
+      .catch(() => {
+        if (alive) setLoadError(QUOTATIONS_LIST_MESSAGES.connection);
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [listLimit, attempt]);
+
+  function retry() {
+    setLoadError(null);
+    if (quotations.length === 0) setLoading(true);
+    setAttempt((n) => n + 1);
+  }
 
   const filtered = filter === 'all' ? quotations : quotations.filter((q) => q.status === filter);
 
@@ -116,6 +144,8 @@ export default function QuotationsListPage() {
           <p className="mt-1 text-sm text-[var(--color-fg-muted)]" aria-live="polite">
             {loading ? (
               'Cargando cotizaciones…'
+            ) : loadError !== null && quotations.length === 0 ? (
+              'No se pudieron cargar las cotizaciones'
             ) : (
               <>
                 {quotations.length} {quotations.length === 1 ? 'cotización' : 'cotizaciones'}
@@ -162,6 +192,21 @@ export default function QuotationsListPage() {
         ))}
       </div>
 
+      {loadError !== null && !loading ? (
+        <div
+          role="alert"
+          className="mb-4 flex flex-col gap-3 rounded-xl border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/5 px-4 py-3 text-sm text-[var(--color-fg)] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p className="flex items-start gap-2">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <span>{loadError}</span>
+          </p>
+          <Button variant="secondary" size="sm" className="shrink-0 gap-1.5" onClick={retry}>
+            <RotateCw aria-hidden="true" className="size-3.5" /> Reintentar
+          </Button>
+        </div>
+      ) : null}
+
       {/* List */}
       {loading ? (
         <div className="space-y-3">
@@ -181,7 +226,7 @@ export default function QuotationsListPage() {
             </div>
           ))}
         </div>
-      ) : filtered.length === 0 ? (
+      ) : loadError !== null && quotations.length === 0 ? null : filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface)] px-6 py-16 text-center">
           <FileText className="mx-auto mb-3 size-8 text-[var(--color-fg-subtle)]" />
           <p className="text-sm font-medium text-[var(--color-fg)]">

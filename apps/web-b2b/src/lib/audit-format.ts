@@ -195,6 +195,7 @@ const OPERATION_LABELS: Readonly<Record<string, string>> = {
   OrderCreationVerified: 'Reserva verificada con el proveedor',
   OrderCompensationScheduled: 'Se programó una compensación',
   OrderEscalated: 'Pasó a revisión de una persona',
+  OrderRepricedAtCreate: 'La aerolínea confirmó la reserva a otro precio',
   OrderCancellationAttempted: 'Se intentó cancelar',
   OrderTicketIssueRequested: 'Se pidió emitir los tiquetes',
   OrderTicketed: 'Tiquetes emitidos',

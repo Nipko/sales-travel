@@ -233,7 +233,8 @@ export function reservationActions(
   const available: ReservationAction[] = [];
   if (
     hasPnr &&
-    (order.status === 'pending' || order.status === 'confirmed') &&
+    // Como el API (`POST /pay`): sólo una confirmada sin pagar; a una pendiente no le llegan formas.
+    order.status === 'confirmed' &&
     supportsOrderCapability(order.capabilities, 'pay')
   ) {
     available.push('pay');

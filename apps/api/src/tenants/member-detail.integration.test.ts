@@ -544,6 +544,20 @@ d('ficha del usuario y cierre de una sesión, contra Postgres', () => {
       });
     });
 
+    it('la sesión de un superadmin no se cierra desde un nodo, ni por otro superadmin: 403', async () => {
+      const platform = await platformRootId(pool);
+      const otroRoot = await user('otro-root');
+      await member(platform, otroRoot, 'superadmin');
+      const suya = await session(otroRoot, norte);
+
+      for (const actor of [root, adminCons]) {
+        expect(await rejection(detail.revokeSession(actor, norte, otroRoot, suya))).toBe(
+          '403/PLATFORM_ROLE_MANAGED_ELSEWHERE',
+        );
+      }
+      expect((await sessionState(suya))?.revoked_at).toBeNull();
+    });
+
     it('un acceso suspendido no le da rango: se mide con lo que opera hoy, como cerrar todas', async () => {
       // Fue tenant_admin de Norte (acceso suspendido) y sigue vendiendo en la sub-agencia: ahí opera
       // como vendedor. El admin de Norte puede cerrarle TODAS las sesiones (soporte a un miembro

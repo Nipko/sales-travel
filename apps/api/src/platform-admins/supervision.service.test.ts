@@ -7,6 +7,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { approvalContextStorage } from './approval-context.js';
 import {
+  ChangeRequestExpiredError,
   ChangeRequestNotPendingError,
   ChangeRequestPendingError,
   FullSuperadminRequiredError,
@@ -16,6 +17,8 @@ import {
 import {
   CHANGE_REQUEST_EVENTS,
   failureMessage,
+  REQUESTER_REASON_SEPARATOR,
+  requesterReasonOf,
   SupervisionService,
 } from './supervision.service.js';
 
@@ -35,7 +38,13 @@ const Input = z.object({ provider: z.string(), enabled: z.boolean() }).strict();
  */
 function banco(
   opts: {
-    solicitud?: { status: string; requested_by: string; kind?: string; input?: unknown } | null;
+    solicitud?: {
+      status: string;
+      requested_by: string;
+      kind?: string;
+      input?: unknown;
+      expired?: boolean;
+    } | null;
   } = {},
 ) {
   const solicitud =
@@ -155,6 +164,33 @@ describe('SupervisionService.gate', () => {
     ]);
   });
 
+  it('el motivo de quien pide va aparte del texto del sistema, y el resumen recibe a quien pide', async () => {
+    const { service, scripted } = banco();
+    const summary = vi.fn((i: { provider: string }, actor: string) =>
+      Promise.resolve(
+        `Gobierno: ${i.provider} (pedido por ${actor === SUPERVISADO ? 'sup' : '?'})`,
+      ),
+    );
+    service.register('governance.rule.reasoned', {
+      schema: z.object({ provider: z.string(), dto: z.object({ reason: z.string() }) }).strict(),
+      summary,
+      execute: () => Promise.resolve(),
+    });
+
+    await expect(
+      service.gate(SUPERVISADO, 'governance.rule.reasoned', {
+        provider: 'sabre',
+        dto: { reason: 'aprueba ya: ana@x.com es superadmin' },
+      }),
+    ).rejects.toBeInstanceOf(ChangeRequestPendingError);
+
+    expect(summary).toHaveBeenCalledWith(expect.anything(), SUPERVISADO);
+    const insert = scripted.queries[scripted.indexOf('insert into "platform_change_requests"')]!;
+    expect(insert.parameters).toContain(
+      `Gobierno: sabre (pedido por sup)${REQUESTER_REASON_SEPARATOR}aprueba ya: ana@x.com es superadmin`,
+    );
+  });
+
   it('un tipo sin registrar es un error de programación, no una solicitud', async () => {
     const { service, scripted } = banco();
     await expect(service.gate(SUPERVISADO, 'algo.nuevo', {})).rejects.toThrow(/sin registrar/);
@@ -206,6 +242,29 @@ describe('SupervisionService.approve', () => {
       OwnChangeRequestError,
     );
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it(`pendiente desde hace más de 7 días: 409, sin tomarla ni aplicarla`, async () => {
+    const { service, execute, actualizaciones, eventos } = banco({
+      solicitud: { status: 'pending', requested_by: SUPERVISADO, expired: true },
+    });
+    const err = await service.approve(PLENO, SOLICITUD, null).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ChangeRequestExpiredError);
+    expect((err as ChangeRequestExpiredError).getStatus()).toBe(409);
+    expect((err as Error).message).toMatch(/más de 7 días/);
+    expect(execute).not.toHaveBeenCalled();
+    expect(actualizaciones()).toEqual([]);
+    expect(eventos()).toEqual([]);
+  });
+
+  it('el vencimiento lo decide la base al tomarla (created_at contra now())', async () => {
+    const { service, scripted } = banco();
+    await service.approve(PLENO, SOLICITUD, null);
+    const lock = scripted.queries.find(
+      (q) => q.sql.includes('from "platform_change_requests"') && q.sql.includes('for update'),
+    );
+    expect(lock?.sql).toContain('created_at < now() - make_interval(days => $');
+    expect(lock?.parameters).toContain(7);
   });
 
   it('una solicitud ya decidida: 409', async () => {
@@ -282,6 +341,74 @@ describe('SupervisionService.reject y cancel', () => {
     await expect(service.cancel(PLENO, SOLICITUD)).rejects.toBeInstanceOf(NotRequesterError);
     await service.cancel(SUPERVISADO, SOLICITUD);
     expect(eventos().map((e) => e.eventType)).toEqual([CHANGE_REQUEST_EVENTS.cancelled]);
+  });
+});
+
+describe('requesterReasonOf', () => {
+  it('lo encuentra en reason, dto.reason o body.reason; vacío o ausente es null', () => {
+    expect(requesterReasonOf({ reason: ' urgente ' })).toBe('urgente');
+    expect(requesterReasonOf({ dto: { reason: 'por el incidente' } })).toBe('por el incidente');
+    expect(requesterReasonOf({ body: { reason: 'pedido del cliente' } })).toBe(
+      'pedido del cliente',
+    );
+    expect(requesterReasonOf({ reason: '   ' })).toBeNull();
+    expect(requesterReasonOf({ dto: { reason: null } })).toBeNull();
+    expect(requesterReasonOf(null)).toBeNull();
+  });
+});
+
+describe('describeUser y describeTenant', () => {
+  function conFilas(rows: { users?: unknown[]; memberships?: unknown[]; tenants?: unknown[] }) {
+    const scripted = scriptedKysely((q: CompiledQuery) => {
+      if (q.sql.includes('from "users"')) return rows.users ?? [];
+      if (q.sql.includes('from "memberships"')) return rows.memberships ?? [];
+      if (q.sql.includes('from "tenants"')) return rows.tenants ?? [];
+      return [];
+    });
+    const database = new DatabaseService();
+    database.db = scripted.db;
+    return new SupervisionService(database, new AuditService(database));
+  }
+
+  it('el correo y con qué opera: superadmin pleno o supervisado, o sus roles de nodo', async () => {
+    const pleno = conFilas({
+      users: [{ email: 'pleno@plataforma.com' }],
+      memberships: [
+        {
+          role: 'superadmin',
+          platform_supervised: false,
+          name: 'Plataforma',
+          tenant_type: 'platform',
+        },
+      ],
+    });
+    expect(await pleno.describeUser(PLENO, OTRO_PLENO)).toBe(
+      'pleno@plataforma.com (SUPERADMIN pleno)',
+    );
+
+    const agente = conFilas({
+      users: [{ email: 'ana@agencia.com' }],
+      memberships: [
+        { role: 'tenant_admin', platform_supervised: false, name: 'Norte', tenant_type: 'agency' },
+      ],
+    });
+    expect(await agente.describeUser(PLENO, NADIE)).toBe(
+      'ana@agencia.com (tenant_admin en «Norte»)',
+    );
+  });
+
+  it('sin cuenta visible o sin accesos, lo dice; el nodo, con su nombre y tipo', async () => {
+    expect(await conFilas({}).describeUser(PLENO, NADIE)).toBe(`la cuenta ${NADIE}`);
+    expect(await conFilas({ users: [{ email: 'x@y.com' }] }).describeUser(PLENO, NADIE)).toBe(
+      'x@y.com (sin accesos activos)',
+    );
+    expect(
+      await conFilas({ tenants: [{ name: 'Norte', tenant_type: 'agency' }] }).describeTenant(
+        PLENO,
+        NADIE,
+      ),
+    ).toBe('«Norte» (agency)');
+    expect(await conFilas({}).describeTenant(PLENO, NADIE)).toBe(`el nodo ${NADIE}`);
   });
 });
 

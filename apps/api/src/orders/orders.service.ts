@@ -274,9 +274,6 @@ function fareSelectionChanged(before: Offer, after: Offer): boolean {
  */
 const PENDING_CANCEL_CONSTRAINT = 'uq_order_operations_pending_cancel';
 
-/** Estados que un pago exitoso puede dejar en la orden. Cualquier otro valor cae a `confirmed`. */
-const PAY_RESULT_STATUSES: readonly OrderStatus[] = ['confirmed', 'ticketed'];
-
 /** Quién espera una cancelación: una persona en el panel o un job. */
 type CancelRequestPurpose = NonNullable<HotelCancelRequestOptions['purpose']>;
 
@@ -756,6 +753,20 @@ export class OrdersService {
       order = await this.settleCreateIntent(tenantId, intent, verifiedDto, created);
     } catch {
       order = undefined;
+    }
+
+    const repriced = repricedAtCreate(verifiedDto.offer, created.result.repricedTotal);
+    if (order !== undefined && repriced.change) {
+      await this.audit
+        .emit({
+          eventType: ORDER_EVENTS.repricedAtCreate,
+          tenantId,
+          actorUserId: userId,
+          aggregateType: 'order',
+          aggregateId: intent.id,
+          payload: { provider: providerCode, ...repriced.change },
+        })
+        .catch(() => undefined);
     }
 
     if (order === undefined) {
@@ -1444,15 +1455,16 @@ export class OrdersService {
     dto: CreateOrderDto,
     created: CreatedOrderResult,
   ): Promise<OrderRow | undefined> {
+    const priced = repricedAtCreate(dto.offer, created.result.repricedTotal);
     return this.intents.settle(tenantId, intent.id, {
       status: ORDER_STATUS_BY_OUTCOME[created.result.outcome],
       providerOrderId: created.result.pnr ?? created.result.orderId ?? null,
       // Lista BLANCA del adapter (o la nuestra si no la ofrece). Nunca un volcado.
       providerRaw: created.providerRaw,
       errorMessage: summarizeIssues(created.result.issues),
-      selectedOffer: dto.offer,
+      selectedOffer: priced.offer,
       searchCriteria: dto.searchCriteria,
-      totalAmountMinor: dto.offer.pricing?.finalMinor ?? dto.offer.total.amountMinor,
+      totalAmountMinor: priced.totalAmountMinor,
       currency: dto.offer.total.currency,
     });
   }
@@ -3212,7 +3224,9 @@ export class OrdersService {
       throw new ConflictException(PAY_IN_DOUBT_MESSAGE);
     }
 
-    const inProcess = result.success && !PAY_RESULT_STATUSES.includes(result.status as OrderStatus);
+    // Pagada es sólo la que vuelve emitida. LATAM contesta `OPENED` («el pago sigue en proceso») y
+    // el ACL lo lee como `confirmed`: tomarlo por pagado dejaba ofrecer «Pagar» otra vez.
+    const inProcess = result.success && result.status !== 'ticketed';
     await this.settlePayment(
       tenantId,
       operationId,
@@ -3224,7 +3238,7 @@ export class OrdersService {
     if (result.success && !inProcess) {
       // Sólo un estado de la plataforma entra en `orders.status`. El de LATAM llegaba tal cual
       // (`CLOSED`) y una orden emitida quedaba, para todo lo demás, «sin emitir».
-      const status = result.status as OrderStatus;
+      const status: OrderStatus = 'ticketed';
       await this.db.withTenant(tenantId, async (trx) => {
         // Sólo sobre la confirmada que se pagó: nunca revive una cancelada ni baja una emitida.
         await trx
@@ -3337,6 +3351,54 @@ function payOutcomeOf(result: unknown): string {
       : result;
   const outcome = (parsed as { outcome?: unknown } | null)?.outcome;
   return typeof outcome === 'string' ? outcome : '';
+}
+
+/**
+ * La oferta y el total de venta que guarda una orden que el proveedor confirmó a otro precio (LATAM
+ * 70K). El total del proveedor pasa a ser el nuevo —es el que se le paga— y el de venta se corre en
+ * la misma diferencia: el margen de la red no cambia, el cliente paga lo que subió o bajó la tarifa.
+ * Sin total nuevo, o en otra moneda, la orden guarda lo cotizado.
+ */
+export function repricedAtCreate(
+  offer: CreateOrderDto['offer'],
+  repricedTotal: { amountMinor: number; currency: string } | undefined,
+): {
+  offer: CreateOrderDto['offer'];
+  totalAmountMinor: number;
+  change?: { currency: string; fromMinor: number; toMinor: number };
+} {
+  const quotedSale = offer.pricing?.finalMinor ?? offer.total.amountMinor;
+  if (
+    repricedTotal === undefined ||
+    repricedTotal.currency !== offer.total.currency ||
+    repricedTotal.amountMinor === offer.total.amountMinor
+  ) {
+    return { offer, totalAmountMinor: quotedSale };
+  }
+  const delta = repricedTotal.amountMinor - offer.total.amountMinor;
+  const sale = Math.max(0, quotedSale + delta);
+  return {
+    offer: {
+      ...offer,
+      total: { ...offer.total, amountMinor: repricedTotal.amountMinor },
+      // El costo y el precio de venta se corren igual; el margen propio queda como estaba.
+      ...(offer.pricing
+        ? {
+            pricing: {
+              ...offer.pricing,
+              costMinor: offer.pricing.costMinor + delta,
+              finalMinor: sale,
+            },
+          }
+        : {}),
+    },
+    totalAmountMinor: sale,
+    change: {
+      currency: repricedTotal.currency,
+      fromMinor: offer.total.amountMinor,
+      toMinor: repricedTotal.amountMinor,
+    },
+  };
 }
 
 /** Cuánto bloquea un pago sin confirmar antes de dejar intentar otra vez. */

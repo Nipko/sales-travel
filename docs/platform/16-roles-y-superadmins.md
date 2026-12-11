@@ -90,6 +90,14 @@ gestión de personas ([15](./15-gestion-de-usuarios.md)).
 - **Defensa en profundidad:** la RLS de `platform_change_requests` (0092) deja leer a cualquier
   superadmin, pedir sólo a nombre propio y decidir sólo a un pleno (`is_platform_full_superadmin()`); un
   CHECK impide que la decida quien la pidió.
+- **Solicitudes con fecha y contexto (2026-12-11, CAMP-128..131):** una solicitud de más de 7 días no
+  se aprueba (409 `CHANGE_REQUEST_EXPIRED`); las pendientes de quien pierde el acceso de superadmin o
+  queda suspendido se cancelan solas (0113, triggers); «quitar el apagado de emergencia» guarda cuál
+  estaba activo y no borra uno nuevo (409 `KILL_SWITCH_CHANGED`). El resumen nombra la cuenta (correo y
+  rol) y el nodo, y el motivo del solicitante va aparte, tras «· Motivo del solicitante:».
+- **Soporte sobre cuentas de plataforma:** resetear 2FA, forzar clave, cerrar sesiones, desbloquear,
+  liberar el puesto o cerrar una sesión de alguien con rol de plataforma no se hace desde las rutas de
+  soporte de un nodo (403 `PlatformRoleManagedElsewhereError`): se gestiona desde Superadmins.
 
 ## 4. Auditoría de lo que hace la plataforma
 

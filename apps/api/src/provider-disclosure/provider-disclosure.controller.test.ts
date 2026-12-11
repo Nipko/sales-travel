@@ -1,4 +1,5 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import { describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../audit/audit.service.js';
 import type { NetworkService } from '../network/network.service.js';
@@ -90,6 +91,24 @@ describe('PATCH /provider-disclosure', () => {
         actorUserId: 'u1',
         payload: { own: true, effective: false },
       }),
+    );
+  });
+});
+
+describe('GET /provider-disclosure: el tenantId de la query', () => {
+  it('un tenantId que no es uuid es 400 (antes, un 500 en `::uuid`); sin él, el 403 del handler', async () => {
+    const args = Reflect.getMetadata(
+      ROUTE_ARGS_METADATA,
+      ProviderDisclosureController,
+      'get',
+    ) as Record<string, { data?: string; pipes: Array<{ transform: (v: unknown) => unknown }> }>;
+    const [pipe] = Object.values(args).find((a) => a.data === 'tenantId')!.pipes;
+
+    expect(() => pipe!.transform('no-es-uuid')).toThrow(BadRequestException);
+    expect(pipe!.transform(TENANT.toUpperCase())).toBe(TENANT);
+    expect(pipe!.transform(undefined)).toBeUndefined();
+    await expect(banco().controller.get('u1', undefined)).rejects.toBeInstanceOf(
+      ForbiddenException,
     );
   });
 });

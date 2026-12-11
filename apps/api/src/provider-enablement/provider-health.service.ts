@@ -135,13 +135,23 @@ export class ProviderHealthService {
     actorUserId: string,
     providerCode: string,
     reason: string | null,
+    expectedSetAt?: string | null,
   ): Promise<ProviderHealthView> {
     this.enablement.provider(providerCode);
-    const removed = await this.killSwitches.clear(actorUserId, providerCode, reason);
+    const removed = await this.killSwitches.clear(actorUserId, providerCode, reason, expectedSetAt);
     if (removed === undefined && killLevel(providerCode) !== undefined) {
       throw new KillSwitchFromEnvError();
     }
     return this.viewOf(actorUserId, providerCode);
+  }
+
+  /**
+   * El `setAt` (ISO) del apagado del panel vigente, o `null`. Relee la tabla antes: la copia en
+   * memoria puede llevar hasta una relectura de atraso y otra réplica pudo cambiarlo.
+   */
+  async activeKillSwitchSetAt(providerCode: string): Promise<string | null> {
+    await this.killSwitches.refresh();
+    return this.killSwitches.active(providerCode)?.setAt.toISOString() ?? null;
   }
 
   /**

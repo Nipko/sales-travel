@@ -8,6 +8,7 @@ import {
   KILL_SWITCH_CLEARED_EVENT,
   KILL_SWITCH_REFRESH_MS,
   KILL_SWITCH_SET_EVENT,
+  KillSwitchChangedError,
   KillSwitchStore,
   type PanelKillSwitch,
 } from './kill-switch.store.js';
@@ -294,6 +295,33 @@ describe('KillSwitchStore', () => {
           },
         },
       ]);
+    });
+
+    it('una solicitud aprobada levanta sólo el apagado que había al pedirla: si cambió, 409', async () => {
+      const antes = apagado();
+      for (const esperado of ['2026-10-13T11:00:00.000Z', null]) {
+        const { store, audit } = montar({ lock: fila(antes), deleted: 1 });
+        const err = await store
+          .clear(SUPERADMIN, 'tbo-hotels', null, esperado)
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(KillSwitchChangedError);
+        expect((err as KillSwitchChangedError).getStatus()).toBe(409);
+        expect(audit.events).toEqual([]);
+      }
+      // Lo levantaron (o venció) entre pedir y aprobar: tampoco.
+      const { store } = montar({});
+      await expect(
+        store.clear(SUPERADMIN, 'tbo-hotels', null, '2026-10-13T12:00:00.000Z'),
+      ).rejects.toBeInstanceOf(KillSwitchChangedError);
+    });
+
+    it('con el mismo apagado que al pedirla, lo levanta', async () => {
+      const antes = apagado();
+      const { store, audit } = montar({ lock: fila(antes), deleted: 1 });
+      await expect(
+        store.clear(SUPERADMIN, 'tbo-hotels', null, '2026-10-13T12:00:00.000Z'),
+      ).resolves.toEqual(antes);
+      expect(audit.events).toHaveLength(1);
     });
 
     it('levantar sin apagado vigente (o vencido) no escribe ni audita', async () => {

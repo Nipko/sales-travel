@@ -32,6 +32,8 @@ import { QuotationsService, type CreateQuotationDto } from './quotations.service
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { SalesOperation } from '../auth/decorators/sales-operation.decorator.js';
 import { SELLING_ROLES } from '../auth/roles.js';
+import { SellerRateLimit } from '../throttler/seller-rate-limit.guard.js';
+import { assertQuotationSendable } from './quotation-status.js';
 
 @Roles(...SELLING_ROLES)
 @Controller('quotations')
@@ -48,6 +50,10 @@ export class QuotationsController {
   @SalesOperation()
   @Post(':id/send-email')
   @HttpCode(200)
+  // Cada envío es un correo real desde el email de la agencia: sin tope, un vendedor (o un script
+  // con su sesión) quemaba la reputación del remitente. Por vendedor y no por IP: el panel llama
+  // desde su servidor y todos llegan con la misma IP.
+  @SellerRateLimit({ bucket: 'quotations-send-email', limit: 10, ttlMs: 60_000 })
   async sendEmail(
     @CurrentUser() userId: string | undefined,
     @Param('id') id: string,
@@ -56,6 +62,7 @@ export class QuotationsController {
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.quotations.findById(tenantId, id);
     if (!row) throw new NotFoundException();
+    assertQuotationSendable(row);
     if (!row.customer_email) {
       throw new BadRequestException('La cotización no tiene email de cliente. Guárdalo primero.');
     }

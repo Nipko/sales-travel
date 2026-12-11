@@ -85,6 +85,24 @@ export class ChangeRequestNotPendingError extends ConflictException {
   }
 }
 
+/** Días que una solicitud pendiente se puede aprobar. */
+export const CHANGE_REQUEST_TTL_DAYS = 7;
+
+/**
+ * Pendiente desde hace más de {@link CHANGE_REQUEST_TTL_DAYS} días: se aplicaría sobre un estado que
+ * quien la pidió ya no vio. 409; se rechaza y se pide de nuevo.
+ */
+export class ChangeRequestExpiredError extends ConflictException {
+  readonly reason = 'CHANGE_REQUEST_EXPIRED';
+
+  constructor() {
+    super(
+      `Esta solicitud tiene más de ${CHANGE_REQUEST_TTL_DAYS} días y ya no se puede aprobar: recházala y, si el cambio sigue haciendo falta, que la pidan de nuevo.`,
+    );
+    this.name = 'ChangeRequestExpiredError';
+  }
+}
+
 /** Nadie aprueba ni rechaza lo que pidió. 403. */
 export class OwnChangeRequestError extends ForbiddenException {
   readonly reason = 'OWN_CHANGE_REQUEST';

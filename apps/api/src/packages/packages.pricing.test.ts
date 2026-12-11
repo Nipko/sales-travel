@@ -1,7 +1,11 @@
 import { ConflictException } from '@nestjs/common';
 import { describe, expect, it } from 'vitest';
 import type { ApplicableRule } from '../pricing/pricing.service.js';
-import { CreatePackageSchema, UpdatePackageSchema } from './packages.schemas.js';
+import {
+  AddPackageItemSchema,
+  CreatePackageSchema,
+  UpdatePackageSchema,
+} from './packages.schemas.js';
 import { assertSameCurrency, priceItem } from './packages.service.js';
 
 const TENANT = '00000000-0000-4000-8000-000000000001';
@@ -84,7 +88,7 @@ describe('CreatePackageSchema', () => {
           baseFareMinor: 25_000_000,
           taxesMinor: 0,
           currency: 'COP',
-          rawDetails: { title: 'Tour Islas del Rosario' },
+          rawDetails: { kind: 'manual', title: 'Tour Islas del Rosario' },
         },
       ],
     });
@@ -101,11 +105,43 @@ describe('CreatePackageSchema', () => {
           providerItemId: 'x',
           baseFareMinor: 1,
           taxesMinor: 0,
-          rawDetails: { blob: 'x'.repeat(70 * 1024) },
+          rawDetails: { kind: 'hotel', blob: 'x'.repeat(70 * 1024) },
         },
       ],
     });
     expect(parsed.success).toBe(false);
+  });
+
+  it.each([
+    ['sin detalle', undefined],
+    ['detalle vacío', {}],
+    ['kind que el panel no muestra', { kind: 'assistance' }],
+  ])('rechaza un servicio %s: el total lo sumaría y la cotización no lo listaría', (_c, raw) => {
+    const parsed = AddPackageItemSchema.safeParse({
+      vertical: 'other',
+      providerName: 'manual',
+      providerItemId: 'manual-1',
+      baseFareMinor: 1,
+      taxesMinor: 0,
+      ...(raw === undefined ? {} : { rawDetails: raw }),
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toMatch(/falta el detalle del servicio/);
+  });
+
+  it('conserva el resto del snapshot', () => {
+    const parsed = AddPackageItemSchema.safeParse({
+      vertical: 'flights',
+      providerName: 'sabre',
+      providerItemId: 'o-1',
+      baseFareMinor: 1,
+      taxesMinor: 0,
+      rawDetails: { kind: 'flight', itineraries: [{ segments: [] }] },
+    });
+    expect(parsed.success && parsed.data.rawDetails).toMatchObject({
+      kind: 'flight',
+      itineraries: [{ segments: [] }],
+    });
   });
 });
 

@@ -99,7 +99,12 @@ import {
   type CreateOrderResponseBody,
 } from './create-order-reconciliation';
 import { createOrderFundingView } from './create-order-funding';
-import { quotationStatusActions, type QuotationStatusAction } from './quotation-status-actions';
+import {
+  quotationStatusActions,
+  sendEmailFailureText,
+  statusAfterEmailSent,
+  type QuotationStatusAction,
+} from './quotation-status-actions';
 import { SeatMapSheet } from './seat-map-sheet';
 import {
   seatOutcomeMessages,
@@ -506,8 +511,13 @@ export default function QuotationDetailPage() {
       }
       const data = read.data ?? {};
       if (!res.ok) {
-        setEmailResult({ ok: false, text: data.error ?? data.message ?? 'No se pudo enviar.' });
+        setEmailResult({ ok: false, text: sendEmailFailureText(data) });
         return;
+      }
+      if (data.sent) {
+        setQuotation((latest) =>
+          latest === null ? latest : { ...latest, status: statusAfterEmailSent(latest.status) },
+        );
       }
       setEmailResult(
         data.sent

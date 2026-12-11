@@ -65,11 +65,12 @@ const AssignProfileInput = z
   .object({ tenantId: UuidParamSchema, dto: AssignProfileSchema })
   .strict();
 
-function ruleTarget(dto: SetRuleDto): string {
+/** Sin el motivo: lo agrega la supervisión, separado del texto del sistema. */
+function ruleTarget(dto: SetRuleDto, tenantLabel: string | null): string {
   const item = dto.method === '' ? dto.provider : `${dto.provider}.${dto.method}`;
-  const scope = dto.tenantId === null ? 'global' : `nodo ${dto.tenantId}`;
+  const scope = tenantLabel === null ? 'global' : `nodo ${tenantLabel}`;
   const action = dto.enabled === null ? 'quitar la regla' : dto.enabled ? 'encender' : 'apagar';
-  return `Gobierno: ${action} ${item} (${scope})${dto.reason ? ` — ${dto.reason}` : ''}`;
+  return `Gobierno: ${action} ${item} (${scope})`;
 }
 
 /**
@@ -121,15 +122,21 @@ export class GovernanceController implements OnModuleInit {
     });
     this.supervision.register(k.assignProfile, {
       schema: AssignProfileInput,
-      summary: (i) =>
-        i.dto.profileId === null
-          ? `Gobierno: quitarle el perfil al nodo ${i.tenantId}`
-          : `Gobierno: asignar el perfil ${i.dto.profileId} al nodo ${i.tenantId}`,
+      summary: async (i, actor) => {
+        const node = await this.supervision.describeTenant(actor, i.tenantId);
+        return i.dto.profileId === null
+          ? `Gobierno: quitarle el perfil al nodo ${node}`
+          : `Gobierno: asignar el perfil ${i.dto.profileId} al nodo ${node}`;
+      },
       execute: (actor, i) => this.governance.assignProfile(actor, i.tenantId, i.dto.profileId),
     });
     this.supervision.register(k.setRule, {
       schema: SetRuleSchema,
-      summary: ruleTarget,
+      summary: async (dto, actor) =>
+        ruleTarget(
+          dto,
+          dto.tenantId === null ? null : await this.supervision.describeTenant(actor, dto.tenantId),
+        ),
       execute: (actor, dto) => this.applyRule(actor, dto),
     });
   }

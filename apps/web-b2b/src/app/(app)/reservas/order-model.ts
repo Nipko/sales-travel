@@ -1,3 +1,4 @@
+import { formatMoney } from '../../../lib/flight-format';
 import type { Offer } from '../cotizaciones/actions';
 import type { OrderCapabilities } from './order-capabilities';
 
@@ -117,14 +118,12 @@ export const PAX_TYPE_LABEL: Readonly<Record<string, string>> = {
   DRIVER: 'Conductor',
 };
 
-/** Montos de la lista: sin decimales, como siempre los mostró Reservas. */
+/**
+ * Montos de la lista con los decimales de su moneda: redondear a enteros mostraba USD 345,67 como
+ * «US$ 346», un monto que no es el que se cobra.
+ */
 export function formatOrderMoney(amountMinor: number, currency: string): string {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(amountMinor / 100);
+  return formatMoney(amountMinor, currency);
 }
 
 export function formatRelativeDate(iso: string, now: number = Date.now()): string {

@@ -357,19 +357,6 @@ export function ticketingDeadlineAlertEmailHtml(input: {
 
 // ───────────────────────── Reserva de hotel ─────────────────────────
 
-/**
- * El importe EXACTO, con sus centavos: el aviso de no reembolsable dice cuánto se pierde, y
- * `money` redondea a la unidad (US$ 321,34 saldría US$ 321).
- */
-function exactMoney(minor: number, currency: string): string {
-  return new Intl.NumberFormat('es-CO', {
-    style: 'currency',
-    currency: currency || 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(minor / 100);
-}
-
 /** "12 oct 2026", sin depender de la zona del servidor: la fecha de la estadía es de calendario. */
 function stayDate(iso: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
@@ -428,7 +415,9 @@ export function hotelOrderConfirmationEmailHtml(input: {
   const rooms = Array.isArray(obj(offer['roompack'])['rooms'])
     ? (obj(offer['roompack'])['rooms'] as unknown[]).map((r) => s(obj(r)['name'])).filter(Boolean)
     : [];
-  const price = exactMoney(input.totalAmount, input.currency);
+  // `money` ya respeta los decimales de la moneda: el aviso de no reembolsable dice cuánto se
+  // pierde con sus centavos en USD (US$ 321,34) y sin ,00 inventados en COP.
+  const price = money(input.totalAmount, input.currency);
   const guests = guestNames(input.passengers);
   const nonRefundable = hotelOrderIsNonRefundable(input.selectedOffer);
   const nonRefundableText = `Si la reserva se cancela, se modifica o el huésped no se presenta, se cobra el 100 % (${price}) y no hay reembolso.`;
