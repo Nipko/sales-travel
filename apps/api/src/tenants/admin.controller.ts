@@ -152,13 +152,13 @@ export class AdminController implements OnModuleInit {
   onModuleInit(): void {
     this.supervision.register(USER_STATUS_CHANGE_KIND, {
       schema: SetUserStatusSchema,
-      summary: (body) =>
-        `Usuarios: ${body.status === 'suspended' ? 'suspender' : 'reactivar'} la cuenta ${body.userId}`,
+      summary: async (body, actor) =>
+        `Usuarios: ${body.status === 'suspended' ? 'suspender' : 'reactivar'} la cuenta ${await this.supervision.describeUser(actor, body.userId)}`,
       execute: (actor, body) => this.setUserStatus(actor, body),
     });
     this.supervision.register(TENANT_CHANGE_KINDS.update, {
       schema: UpdateTenantInput,
-      summary: (i) =>
+      summary: async (i, actor) =>
         `Red: ${[
           i.body.status === undefined
             ? null
@@ -173,12 +173,13 @@ export class AdminController implements OnModuleInit {
               : 'quitar la marca de sucursal',
         ]
           .filter((x) => x !== null)
-          .join(', ')} el nodo ${i.tenantId}${i.body.reason ? ` — ${i.body.reason}` : ''}`,
+          .join(', ')} el nodo ${await this.supervision.describeTenant(actor, i.tenantId)}`,
       execute: (actor, i) => this.updateTenant(actor, i.tenantId, i.body),
     });
     this.supervision.register(TENANT_CHANGE_KINDS.move, {
       schema: MoveTenantInput,
-      summary: (i) => `Red: mover el nodo ${i.tenantId} bajo ${i.body.parentTenantId}`,
+      summary: async (i, actor) =>
+        `Red: mover el nodo ${await this.supervision.describeTenant(actor, i.tenantId)} bajo ${await this.supervision.describeTenant(actor, i.body.parentTenantId)}`,
       execute: (actor, i) => this.moveTenant(actor, i.tenantId, i.body),
     });
   }

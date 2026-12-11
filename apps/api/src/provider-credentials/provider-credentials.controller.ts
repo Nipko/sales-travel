@@ -13,6 +13,7 @@ import type { ProviderAccountStatus } from '../database/database.types.js';
 import { NetworkService } from '../network/network.service.js';
 import { SupervisedCredentialsError } from '../platform-admins/platform-admins.errors.js';
 import { SupervisionService } from '../platform-admins/supervision.service.js';
+import { TenantIdParamSchema } from '../tenants/dto.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { UpsertProviderAccountSchema } from './dto.js';
 import { accountReadiness, type ProviderAccountReadiness } from './provider-specs.js';
@@ -33,6 +34,12 @@ interface UpsertProviderAccountBody {
   isInheritable?: boolean;
   status?: ProviderAccountStatus;
 }
+
+/**
+ * El `tenantId` de la query: un uuid (400 si no lo es; antes llegaba a `::uuid` y era un 500). Sin él
+ * sigue siendo el 403 de siempre, que decide el handler.
+ */
+const TenantIdQuerySchema = TenantIdParamSchema.optional();
 
 /**
  * Gestión de credenciales BYOC por tenant. Sólo admins. El secreto NUNCA se
@@ -91,10 +98,10 @@ export class ProviderCredentialsController {
   @Get()
   async list(
     @CurrentUser() userId: string | undefined,
-    @Query('tenantId') tenantId: string,
+    @Query('tenantId', new ZodValidationPipe(TenantIdQuerySchema)) tenantId: string | undefined,
   ): Promise<{ accounts: SafeProviderAccount[] }> {
-    await this.assertCanManage(userId, tenantId);
-    const accounts = await this.service.listSafe(tenantId);
+    const node = await this.assertCanManage(userId, tenantId);
+    const accounts = await this.service.listSafe(node);
     return { accounts };
   }
 
@@ -109,7 +116,7 @@ export class ProviderCredentialsController {
   @Get('resolve')
   async resolve(
     @CurrentUser() userId: string | undefined,
-    @Query('tenantId') tenantId: string,
+    @Query('tenantId', new ZodValidationPipe(TenantIdQuerySchema)) tenantId: string | undefined,
     @Query('providerCode') providerCode: string,
   ): Promise<{
     id: string;
@@ -120,8 +127,8 @@ export class ProviderCredentialsController {
     readiness: ProviderAccountReadiness;
     missingRequiredFields: readonly string[];
   }> {
-    await this.assertCanManage(userId, tenantId);
-    const resolved = await this.service.resolve(tenantId, providerCode);
+    const node = await this.assertCanManage(userId, tenantId);
+    const resolved = await this.service.resolve(node, providerCode);
     const completeness = accountReadiness(
       resolved.providerCode,
       Object.entries(resolved.credentials)
@@ -146,10 +153,14 @@ export class ProviderCredentialsController {
    * dentro de su subárbol (su nodo admin o descendientes), o cualquiera si es superadmin.
    * Cierra el hueco previo donde cualquier admin podía escribir credenciales de cualquier tenant.
    */
-  private async assertCanManage(userId: string | undefined, tenantId: string): Promise<void> {
+  private async assertCanManage(
+    userId: string | undefined,
+    tenantId: string | undefined,
+  ): Promise<string> {
     if (!userId) throw new UnauthorizedException();
     if (!tenantId) throw new ForbiddenException('Falta el nodo (tenantId).');
     const ok = await this.network.canManageTenant(userId, tenantId);
     if (!ok) throw new ForbiddenException('No administras este nodo.');
+    return tenantId;
   }
 }

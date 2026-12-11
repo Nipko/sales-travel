@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
-import { canGrantRole, highestRole, PLATFORM_ROLES } from '../auth/roles.js';
+import { canGrantRole, highestRole, isPlatformRole, PLATFORM_ROLES } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import type {
   DB,
@@ -12,6 +12,7 @@ import type {
 } from '../database/database.types.js';
 import { SecurityNoticeService } from '../mail/security-notice.service.js';
 import { NetworkService } from '../network/network.service.js';
+import { PlatformRoleManagedElsewhereError } from '../platform-admins/platform-admins.errors.js';
 import { currentContext } from '../request-context/request-context.js';
 import {
   AdminSessionNotFoundError,
@@ -245,6 +246,8 @@ export class MemberDetailService {
    *   persona opera ahí (su membership activa en el nodo o en un ancestro, o un rol de plataforma).
    *   Es más estricto que liberar un puesto, que sólo pide administrar el nodo: acá se elige a una
    *   persona, no un puesto, y un admin no le corta la sesión a otro de su rango (doc 15).
+   * - Nadie, ni el superadmin, cierra desde acá la sesión de quien tiene un rol de plataforma (403
+   *   PLATFORM_ROLE_MANAGED_ELSEWHERE), como con su 2FA o su rol.
    *
    * La revocación y `auth.session.revoked_by_admin` van en una transacción. 404 si se cerró entre la
    * lectura y la revocación. Después del commit, la persona recibe el aviso `session_revoked` por el
@@ -275,9 +278,14 @@ export class MemberDetailService {
     }
     const sessionTenantId = session.tenant_id;
 
+    const targetRole = await this.roleOn(targetUserId, sessionTenantId);
+    // También para el superadmin: la sesión de un superadmin no se cierra como soporte de nodo (un
+    // supervisado se la cortaba a un pleno sin aprobación). Se gestiona en Plataforma → Superadmins.
+    if (targetRole !== undefined && isPlatformRole(targetRole)) {
+      throw new PlatformRoleManagedElsewhereError();
+    }
     if (routeRole !== 'superadmin') {
       const actorRole = await this.network.roleOver(actorUserId, sessionTenantId);
-      const targetRole = await this.roleOn(targetUserId, sessionTenantId);
       if (
         actorRole === undefined ||
         (targetRole !== undefined && !canGrantRole(actorRole, targetRole))

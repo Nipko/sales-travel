@@ -1,6 +1,7 @@
 import { Logger, NotFoundException } from '@nestjs/common';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { KillSwitchStore } from '../provider-enablement/kill-switch.store.js';
+import { BreakerRejectionError } from '../search/circuit-breaker.service.js';
 import { FlightProviderRegistry } from './flight-provider.registry.js';
 import {
   PLATFORM_DISABLED_TEXT,
@@ -567,6 +568,69 @@ describe('FlightProviderRegistry', () => {
           conPanel('sales'),
         );
         await expect(r.byCode(TENANT, 'alfa-air')).resolves.toMatchObject({ code: 'alfa-air' });
+      });
+
+      it.each(['all', 'sales'] as const)(
+        '`forOrderSale`: el del panel (%s) corta la emisión de una orden, sin bóveda ni habilitación',
+        async (level) => {
+          const stub = new StubProviderFactory({ code: 'alfa-air' });
+          const { port, decisionFor } = flags(false);
+          const r = new FlightProviderRegistry([stub], port, conPanel(level));
+
+          const err = await r
+            .forOrderSale(TENANT, { orderId: 'o-1', provider: 'alfa-air', providerAccountId: null })
+            .catch((e: unknown) => e);
+
+          expect(err).toBeInstanceOf(ProviderDisabledByPlatformError);
+          expect((err as Error).message).toContain('apagado temporalmente por la plataforma');
+          expect(stub.resolveCalls).toEqual([]);
+          expect(decisionFor).not.toHaveBeenCalled();
+        },
+      );
+
+      it('`forOrderSale`: el de la variable (`código:ventas`) también', async () => {
+        vi.stubEnv('PROVIDERS_DISABLED', 'alfa-air:ventas');
+        const stub = new StubProviderFactory({ code: 'alfa-air' });
+        const r = registry([stub]);
+
+        await expect(
+          r.forOrderSale(TENANT, { orderId: 'o-1', provider: 'alfa-air', providerAccountId: null }),
+        ).rejects.toBeInstanceOf(ProviderDisabledByPlatformError);
+        expect(stub.resolveCalls).toEqual([]);
+      });
+
+      it('`forOrder` (post-venta): con `sales` sigue; con `all` es el 503 del breaker, sin bóveda', async () => {
+        const ventas = new FlightProviderRegistry(
+          [new StubProviderFactory({ code: 'alfa-air' })],
+          flags(false).port,
+          conPanel('sales'),
+        );
+        await expect(
+          ventas.forOrder(TENANT, {
+            orderId: 'o-1',
+            provider: 'alfa-air',
+            providerAccountId: null,
+          }),
+        ).resolves.toMatchObject({ code: 'alfa-air' });
+
+        const stub = new StubProviderFactory({ code: 'alfa-air' });
+        const todo = new FlightProviderRegistry([stub], flags(false).port, conPanel('all'));
+        const err = await todo
+          .forOrder(TENANT, { orderId: 'o-1', provider: 'alfa-air', providerAccountId: 'acc-1' })
+          .catch((e: unknown) => e);
+        expect(err).toBeInstanceOf(BreakerRejectionError);
+        expect((err as BreakerRejectionError).reason).toBe('kill-switch');
+        expect((err as BreakerRejectionError).getStatus()).toBe(503);
+        expect(stub.resolveCalls).toEqual([]);
+      });
+
+      it('`forOrder`: el de la variable sin sufijo apaga todo, también la post-venta', async () => {
+        vi.stubEnv('PROVIDERS_DISABLED', 'alfa-air');
+        const r = registry([new StubProviderFactory({ code: 'alfa-air' })]);
+
+        await expect(
+          r.forOrder(TENANT, { orderId: 'o-1', provider: 'alfa-air', providerAccountId: null }),
+        ).rejects.toBeInstanceOf(BreakerRejectionError);
       });
 
       it('sin apagado, la venta sigue', async () => {

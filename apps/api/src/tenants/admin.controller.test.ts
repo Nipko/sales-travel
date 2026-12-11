@@ -14,6 +14,7 @@ import type { DatabaseService } from '../database/database.service.js';
 import type { MembershipStatus, Role, UserStatus } from '../database/database.types.js';
 import type { SecurityNoticeService } from '../mail/security-notice.service.js';
 import type { NetworkService } from '../network/network.service.js';
+import { PlatformRoleManagedElsewhereError } from '../platform-admins/platform-admins.errors.js';
 import { requestContextStorage, type RequestContext } from '../request-context/request-context.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { AdminController } from './admin.controller.js';
@@ -1325,7 +1326,10 @@ describe('SeatsController y MemberSupportController: sin sesión no llegan al se
       sendPasswordReset: vi.fn(),
       unlock: vi.fn(),
     };
-    const seatsCtl = new SeatsController(seats as unknown as SeatsService);
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
     const supportCtl = new MemberSupportController(support as unknown as MemberSupportService);
 
     await expect(seatsCtl.view(undefined, NODO)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -1351,15 +1355,40 @@ describe('SeatsController y MemberSupportController: sin sesión no llegan al se
 
   it('con sesión, el actor y los ids de la ruta llegan tal cual', async () => {
     const seats = {
-      view: vi.fn(() => Promise.resolve({})),
+      view: vi.fn(() => Promise.resolve({ sessions: [] })),
       release: vi.fn(() => Promise.resolve({ ok: true })),
     };
-    const seatsCtl = new SeatsController(seats as unknown as SeatsService);
+    const support = { assertNotPlatformAdmin: vi.fn(() => Promise.resolve()) };
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
 
     await seatsCtl.view(ACTOR, NODO);
     await seatsCtl.release(ACTOR, NODO, OTRO);
     expect(seats.view).toHaveBeenCalledWith(ACTOR, NODO);
     expect(seats.release).toHaveBeenCalledWith(ACTOR, NODO, OTRO);
+  });
+
+  it('liberar el puesto de un superadmin: 403 sin llegar a release', async () => {
+    const SUPER = '77777777-7777-4777-8777-777777777777';
+    const seats = {
+      view: vi.fn(() => Promise.resolve({ sessions: [{ sessionId: OTRO, userId: SUPER }] })),
+      release: vi.fn(() => Promise.resolve({ ok: true })),
+    };
+    const support = {
+      assertNotPlatformAdmin: vi.fn(() => Promise.reject(new PlatformRoleManagedElsewhereError())),
+    };
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
+
+    await expect(seatsCtl.release(ACTOR, NODO, OTRO)).rejects.toBeInstanceOf(
+      PlatformRoleManagedElsewhereError,
+    );
+    expect(support.assertNotPlatformAdmin).toHaveBeenCalledWith(SUPER);
+    expect(seats.release).not.toHaveBeenCalled();
   });
 
   it('enviar el enlace y desbloquear: el actor y los ids llegan tal cual, la respuesta también', async () => {

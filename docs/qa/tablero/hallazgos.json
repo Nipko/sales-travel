@@ -1955,8 +1955,8 @@
   "que": "LATAM recotiza al crear (aviso 70K) y la orden guardaba el precio viejo",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "confirmado",
-  "nota": "⬜ el ACL ya trae el total nuevo; falta usarlo en la orden",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2147,6 +2147,196 @@
   "casos": "",
   "estado": "en_vps",
   "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-128",
+  "gravedad": "Alta",
+  "que": "Un superadmin supervisado podía resetear la 2FA, forzar clave, cerrar sesiones o desbloquear a un superadmin pleno sin aprobación (rutas de soporte, sesión suelta y liberar puesto)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-129",
+  "gravedad": "Alta",
+  "que": "El apagado de emergencia de un proveedor no frenaba la emisión ni la venta de servicios; en nivel «todo», tampoco la post-venta",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-130",
+  "gravedad": "Media",
+  "que": "Cambios pedidos por un supervisado: se aprobaban sobre el estado actual (un «quitar apagado» viejo borraba el de otro incidente), no vencían y seguían vivos si el pedido perdía el acceso (0113)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-131",
+  "gravedad": "Media",
+  "que": "Quien aprueba veía sólo UUIDs y el motivo libre mezclado con el texto del sistema",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-132",
+  "gravedad": "Mejora",
+  "que": "tenantId que no es UUID en divulgación y credenciales: error 500",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-133",
+  "gravedad": "Media",
+  "que": "Cada pedido anónimo consultaba la base por el dominio antes del límite de peticiones, sin usar el resultado (y marcaba fallos de ingreso con otra agencia)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-134",
+  "gravedad": "Media",
+  "que": "Se podía enviar por correo una cotización cancelada, rechazada, vencida o reservada, con «responde para confirmar»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-135",
+  "gravedad": "Mejora",
+  "que": "Enviar cotización sin límite por vendedor y con textos sin tope en asunto y cuerpo",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-136",
+  "gravedad": "Mejora",
+  "que": "Subir logo o favicon sin límite de peticiones",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-137",
+  "gravedad": "Mejora",
+  "que": "Correo de hotel en COP con «,00»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-138",
+  "gravedad": "Mejora",
+  "que": "Un ítem de paquete sin detalle sumaba al total y no salía en el documento",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-139",
+  "gravedad": "Alta",
+  "que": "Pago de LATAM «en proceso» se mostraba como pagado y se podía pagar otra vez",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-140",
+  "gravedad": "Media",
+  "que": "«Más tarifas» que llegaban tarde se mezclaban en otra búsqueda u otro vuelo de ida",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-141",
+  "gravedad": "Media",
+  "que": "Tras enviar la cotización por correo seguía «Borrador» y sin «Marcar aceptada / rechazada»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-142",
+  "gravedad": "Media",
+  "que": "«Pagar / Emitir» en reservas pendientes; el diálogo culpaba a la red de no tener formas de pago",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-143",
+  "gravedad": "Media",
+  "que": "Servicios y recotización mostraban «no hay» cuando el API fallaba",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-144",
+  "gravedad": "Mejora",
+  "que": "Cotizaciones guardadas: una carga fallida se veía como lista vacía",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-145",
+  "gravedad": "Mejora",
+  "que": "Totales de reservas y cotizaciones redondeados a enteros también en USD, BRL y PEN",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-146",
+  "gravedad": "Mejora",
+  "que": "Sin 2FA reciente para credenciales de proveedor, encendido de proveedores, gobierno y depósitos de cartera; un supervisado puede fondear carteras",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
   "fecha": "2026-12-11"
  }
 ]

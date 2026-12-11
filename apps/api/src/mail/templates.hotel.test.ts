@@ -96,6 +96,18 @@ describe('hotelOrderConfirmationEmailHtml', () => {
     expect(mail.text).toMatch(/Total: US\$\s?321,34/);
   });
 
+  it('en COP sale sin decimales, como en el panel y en el correo de vuelo', () => {
+    const mail = hotelOrderConfirmationEmailHtml({
+      ...BASE,
+      totalAmount: 123_456_700,
+      currency: 'COP',
+      selectedOffer: { nonRefundable: { reason: 'declared' } },
+    });
+    expect(mail.html).toMatch(/se cobra el 100 % \(\$\s?1\.234\.567\)/);
+    expect(mail.text).toMatch(/Total: \$\s?1\.234\.567(?!,)/);
+    expect(mail.html).not.toContain('1.234.567,00');
+  });
+
   it('una fecha que no es de calendario sale tal cual', () => {
     const mail = hotelOrderConfirmationEmailHtml({
       ...BASE,

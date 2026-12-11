@@ -450,7 +450,6 @@ describe('MemberDetailService.revokeSession', () => {
     ['tenant_admin', 'tenant_admin'],
     ['tenant_admin', 'consolidator_admin'],
     ['admin', 'agency_admin'],
-    ['consolidator_admin', 'superadmin'],
   ])('un %s no cierra la sesión de un %s: 403 y no se revoca', async (actorRole, targetRole) => {
     const { service, ran, audit } = banco({
       routeRole: actorRole,
@@ -499,17 +498,33 @@ describe('MemberDetailService.revokeSession', () => {
   });
 
   it('el superadmin no pasa por el rango', async () => {
-    const { service, network, contexts, ran } = banco({
+    const { service, network, ran } = banco({
       routeRole: 'superadmin',
       rows: { rolDelObjetivo: [{ role: 'consolidator_admin' }] },
     });
 
     expect(await motivo(service.revokeSession(ACTOR, NODO, TARGET, SESION))).toBe('ok');
     expect(network.roleOver).toHaveBeenCalledTimes(1);
-    expect(ran('rolDelObjetivo')).toHaveLength(0);
-    expect(contexts.some((c) => c.userId === TARGET)).toBe(false);
+    expect(ran('rolDelObjetivo')).toHaveLength(1);
     expect(ran('revocar')).toHaveLength(1);
   });
+
+  it.each<Role>(['superadmin', 'consolidator_admin', 'admin'])(
+    'nadie (tampoco un %s) cierra la sesión de un superadmin desde un nodo: 403 y no se revoca',
+    async (actorRole) => {
+      const { service, ran, audit, notices } = banco({
+        routeRole: actorRole,
+        rows: { rolDelObjetivo: [{ role: 'vendedor' }, { role: 'superadmin' }] },
+      });
+
+      expect(await motivo(service.revokeSession(ACTOR, NODO, TARGET, SESION))).toBe(
+        '403/PLATFORM_ROLE_MANAGED_ELSEWHERE',
+      );
+      expect(ran('revocar')).toHaveLength(0);
+      expect(audit.emitWithin).not.toHaveBeenCalled();
+      expect(notices.notify).not.toHaveBeenCalled();
+    },
+  );
 
   it('si se cerró entre la lectura y la revocación, 404 y sin evento', async () => {
     const { service, audit } = banco({ rows: { revocar: [{ revoked: false }] } });

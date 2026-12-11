@@ -9,7 +9,7 @@ import { airlineName } from './airline-names';
 import type { FareChoiceMode } from './fare-family-matrix';
 import { AirlineLogo, FlightRow, type FlightGroup } from './flight-row';
 import { groupByLeg, legFare, mergeReturns, returnsFromSearch } from './leg-selection';
-import { mergeOffers, singleCarrier } from './more-fares';
+import { faresToMerge, mergeOffers, singleCarrier } from './more-fares';
 
 /** Los criterios de la búsqueda que produjo los resultados (los mismos de la cotización). */
 export interface RoundTripCriteria {
@@ -109,6 +109,7 @@ export function RoundTripFlow({
       const carrier = singleCarrier(group.offers[0]);
       if (outbound === null) return 'error';
       if (carrier === null) return 'ok';
+      const turno = pedido.current;
       const res = await searchMoreFaresAction({
         known: group.offers,
         carrier,
@@ -116,11 +117,14 @@ export function RoundTripFlow({
         criteria,
         outbound,
       });
+      // Otra ida u otra búsqueda: la fila que pidió ya no está; no hay error que mostrarle.
+      if (turno !== pedido.current) return 'ok';
       if (!res.ok) return 'error';
-      if (res.offers.length > 0) {
+      const fresh = faresToMerge(res.offers, turno, pedido.current, outbound);
+      if (fresh.length > 0) {
         setReturns((current) =>
           current.status === 'ready'
-            ? { ...current, offers: mergeOffers(current.offers, res.offers) }
+            ? { ...current, offers: mergeOffers(current.offers, fresh) }
             : current,
         );
       }

@@ -3,11 +3,12 @@ import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { PasswordResetService } from '../auth/password-reset.service.js';
 import { assertRecentMfa } from '../auth/recent-mfa.js';
-import { isAdminRole } from '../auth/roles.js';
+import { isAdminRole, isPlatformRole, PLATFORM_ROLES } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, MembershipStatus } from '../database/database.types.js';
 import { SecurityNoticeService } from '../mail/security-notice.service.js';
 import { NetworkService } from '../network/network.service.js';
+import { PlatformRoleManagedElsewhereError } from '../platform-admins/platform-admins.errors.js';
 import {
   MemberAccountSuspendedError,
   MembershipSuspendedError,
@@ -318,6 +319,18 @@ export class MemberSupportService {
   }
 
   /**
+   * 403 PLATFORM_ROLE_MANAGED_ELSEWHERE si la persona tiene un rol de plataforma (aunque esté
+   * suspendido): para las rutas de nodo que le tocan el acceso a alguien sin pasar por
+   * {@link authorize}, como liberar un puesto. Se lee en SU contexto, como activeMemberships.
+   */
+  async assertNotPlatformAdmin(targetUserId: string): Promise<void> {
+    const memberships = await this.activeMemberships(targetUserId);
+    if (memberships.some((m) => isPlatformRole(m.role))) {
+      throw new PlatformRoleManagedElsewhereError();
+    }
+  }
+
+  /**
    * 429 con RESET_LINKS_PER_WINDOW enlaces o más de esa persona en los últimos
    * RESET_LINKS_WINDOW_MINUTES (los que pidió ella también cuentan): frena que un admin le llene el
    * buzón o deje sin efecto, una y otra vez, el enlace que acaba de recibir.
@@ -402,7 +415,14 @@ export class MemberSupportService {
         .selectFrom('memberships')
         .select(['tenant_id', 'role'])
         .where('user_id', '=', targetUserId)
-        .where('status', '=', 'active')
+        // Un rol de plataforma suspendido también cuenta: quien lo tuvo vuelve a tenerlo con sólo
+        // reactivarlo, y su 2FA no se toca desde un nodo (assertCanSupportMember).
+        .where((eb) =>
+          eb.or([
+            eb('status', '=', 'active'),
+            eb.and([eb('role', 'in', [...PLATFORM_ROLES]), eb('status', '!=', 'removed')]),
+          ]),
+        )
         .execute(),
     );
     return rows.map((r): TargetMembership => ({ tenantId: r.tenant_id, role: r.role }));

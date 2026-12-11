@@ -7,7 +7,9 @@ import { DatabaseService } from '../database/database.service.js';
 import type { DB, PlatformChangeRequestStatus } from '../database/database.types.js';
 import { approvalContextStorage, currentApproval } from './approval-context.js';
 import {
+  CHANGE_REQUEST_TTL_DAYS,
   ChangeKindUnknownError,
+  ChangeRequestExpiredError,
   ChangeRequestNotFoundError,
   ChangeRequestNotPendingError,
   ChangeRequestPendingError,
@@ -32,11 +34,35 @@ export const CHANGE_REQUEST_EVENTS = {
 /**
  * Cómo se aplica un tipo de cambio cuando se aprueba: el esquema con que se vuelve a validar lo
  * guardado, una línea para la lista y la acción, con el actor de quien lo pidió.
+ *
+ * `summary` es el texto del sistema, sin el motivo de quien pide (lo agrega {@link
+ * SupervisionService.gate}, separado). Recibe a quien pide para poder nombrar a la persona o al nodo
+ * afectados ({@link SupervisionService.describeUser}, {@link SupervisionService.describeTenant}):
+ * quien aprueba tiene que saber a quién toca sin buscar un UUID.
  */
 export interface ChangeKindDefinition<I> {
   readonly schema: z.ZodType<I, z.ZodTypeDef, unknown>;
-  readonly summary: (input: I) => string;
+  readonly summary: (input: I, actor: string) => string | Promise<string>;
   readonly execute: (actor: string, input: I) => Promise<unknown>;
+}
+
+/**
+ * Separa, en el resumen, el texto del sistema del motivo que escribió quien pide: el panel lo
+ * muestra aparte y nunca lee nada de esa parte como si lo hubiera escrito el sistema.
+ */
+export const REQUESTER_REASON_SEPARATOR = ' · Motivo del solicitante: ';
+
+/**
+ * El motivo libre de quien pide, esté donde esté en lo pedido (`reason`, `dto.reason` o
+ * `body.reason`, según la ruta). `null` si no escribió ninguno.
+ */
+export function requesterReasonOf(input: unknown): string | null {
+  const root = asRecord(input);
+  for (const candidate of [root, asRecord(root['dto']), asRecord(root['body'])]) {
+    const reason = candidate['reason'];
+    if (typeof reason === 'string' && reason.trim() !== '') return reason.trim();
+  }
+  return null;
 }
 
 export interface ChangeRequestView {
@@ -154,6 +180,52 @@ export class SupervisionService {
     return this.db.withRequestContext({ userId }, async (trx) => standingWithin(trx, userId));
   }
 
+  /**
+   * La persona para un resumen: su correo y con qué opera (superadmin pleno o supervisado, o sus roles
+   * de nodo activos). Se lee con quien pide en el contexto: un superadmin ve todas las memberships.
+   * Si la cuenta no se ve, el id, como antes.
+   */
+  async describeUser(viewer: string, userId: string): Promise<string> {
+    return this.db.withRequestContext({ userId: viewer }, async (trx) => {
+      const user = await trx
+        .selectFrom('users')
+        .select(sql<string>`email::text`.as('email'))
+        .where('id', '=', userId)
+        .executeTakeFirst();
+      if (user === undefined) return `la cuenta ${userId}`;
+      const rows = await trx
+        .selectFrom('memberships as m')
+        .innerJoin('tenants as t', 't.id', 'm.tenant_id')
+        .select(['m.role', 'm.platform_supervised', 't.name', 't.tenant_type'])
+        .where('m.user_id', '=', userId)
+        .where('m.status', '=', 'active')
+        .orderBy('t.name')
+        .execute();
+      const roles = rows.map((r) =>
+        r.tenant_type === 'platform' && r.role === 'superadmin'
+          ? r.platform_supervised
+            ? 'SUPERADMIN supervisado'
+            : 'SUPERADMIN pleno'
+          : `${r.role} en «${r.name}»`,
+      );
+      const shown = roles.slice(0, 3).join(', ');
+      const more = roles.length > 3 ? ` y ${roles.length - 3} más` : '';
+      return `${user.email} (${roles.length === 0 ? 'sin accesos activos' : `${shown}${more}`})`;
+    });
+  }
+
+  /** El nodo para un resumen: «nombre» (tipo). Si no se ve, el id, como antes. */
+  async describeTenant(viewer: string, tenantId: string): Promise<string> {
+    const row = await this.db.withRequestContext({ userId: viewer }, (trx) =>
+      trx
+        .selectFrom('tenants')
+        .select(['name', 'tenant_type'])
+        .where('id', '=', tenantId)
+        .executeTakeFirst(),
+    );
+    return row === undefined ? `el nodo ${tenantId}` : `«${row.name}» (${row.tenant_type})`;
+  }
+
   /** 403 si es un supervisado y el cambio toca un rol de administración. */
   async assertMayManageAdmins(userId: string): Promise<void> {
     if ((await this.standing(userId)) === 'supervised') throw new SupervisedAdminChangeError();
@@ -178,7 +250,11 @@ export class SupervisionService {
     const definition = this.kinds.get(kind);
     if (definition === undefined) throw new Error(`tipo de cambio sin registrar: ${kind}`);
     const parsed = definition.schema.parse(input);
-    const summary = definition.summary(parsed).slice(0, SUMMARY_MAX);
+    const reason = requesterReasonOf(parsed);
+    const system = await definition.summary(parsed, actor);
+    const summary = (
+      reason === null ? system : `${system}${REQUESTER_REASON_SEPARATOR}${reason}`
+    ).slice(0, SUMMARY_MAX);
 
     const id = await this.db.withRequestContext({ userId: actor }, async (trx) => {
       const row = await trx
@@ -240,6 +316,9 @@ export class SupervisionService {
       const row = await this.lockPending(trx, id);
       if (row.requested_by === approver) throw new OwnChangeRequestError();
       if (!this.kinds.has(row.kind)) throw new ChangeKindUnknownError();
+      // Lo guardado se aplica sobre el estado de HOY: pasada una semana, quien la pidió ya no sabe
+      // sobre qué se aplicaría. Rechazarla sigue pudiéndose.
+      if (row.expired) throw new ChangeRequestExpiredError();
       await trx
         .updateTable('platform_change_requests')
         .set({
@@ -367,10 +446,25 @@ export class SupervisionService {
   private async lockPending(
     trx: Transaction<DB>,
     id: string,
-  ): Promise<{ kind: string; summary: string; input: unknown; requested_by: string }> {
+  ): Promise<{
+    kind: string;
+    summary: string;
+    input: unknown;
+    requested_by: string;
+    expired: boolean;
+  }> {
     const row = await trx
       .selectFrom('platform_change_requests')
-      .select(['kind', 'summary', 'input', 'requested_by', 'status'])
+      .select([
+        'kind',
+        'summary',
+        'input',
+        'requested_by',
+        'status',
+        sql<boolean>`created_at < now() - make_interval(days => ${CHANGE_REQUEST_TTL_DAYS})`.as(
+          'expired',
+        ),
+      ])
       .where('id', '=', id)
       .forUpdate()
       .executeTakeFirst();

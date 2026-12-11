@@ -32,6 +32,7 @@ import { isCarOrder, isHotelOrder, orderVerticalOf } from '../../../lib/order-ve
 import { getCarReservationAction } from '../autos/actions';
 import { VoucherDetails } from '../autos/_components/voucher-details';
 import { humanizeProviderError } from '../../../lib/provider-errors';
+import { readJson } from '../../../lib/read-json';
 import { canSell } from '../../../lib/viewer';
 import {
   canRetryCancelOperation,
@@ -64,6 +65,7 @@ import { OrderPaymentDialog } from './_components/order-payment-dialog';
 import { AddServicesSheet } from './_components/add-services-sheet';
 import { EditTravelersSheet } from './_components/edit-travelers-sheet';
 import { canManageServices } from './services-view';
+import { actionFailureOf } from './action-response';
 import { TRAVELERS_UI, canEditTravelers } from './travelers-view';
 import { ISSUE_MESSAGES, canIssueTicket } from './issue-ticket-view';
 import { useIssueTracker, type IssueSettlement } from './use-issue-tracker';
@@ -163,6 +165,7 @@ export default function ReservasPage() {
     type: string;
     message: string;
     success: boolean;
+    warning?: boolean;
   } | null>(null);
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [servicesOrder, setServicesOrder] = useState<Order | null>(null);
@@ -400,7 +403,23 @@ export default function ReservasPage() {
     setServices([]);
     try {
       const res = await fetch(`/api/orders/${order.id}/services`, { method: 'POST' });
-      const data = (await res.json()) as { services: ServiceItem[]; warnings: string[] };
+      const read = await readJson<{ services?: ServiceItem[]; warnings?: string[] }>(res);
+      const failure = actionFailureOf(
+        res.status,
+        read,
+        'No se pudieron consultar los servicios. Inténtalo de nuevo en unos minutos.',
+      );
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'services',
+          success: false,
+          message: humanizeOrderError(failure ?? ''),
+        });
+        setServicesOrder(null);
+        return;
+      }
+      const data = read.data;
       setServices(data.services ?? []);
       if (data.warnings?.length) {
         setActionResult({
@@ -429,10 +448,24 @@ export default function ReservasPage() {
     setActionResult(null);
     try {
       const retrieveRes = await fetch(`/api/orders/${order.id}/retrieve`, { method: 'POST' });
-      const retrieveData = (await retrieveRes.json()) as {
-        found?: boolean;
-        ticketNumbers?: string[];
-      };
+      const retrieveRead = await readJson<{ found?: boolean; ticketNumbers?: string[] }>(
+        retrieveRes,
+      );
+      const retrieveFailure = actionFailureOf(
+        retrieveRes.status,
+        retrieveRead,
+        'No se pudo consultar la reserva para el repricing. Inténtalo de nuevo en unos minutos.',
+      );
+      if (retrieveFailure !== null || !retrieveRead.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(retrieveFailure ?? ''),
+        });
+        return;
+      }
+      const retrieveData = retrieveRead.data;
       if (!retrieveData.found || !retrieveData.ticketNumbers?.length) {
         setActionResult({
           orderId: order.id,
@@ -452,12 +485,23 @@ export default function ReservasPage() {
           ticketDocIds: retrieveData.ticketNumbers,
         }),
       });
-      const data = (await res.json()) as {
+      const read = await readJson<{
         success?: boolean;
         amountDue?: { amount: number; currency: string };
         isResidualValue?: boolean;
         error?: string;
-      };
+      }>(res);
+      const failure = actionFailureOf(res.status, read, 'No se pudo realizar el repricing');
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(failure ?? 'No se pudo realizar el repricing'),
+        });
+        return;
+      }
+      const data = read.data;
       if (data.success && data.amountDue) {
         const sign = data.isResidualValue ? 'Crédito residual' : 'Monto a pagar';
         setActionResult({
@@ -797,7 +841,8 @@ export default function ReservasPage() {
                             adicionales
                           </Button>
                         )}
-                        {(order.status === 'pending' || order.status === 'confirmed') &&
+                        {/* Como el API: sólo una confirmada; una pendiente no tiene formas de pago. */}
+                        {order.status === 'confirmed' &&
                           !isExpiredFlightOrder(order) &&
                           supportsOrderCapability(order.capabilities, 'pay') && (
                             <Button
@@ -868,9 +913,11 @@ export default function ReservasPage() {
                   <div
                     className={cn(
                       'mt-2 rounded-lg border px-3 py-2 text-xs',
-                      actionResult.success
-                        ? 'border-green-200 bg-green-50 text-green-800'
-                        : 'border-red-200 bg-red-50 text-red-800',
+                      actionResult.warning
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : actionResult.success
+                          ? 'border-green-200 bg-green-50 text-green-800'
+                          : 'border-red-200 bg-red-50 text-red-800',
                     )}
                   >
                     {actionResult.message}
@@ -903,17 +950,20 @@ export default function ReservasPage() {
           key={payingOrder.id}
           order={payingOrder}
           onClose={() => setPayingOrder(null)}
-          onPaid={(status) => {
-            setOrders((prev) =>
-              prev.map((o) =>
-                o.id === payingOrder.id ? { ...o, status: status ?? 'confirmed' } : o,
-              ),
-            );
+          onPaid={(result) => {
+            // En proceso no es pagada: la fila sigue ofreciendo el pago hasta releer la reserva.
+            if (result.paid && result.status) {
+              const status = result.status;
+              setOrders((prev) =>
+                prev.map((o) => (o.id === payingOrder.id ? { ...o, status } : o)),
+              );
+            }
             setActionResult({
               orderId: payingOrder.id,
               type: 'pay',
               success: true,
-              message: 'Pago procesado exitosamente',
+              warning: result.tone === 'warning',
+              message: result.message,
             });
             setPayingOrder(null);
           }}
@@ -1172,7 +1222,7 @@ function OrderDetailModal({
     !isCar &&
     !expired &&
     !!order.pnr &&
-    (order.status === 'pending' || order.status === 'confirmed') &&
+    order.status === 'confirmed' &&
     supportsOrderCapability(order.capabilities, 'pay');
   const canIssue = !isCar && !expired && canIssueTicket(order) && !issueInFlight;
   const canServices = !isCar && !expired && canManageServices(order) && !issueInFlight;

@@ -279,8 +279,22 @@ describe('ProviderHealthService', () => {
 
       const vista = await b.service.clearKillSwitch(SUPERADMIN, 'tbo-hotels', 'Listo');
 
-      expect(b.apagados.clear).toHaveBeenCalledWith(SUPERADMIN, 'tbo-hotels', 'Listo');
+      expect(b.apagados.clear).toHaveBeenCalledWith(SUPERADMIN, 'tbo-hotels', 'Listo', undefined);
       expect(vista.killSwitch).toEqual({ effective: null, env: null, panel: null });
+    });
+
+    it('una solicitud aprobada lleva el apagado que había al pedirla hasta el almacén', async () => {
+      const b = banco();
+      b.apagados.porCodigo.set('tbo-hotels', apagado());
+
+      await b.service.clearKillSwitch(SUPERADMIN, 'tbo-hotels', null, '2026-11-05T10:00:00.000Z');
+
+      expect(b.apagados.clear).toHaveBeenCalledWith(
+        SUPERADMIN,
+        'tbo-hotels',
+        null,
+        '2026-11-05T10:00:00.000Z',
+      );
     });
 
     it('levantar el del panel con la variable también puesta: queda el de la variable', async () => {

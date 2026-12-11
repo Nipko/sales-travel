@@ -1971,7 +1971,11 @@ describe('pagar una reserva: el monto lo pone el servidor y un pago dudoso no se
   it('un pago «en proceso» no cambia la orden y bloquea otro intento', async () => {
     const b = banco({}, {}, ORDEN);
     b.adapter.payOrder.mockImplementationOnce(() =>
-      Promise.resolve({ success: true, status: 'OPENED', warnings: [] } as never),
+      Promise.resolve({
+        success: true,
+        status: 'confirmed',
+        warnings: ['El pago sigue en proceso en LATAM.'],
+      } as never),
     );
     const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
 

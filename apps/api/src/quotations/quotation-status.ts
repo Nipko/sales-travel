@@ -38,3 +38,48 @@ export class QuotationStatusTransitionError extends ConflictException {
     this.publicDetails = { from, allowed };
   }
 }
+
+/** Estados con los que la cotización ya no se manda al cliente, y cómo se dice. */
+const NOT_SENDABLE: Partial<Record<QuotationStatus, string>> = {
+  cancelled:
+    'Esta cotización está cancelada: no se envía al cliente. Reábrela o haz una nueva búsqueda.',
+  rejected:
+    'Esta cotización está rechazada: no se envía al cliente. Reábrela o haz una nueva búsqueda.',
+  expired:
+    'Esta cotización está vencida: no se envía al cliente. Reábrela o haz una nueva búsqueda.',
+  booked: 'Esta cotización ya se convirtió en reserva: no se envía otra vez como cotización.',
+};
+
+export class QuotationNotSendableError extends ConflictException {
+  readonly reason = 'QUOTATION_NOT_SENDABLE';
+
+  constructor(message: string) {
+    super(message);
+    this.name = 'QuotationNotSendableError';
+  }
+}
+
+/**
+ * El correo le dice al cliente «Responde este correo para confirmar tu reserva» con el precio
+ * guardado: una cotización cerrada o con la tarifa vencida no puede salir así.
+ *
+ * Por fecha sólo vence la vigencia que declaró el PROVEEDOR (`expiresAtSource: 'provider'`), igual
+ * que en el panel: la de política de la plataforma es un TTL nuestro y no dice que el precio cayó.
+ */
+export function assertQuotationSendable(
+  row: { status: QuotationStatus; expires_at: Date; selected_offer: unknown },
+  now: Date = new Date(),
+): void {
+  const closed = NOT_SENDABLE[row.status];
+  if (closed !== undefined) throw new QuotationNotSendableError(closed);
+  const offer = row.selected_offer;
+  const fromProvider =
+    typeof offer === 'object' &&
+    offer !== null &&
+    (offer as { expiresAtSource?: unknown }).expiresAtSource === 'provider';
+  if (fromProvider && row.expires_at.getTime() < now.getTime()) {
+    throw new QuotationNotSendableError(
+      'El precio de esta cotización venció: no se envía al cliente con una tarifa vieja. Verifica el precio o haz una nueva búsqueda.',
+    );
+  }
+}

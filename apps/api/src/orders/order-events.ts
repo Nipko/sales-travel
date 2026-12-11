@@ -26,6 +26,11 @@ export const ORDER_EVENTS = {
   /** Necesita una persona. Es la rama que impide que un desenlace desconocido pase por bueno. */
   escalated: 'OrderEscalated',
   /**
+   * El proveedor confirmó la reserva a otro precio que el cotizado (LATAM 70K). La orden guarda el
+   * total nuevo. `{ provider, currency, fromMinor, toMinor }`.
+   */
+  repricedAtCreate: 'OrderRepricedAtCreate',
+  /**
    * La reserva quedó confirmada con todos sus vuelos, pero la aerolínea no confirmó uno o más de los
    * asientos elegidos (SAB-16). `{ provider, seats }`: cuántos, nunca cuáles ni de quién.
    */

@@ -59,7 +59,7 @@ import { legFieldId, MultiCityFields } from './_components/multi-city-fields';
 import { CabinSelect, TripModeSwitch } from './_components/search-options';
 import { SkeletonFlightRow } from './_components/skeleton-flight-row';
 import { SearchSummary } from './_components/search-summary';
-import { mergeOffers, singleCarrier } from './_components/more-fares';
+import { faresToMerge, mergeOffers, singleCarrier } from './_components/more-fares';
 import { PriceCalendar } from './_components/price-calendar';
 import type { SortKey } from './_components/sort-toggle';
 import {
@@ -451,7 +451,10 @@ export default function CotizacionesPage() {
    * y se olvidan con la búsqueda siguiente.
    */
   const [extraOffers, setExtraOffers] = useState<Offer[]>([]);
+  // Turno de la búsqueda: una respuesta de «más tarifas» de la búsqueda anterior no se suma aquí.
+  const moreFaresTurn = useRef(0);
   useEffect(() => {
+    moreFaresTurn.current += 1;
     setExtraOffers([]);
   }, [result.offers]);
   const offers = useMemo(() => mergeOffers(result.offers, extraOffers), [result, extraOffers]);
@@ -462,14 +465,17 @@ export default function CotizacionesPage() {
       if (searched === null) return 'error';
       // Interline: no se puede escalar con honestidad; se queda con lo de la búsqueda.
       if (carrier === null) return 'ok';
+      const turn = moreFaresTurn.current;
       const res = await searchMoreFaresAction({
         known: group.offers,
         carrier,
         leg,
         criteria: searched,
       });
+      if (turn !== moreFaresTurn.current) return 'ok';
       if (!res.ok) return 'error';
-      if (res.offers.length > 0) setExtraOffers((prev) => mergeOffers(prev, res.offers));
+      const fresh = faresToMerge(res.offers, turn, moreFaresTurn.current);
+      if (fresh.length > 0) setExtraOffers((prev) => mergeOffers(prev, fresh));
       return 'ok';
     },
     [searched],

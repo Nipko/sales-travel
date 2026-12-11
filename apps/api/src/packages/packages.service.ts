@@ -307,7 +307,7 @@ export class PackagesService {
         vertical: item.vertical,
         provider_name: item.providerName,
         provider_item_id: item.providerItemId,
-        raw_details: JSON.stringify(item.rawDetails ?? {}),
+        raw_details: JSON.stringify(item.rawDetails),
         base_fare_minor: item.baseFareMinor,
         taxes_minor: item.taxesMinor,
         markup_minor: priced.markupMinor,

@@ -1,7 +1,11 @@
 import { Inject, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { z } from '@sales-travel/validation';
 import { KillSwitchStore } from '../provider-enablement/kill-switch.store.js';
-import { killLevel } from '../search/circuit-breaker.service.js';
+import {
+  BreakerRejectionError,
+  killLevel,
+  type KillLevel,
+} from '../search/circuit-breaker.service.js';
 import {
   CallPolicySchema,
   DEFAULT_PROVIDER_SETTLEMENT,
@@ -183,7 +187,11 @@ export class FlightProviderRegistry {
    * no sabe operar por cuenta, se para con {@link ProviderOrderAccountUnavailableError}.
    *
    * Como {@link byCode}, NO consulta la habilitación: apagar un proveedor corta las ventas nuevas, no
-   * deja sin post-venta lo que ya se vendió.
+   * deja sin post-venta lo que ya se vendió. Sí respeta el apagado de emergencia TOTAL (`all`), con
+   * el mismo 503 que el circuit breaker: hay llamadas de post-venta que no pasan por él, y en un
+   * incidente con `all` operaciones quiso frenar también lo que ya se vendió.
+   *
+   * @throws BreakerRejectionError (503, `kill-switch`) con el apagado de emergencia total.
    */
   async forOrder(
     tenantId: string,
@@ -191,6 +199,13 @@ export class FlightProviderRegistry {
   ): Promise<ResolvedProvider<FlightProviderAdapter>> {
     const factory = this.factories.find((f) => f.code === order.provider);
     if (!factory) throw new ProviderNotAvailableError(order.provider);
+    if (this.killLevelOf(factory.code) === 'all') {
+      throw new BreakerRejectionError(
+        factory.code,
+        'kill-switch',
+        `El proveedor ${factory.code} está temporalmente deshabilitado.`,
+      );
+    }
     if (order.providerAccountId === null) return this.byCode(tenantId, order.provider);
     if (factory.resolveForOrder === undefined) {
       throw new ProviderOrderAccountUnavailableError(factory.code);
@@ -217,7 +232,12 @@ export class FlightProviderRegistry {
    * emitir es la que compromete el dinero. Consultar y cancelar lo vendido siguen por
    * {@link forOrder}, que no mira la habilitación.
    *
-   * @throws ProviderDisabledByPlatformError (400) si la plataforma lo apagó, sin tocar la bóveda.
+   * El apagado de emergencia (cualquier nivel, `sales` o `all`) también la corta, como en
+   * {@link byCodeForOffer}: emitir y vender servicios no pasan todos por el circuit breaker, y sin
+   * esto se seguía emitiendo contra un proveedor apagado durante un incidente.
+   *
+   * @throws ProviderDisabledByPlatformError (400) si la plataforma lo apagó, para el tenant o de
+   *   emergencia, sin tocar la bóveda.
    * @throws ProviderOrderAccountUnavailableError (409) si la cuenta de la reserva ya no está.
    */
   async forOrderSale(
@@ -226,6 +246,7 @@ export class FlightProviderRegistry {
   ): Promise<ResolvedProvider<FlightProviderAdapter>> {
     const factory = this.factories.find((f) => f.code === order.provider);
     if (factory === undefined) throw new ProviderNotAvailableError(order.provider);
+    if (this.killLevelOf(factory.code) !== undefined) throw killSwitchedSaleError(factory.code);
     if (isDisabledByPlatform(await this.flags.decisionFor(tenantId, factory.code))) {
       throw new ProviderDisabledByPlatformError(factory.code);
     }
@@ -268,13 +289,16 @@ export class FlightProviderRegistry {
     // La revalidación y la creación de la orden de vuelos no pasan por el circuit breaker, que es
     // quien aplica el apagado de emergencia: sin esto, una oferta buscada antes del apagado se
     // seguía reservando. Cualquier nivel (`sales` o `all`) corta la venta.
-    if (killLevel(factory.code, this.killSwitches?.panelLevel(factory.code)) !== undefined) {
-      throw killSwitchedSaleError(factory.code);
-    }
+    if (this.killLevelOf(factory.code) !== undefined) throw killSwitchedSaleError(factory.code);
     if (isDisabledByPlatform(await this.flags.decisionFor(tenantId, factory.code))) {
       throw new ProviderDisabledByPlatformError(factory.code);
     }
     return this.byCode(tenantId, code);
+  }
+
+  /** El apagado de emergencia vigente (variable o panel), como lo aplica el circuit breaker. */
+  private killLevelOf(code: string): KillLevel | undefined {
+    return killLevel(code, this.killSwitches?.panelLevel(code));
   }
 
   /**

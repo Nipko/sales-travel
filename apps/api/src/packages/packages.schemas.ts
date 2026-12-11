@@ -43,6 +43,12 @@ export function canMovePackage(from: string, to: PackageStatus): boolean {
   return (PACKAGE_TRANSITIONS[from as PackageStatus] ?? []).includes(to);
 }
 
+/** Las formas de snapshot que sabe mostrar la cotización del panel (`asSnapshot`). */
+export const PACKAGE_ITEM_KINDS = ['flight', 'hotel', 'car', 'manual'] as const;
+
+const RAW_DETAILS_MESSAGE =
+  'falta el detalle del servicio: rawDetails con kind flight, hotel, car o manual';
+
 /** Tope del snapshot de presentación de un ítem: alcanza para un itinerario y unas fotos. */
 const MAX_RAW_DETAILS_BYTES = 64 * 1024;
 
@@ -97,13 +103,24 @@ export const PackageItemInputSchema = z
      * como regla de negocio.
      */
     providerItemId: z.string().min(1).max(2000),
-    /** Snapshot de presentación (itinerario, hotel con fotos, auto) para la cotización. */
+    /**
+     * Snapshot de presentación (itinerario, hotel con fotos, auto) para la cotización. Obligatorio
+     * y con `kind`: la cotización del panel (`asSnapshot`) salta el ítem que no lo trae, pero el
+     * total del paquete lo suma igual, y el cliente veía un total mayor que la suma de lo listado.
+     */
     rawDetails: z
-      .record(z.unknown())
+      .object(
+        {
+          kind: z.enum(PACKAGE_ITEM_KINDS, {
+            errorMap: () => ({ message: RAW_DETAILS_MESSAGE }),
+          }),
+        },
+        { errorMap: () => ({ message: RAW_DETAILS_MESSAGE }) },
+      )
+      .passthrough()
       .refine((v) => JSON.stringify(v).length <= MAX_RAW_DETAILS_BYTES, {
         message: 'el detalle del servicio es demasiado grande',
-      })
-      .optional(),
+      }),
     baseFareMinor: z.number().int().min(0),
     taxesMinor: z.number().int().min(0),
     /**

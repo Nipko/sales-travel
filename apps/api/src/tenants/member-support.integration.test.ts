@@ -108,6 +108,7 @@ d('enlace para restablecer la contraseña y desbloqueo desde Equipo, contra Post
 
   let agency: string;
   let admin: string;
+  let platform: string;
 
   const slug = (label: string) => `msup-${label}-${sfx}`;
   const email = (label: string) => `msup-${label}-${sfx}@test.local`;
@@ -181,7 +182,7 @@ d('enlace para restablecer la contraseña y desbloqueo desde Equipo, contra Post
 
   beforeAll(async () => {
     database.onModuleInit();
-    const platform = await platformRootId(pool);
+    platform = await platformRootId(pool);
     const cons = await tenant('cons', 'consolidator', platform);
     agency = await tenant('norte', 'agency', cons);
     admin = await user('admin');
@@ -452,6 +453,43 @@ d('enlace para restablecer la contraseña y desbloqueo desde Equipo, contra Post
       expect(after.locked_until).not.toBeNull();
       expect(after.failed_login_attempts).toBe(3);
       expect(await events('auth.lockout.cleared_by_admin', target)).toEqual([]);
+    });
+  });
+  describe('a quien tiene un rol de plataforma, nada desde un nodo (PLATFORM_ROLE_MANAGED_ELSEWHERE)', () => {
+    it('ni el superadmin ni el admin del nodo le tocan el 2FA, las sesiones, la contraseña o el bloqueo', async () => {
+      const root = await user('root-msup');
+      await member(platform, root, 'superadmin');
+      const pleno = await user('pleno-msup');
+      await member(platform, pleno, 'superadmin');
+      await member(agency, pleno, 'vendedor');
+      // Un superadmin suspendido vuelve a serlo con sólo reactivarlo: cuenta igual.
+      const suspendido = await user('susp-msup');
+      await member(platform, suspendido, 'superadmin', 'suspended');
+      await member(agency, suspendido, 'vendedor');
+
+      for (const target of [pleno, suspendido]) {
+        for (const actor of [root, admin]) {
+          const viaRecentMfa = (fn: () => Promise<unknown>) =>
+            requestContextStorage.run({ userId: actor, mfaVerifiedAt: new Date() }, fn);
+          const calls: Array<() => Promise<unknown>> = [
+            () => support.resetMfa(actor, agency, target),
+            () => support.revokeSessions(actor, agency, target),
+            () => support.requirePasswordReset(actor, agency, target),
+            () => support.sendPasswordReset(actor, agency, target),
+            () => support.unlock(actor, agency, target),
+          ];
+          for (const call of calls) {
+            expect(await rejection(viaRecentMfa(call))).toBe('403/PLATFORM_ROLE_MANAGED_ELSEWHERE');
+          }
+        }
+      }
+      const { rows } = await pool.query<{ mfa: boolean }>(
+        `SELECT mfa_enabled_at IS NOT NULL AS mfa FROM users WHERE id = $1`,
+        [pleno],
+      );
+      expect(rows[0]?.mfa).toBe(true);
+      expect(await events('auth.mfa.reset_by_admin', pleno)).toEqual([]);
+      expect(await tokens(pleno)).toEqual([]);
     });
   });
 });
