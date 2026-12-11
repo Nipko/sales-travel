@@ -1925,8 +1925,8 @@
   "que": "Pagar en LATAM mandaba 100 veces el precio y además el de venta con márgenes (el panel enviaba total_amount en centavos); el API aceptaba el monto del navegador",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1935,8 +1935,8 @@
   "que": "Un pago de LATAM sin respuesta se mostraba como fallo con «prueba de nuevo»: podía cobrarse dos veces; dos pestañas pagaban a la vez",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1945,8 +1945,8 @@
   "que": "OrderCreate de LATAM: un 5xx o una respuesta sin orden se daba por «no reservado» y se podía reservar otra vez sobre un PNR creado",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1965,8 +1965,8 @@
   "que": "Recotizar cambios y servicios de LATAM inventaban USD y montos en 0",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1975,8 +1975,8 @@
   "que": "Cancelar en LATAM con un 5xx devolvía la reserva a «confirmada» aunque LATAM pudo cancelarla",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1985,8 +1985,8 @@
   "que": "Un error de LATAM antes de enviar (token, configuración) dejaba la reserva en conciliación",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -1995,8 +1995,8 @@
   "que": "Credenciales: «conservar la clave» con otro host o URL mandaba el secreto a cualquier servidor",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2005,8 +2005,8 @@
   "que": "El markup que el consolidador pone a una agencia era de la agencia: ella lo veía, lo borraba y se contaba como su margen",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2015,8 +2015,8 @@
   "que": "El simulador de cascada mostraba a vendedores y agencias el neto y los márgenes del consolidador",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2025,8 +2025,8 @@
   "que": "Un markup fijo se sumaba en la moneda de quien vende: COP 20.000 del consolidador se cobraba como PEN 20.000 (también en hoteles)",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2035,8 +2035,8 @@
   "que": "Dos cuentas activas del mismo proveedor en un nodo: se usaba una u otra al azar",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2045,8 +2045,8 @@
   "que": "Un admin de rango bajo desconectaba a un admin de agencia",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2055,8 +2055,8 @@
   "que": "La auditoría de credenciales guardaba la configuración completa (claves que el listado esconde)",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2065,8 +2065,8 @@
   "que": "«Red» listaba el árbol de un nodo suspendido",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2075,8 +2075,8 @@
   "que": "Inicio → Hoy: con 50 plazos vencidos viejos no se veían los que vencen pronto, y los contadores salían de esos 50",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2085,8 +2085,8 @@
   "que": "La relectura de cierre podía devolver a «pendiente» una reserva cancelada o emitida",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2095,8 +2095,8 @@
   "que": "CRM: asignar una tarea a un compañero daba error 500",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2105,8 +2105,8 @@
   "que": "Cliente con documento repetido: error 500 (crear, editar o dos reservas a la vez)",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2115,8 +2115,8 @@
   "que": "Borrar un cliente borraba su CRM (también el de otros vendedores) sin auditoría",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2125,8 +2125,8 @@
   "que": "El aviso de plazo de emisión podía llegar dos veces si el SMTP tardaba",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2135,8 +2135,8 @@
   "que": "Barrido de autos pendientes: sin Redis al arrancar no corría; sin cierre ordenado",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  },
  {
@@ -2145,8 +2145,8 @@
   "que": "Relectura de cierre encolada dos veces; listado de clientes sin tope",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 7",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
   "fecha": "2026-12-11"
  }
 ]
