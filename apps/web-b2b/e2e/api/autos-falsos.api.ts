@@ -246,6 +246,13 @@ test('AUT-06 consultar y cancelar por apellido y código, sólo la propia agenci
     'No encontramos esa reserva entre las de tu agencia. Revisa el código de confirmación.',
   );
 
+  const otroApellido = await api.post<Respuesta>('/cars/reservations/cancel', {
+    lastName: 'Pérez',
+    confirmationCode: codigo,
+  });
+  expect(otroApellido.status, 'con otro apellido no se cancela').toBe(404);
+  expect(await estadoDeOrden(codigo)).not.toBe('cancelled');
+
   const cancelar = await api.post<Respuesta>('/cars/reservations/cancel', {
     lastName: 'Autos',
     confirmationCode: codigo,
@@ -269,4 +276,7 @@ test('rechazo de la arrendadora y respuesta que no llega: cada uno con su mensaj
   expect(duda.body.message).toMatch(
     /^AgentCars no confirmó a tiempo y la reserva pudo quedar hecha/,
   );
+  // El panel lo lee para no ofrecer «Renovar tarifa» + «Confirmar» (otra reserva).
+  expect(duda.body.reason).toBe('CAR_CONFIRMATION_UNCERTAIN');
+  expect(rechazo.body.reason).toBeUndefined();
 });

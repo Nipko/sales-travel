@@ -58,7 +58,7 @@ import { pendingOrderReconciliationMessage } from './pending-order-reconciliatio
 import { FlightDeadlineBadge, FlightOrderTracking } from './_components/flight-order-tracking';
 import { isDueSoonOrder } from './flight-order-view';
 import { HotelCancelDialog } from './_components/hotel-cancel-dialog';
-import { walletReleaseNote } from './wallet-hold-view';
+import { cancelConfirmMessage, walletReleaseNote } from './wallet-hold-view';
 import { IssueTicketDialog } from './_components/issue-ticket-dialog';
 import { OrderPaymentDialog } from './_components/order-payment-dialog';
 import { AddServicesSheet } from './_components/add-services-sheet';
@@ -1105,9 +1105,7 @@ export default function ReservasPage() {
       {confirmCancel && (
         <ConfirmDialog
           title={`Cancelar reserva #${confirmCancel.orderNumber}`}
-          message={`¿Seguro que quieres cancelar esta reserva${
-            confirmCancel.pnr ? ` (PNR ${confirmCancel.pnr})` : ''
-          }? Esta acción no se puede deshacer.`}
+          message={cancelConfirmMessage(confirmCancel)}
           note={walletReleaseNote(confirmCancel)}
           confirmLabel="Sí, cancelar reserva"
           danger

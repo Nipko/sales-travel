@@ -285,6 +285,22 @@ describe('estadía, habitaciones y huéspedes (U-15)', () => {
     expect(hotelStayOf(orden({ searchCriteria: {}, selectedOffer: {} }))).toBeUndefined();
   });
 
+  it('un niño de menos de un año no sale como «0 años»', () => {
+    const rooms = hotelRoomsOf(
+      orden({
+        searchCriteria: {
+          vertical: 'hotels',
+          hotelId: '1402689',
+          checkinDate: '2026-10-12',
+          checkoutDate: '2026-10-15',
+          rooms: [{ adults: 2, childrenAges: [0, 1, 7] }],
+          guestNationality: 'CO',
+        },
+      }),
+    );
+    expect(rooms[0]?.occupancy).toBe('2 adultos · 3 niños (menos de 1 año, 1 año, 7 años)');
+  });
+
   it('una habitación por cada una de la búsqueda, con su nombre, ocupación y huéspedes', () => {
     const rooms = hotelRoomsOf(orden());
     expect(rooms).toHaveLength(2);

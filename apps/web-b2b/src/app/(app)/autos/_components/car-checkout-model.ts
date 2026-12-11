@@ -14,6 +14,7 @@ import {
   type FundingNoticeView,
 } from '../../hoteles/checkout/_components/funding-view';
 import { saleOf } from './car-format';
+import { isDriverEmail } from './driver-email';
 import { hourLabel, nowAt, whenLabel } from './car-search-model';
 
 /*
@@ -39,6 +40,14 @@ export function sessionTone(remainingMs: number): SessionTone {
 }
 
 /** "14:05": minutos y segundos, redondeando hacia arriba para no mostrar 0:00 con tiempo. */
+/**
+ * La tarifa como vencida a partir de `now`: el API dijo CAR_SELECTION_EXPIRED antes de que la
+ * cuenta del navegador llegara a cero (el reloj del API manda).
+ */
+export function expiredSelectedAt(selectedAt: number, now: number): number {
+  return Math.min(selectedAt, now - SESSION_TTL_MS);
+}
+
 export function countdownLabel(remainingMs: number): string {
   const total = Math.ceil(Math.max(0, remainingMs) / 1000);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
@@ -59,8 +68,6 @@ export type DriverField = keyof DriverDraft;
 export const MIN_DRIVER_AGE = 18;
 export const MAX_DRIVER_AGE = 99;
 
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
 /** Lo que falta o está mal, por campo. Vacío: se puede confirmar. */
 export function checkDriver(d: DriverDraft): Partial<Record<DriverField, string>> {
   const issues: Partial<Record<DriverField, string>> = {};
@@ -68,7 +75,9 @@ export function checkDriver(d: DriverDraft): Partial<Record<DriverField, string>
   if (!d.lastName.trim()) {
     issues.lastName = 'Escribe el apellido: con él se consulta y se cancela la reserva.';
   }
-  if (!EMAIL_RE.test(d.email.trim())) issues.email = 'Escribe un correo válido.';
+  if (!isDriverEmail(d.email)) {
+    issues.email = 'Escribe un correo válido, sin tildes ni ñ (por ejemplo, ana@correo.com).';
+  }
   const age = Number(d.age);
   if (!/^\d{1,2}$/.test(d.age.trim()) || age < MIN_DRIVER_AGE || age > MAX_DRIVER_AGE) {
     issues.age = `La edad va de ${MIN_DRIVER_AGE} a ${MAX_DRIVER_AGE} años.`;
@@ -264,4 +273,43 @@ export function carFundingNotice(
 export function bookErrorText(error: string, reason: string | undefined): string {
   const title = reason === undefined ? undefined : PORTFOLIO_TITLES[reason];
   return title === undefined ? error : `${title} ${error}`;
+}
+
+// ───────────────────────── Desenlace de la confirmación ─────────────────────────
+
+/** El API ya no tiene la selección: la tarifa venció aunque el reloj del navegador no lo diga. */
+export const CAR_SELECTION_EXPIRED = 'CAR_SELECTION_EXPIRED';
+
+export type BookOutcome =
+  | { readonly kind: 'booked' }
+  /** No se sabe si AgentCars reservó: no se vuelve a confirmar ni se renueva la tarifa. */
+  | { readonly kind: 'uncertain'; readonly error: string }
+  | { readonly kind: 'expired'; readonly error: string }
+  | { readonly kind: 'failed'; readonly error: string };
+
+export function bookOutcomeOf(res: {
+  readonly ok: boolean;
+  readonly result?: unknown;
+  readonly error?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly uncertain?: boolean | undefined;
+}): BookOutcome {
+  if (res.ok && res.result) return { kind: 'booked' };
+  const error = res.error ?? 'No se pudo confirmar la reserva.';
+  if (res.uncertain) return { kind: 'uncertain', error };
+  if (res.reason === CAR_SELECTION_EXPIRED) return { kind: 'expired', error };
+  return { kind: 'failed', error: bookErrorText(error, res.reason) };
+}
+
+/**
+ * Qué ofrece el botón del checkout. Con la confirmación en duda no hay ni «Confirmar» ni «Renovar
+ * tarifa»: renovar abría otra tarifa con otra clave de idempotencia y la segunda confirmación era
+ * otra reserva. Sólo queda revisar en «Gestionar reserva» o en Reservas.
+ */
+export function checkoutAction(state: {
+  readonly blocked: boolean;
+  readonly expired: boolean;
+}): 'blocked' | 'renew' | 'confirm' {
+  if (state.blocked) return 'blocked';
+  return state.expired ? 'renew' : 'confirm';
 }

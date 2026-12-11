@@ -12,6 +12,7 @@ import {
   PauseCircle,
   RefreshCw,
   ShieldCheck,
+  Ticket,
   TimerOff,
   TriangleAlert,
   UserRound,
@@ -30,6 +31,7 @@ import {
   canHold,
   carFundingNotice,
   checkDriver,
+  checkoutAction,
   countdownLabel,
   holdDeadlineLabel,
   priceBreakdown,
@@ -113,6 +115,8 @@ export function CarCheckout({
   previousSale,
   booking,
   renewing,
+  blocked = false,
+  onManage,
   error,
   onBack,
   onRenew,
@@ -130,6 +134,9 @@ export function CarCheckout({
   previousSale?: Money | undefined;
   booking: boolean;
   renewing: boolean;
+  /** La confirmación quedó en duda: no se confirma ni se renueva, sólo se revisa. */
+  blocked?: boolean;
+  onManage?: () => void;
   error?: string | undefined;
   onBack: () => void;
   onRenew: () => void;
@@ -383,6 +390,8 @@ export function CarCheckout({
             expired={expired}
             booking={booking}
             renewing={renewing}
+            blocked={blocked}
+            {...(onManage ? { onManage } : {})}
             onHold={onHold && holdAllowed}
             error={error}
             priceChange={priceChange}
@@ -514,9 +523,11 @@ function CheckoutSummary({
   selection,
   rateDetail,
   title,
-  expired,
+  expired: sessionExpired,
   booking,
   renewing,
+  blocked,
+  onManage,
   onHold,
   error,
   priceChange,
@@ -532,6 +543,8 @@ function CheckoutSummary({
   expired: boolean;
   booking: boolean;
   renewing: boolean;
+  blocked: boolean;
+  onManage?: () => void;
   onHold: boolean;
   error?: string | undefined;
   priceChange: PriceChange | null;
@@ -548,6 +561,9 @@ function CheckoutSummary({
   const dropoffPlace = placeLabel(criteria.dropoff ?? criteria.pickup);
   // CAMP-30: si la cartera no cubre la tarifa, se avisa y no se confirma (la reserva se rechazaría).
   const funding = carFundingNotice(selection);
+  const action = checkoutAction({ blocked, expired: sessionExpired });
+  // En duda no se habla de la tarifa: no hay nada que renovar ni que aceptar.
+  const expired = action === 'renew';
 
   return (
     <Card className="overflow-hidden">
@@ -659,7 +675,7 @@ function CheckoutSummary({
 
         {/* Siempre montada: una región viva que aparece ya con texto no la anuncian todos. */}
         <div aria-live="polite" aria-atomic="true" className="space-y-3">
-          {priceChange && !expired ? (
+          {priceChange && action === 'confirm' ? (
             <PriceChangeNotice
               change={priceChange}
               mustAccept={mustAccept}
@@ -680,7 +696,7 @@ function CheckoutSummary({
               </p>
             </div>
           ) : null}
-          {funding && !expired ? <FundingNotice notice={funding} /> : null}
+          {funding && action === 'confirm' ? <FundingNotice notice={funding} /> : null}
           {error ? (
             <p
               role="alert"
@@ -692,7 +708,26 @@ function CheckoutSummary({
           ) : null}
         </div>
 
-        {expired ? (
+        {action === 'blocked' ? (
+          <div className="flex flex-col gap-2">
+            {onManage ? (
+              <button
+                type="button"
+                onClick={onManage}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:ring-offset-2"
+              >
+                <Ticket aria-hidden="true" className="size-4" />
+                Gestionar reserva
+              </button>
+            ) : null}
+            <Link
+              href="/reservas"
+              className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-medium text-[var(--color-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+            >
+              Ir a Reservas
+            </Link>
+          </div>
+        ) : expired ? (
           <button
             type="button"
             onClick={onRenew}

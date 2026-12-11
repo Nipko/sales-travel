@@ -8,6 +8,7 @@ import { ORDER_EVENTS } from '../orders/order-events.js';
 import { BookingHoldLedger } from '../portfolios/booking-hold.ledger.js';
 import { AgentCarsProviderFactory } from '../providers-agent-cars/agent-cars.factory.js';
 import { classifyCarReservationStatus } from './car-reservation-status.js';
+import { driverSurname } from './driver-surname.js';
 
 const PROVIDER = 'agent-cars';
 
@@ -259,21 +260,6 @@ function stillWorthChecking(order: PendingCarOrder, now: number): boolean {
   // Sin fecha legible se sigue mirando: el límite de antigüedad igual la saca.
   if (Number.isNaN(at)) return true;
   return at + CAR_PENDING_PICKUP_GRACE_DAYS * DAY_MS >= now;
-}
-
-function driverSurname(passengers: unknown): string | undefined {
-  let parsed = passengers;
-  if (typeof passengers === 'string') {
-    try {
-      parsed = JSON.parse(passengers) as unknown;
-    } catch {
-      return undefined;
-    }
-  }
-  const list: unknown[] = Array.isArray(parsed) ? parsed : [];
-  const first = asRecord(list[0]);
-  const surname = first?.['surname'];
-  return typeof surname === 'string' && surname.trim() ? surname.trim() : undefined;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {

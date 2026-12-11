@@ -1,5 +1,6 @@
 import type { HotelRoompack, Money } from '../hoteles/actions';
 import { formatStayDate, stayNights } from '../hoteles/[hotelKey]/_components/hotel-detail-view';
+import { childAgeLabel } from '../hoteles/checkout/_components/guest-form-view';
 import {
   parseNonRefundable,
   type PrebookNonRefundable,
@@ -481,7 +482,7 @@ const PAX_LABELS: Readonly<Record<string, string>> = { ADT: 'Adulto', CHD: 'Niñ
 function occupancyText(o: RoomOccupancy): string {
   const parts = [plural(o.adults, 'adulto', 'adultos')];
   if (o.childrenAges.length > 0) {
-    const ages = o.childrenAges.map((a) => plural(a, 'año', 'años')).join(', ');
+    const ages = o.childrenAges.map((a) => childAgeLabel(a)).join(', ');
     parts.push(`${plural(o.childrenAges.length, 'niño', 'niños')} (${ages})`);
   }
   return parts.join(' · ');

@@ -29,6 +29,14 @@ const URL_HINT =
 export const UNCERTAIN_CONFIRMATION =
   'AgentCars no confirmó a tiempo y la reserva pudo quedar hecha. Revísala en «Gestionar reserva» (apellido + código) o en Reservas antes de intentar de nuevo.';
 
+/** Motivo máquina de {@link UNCERTAIN_CONFIRMATION}: el panel lo lee para no ofrecer reintentar. */
+export const UNCERTAIN_CONFIRMATION_REASON = 'CAR_CONFIRMATION_UNCERTAIN';
+
+/** Una confirmación cortada o con 5xx: AgentCars pudo reservar igual. */
+export function isUncertainConfirmation(status: number, path?: string): boolean {
+  return path === '/confirmation' && (status === 0 || status >= 500);
+}
+
 function isHtml(body: string): boolean {
   return /^\s*(<!doctype html|<html)/i.test(body);
 }
@@ -150,7 +158,7 @@ export function humanizeAgentCarsError(status: number, body: string, path?: stri
   // Una confirmación que se cortó (timeout, conexión) o que el proveedor contestó con 5xx pudo
   // quedar hecha del lado de AgentCars. «Prueba de nuevo» con el mismo `uniqid` era una segunda
   // reserva, y la primera quedaba sin orden en Reservas.
-  if (path === '/confirmation' && (status === 0 || status >= 500)) {
+  if (isUncertainConfirmation(status, path)) {
     return UNCERTAIN_CONFIRMATION;
   }
   // Error de red (status 0 = fetch falló) o del proveedor (5xx).

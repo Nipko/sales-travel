@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { CarRateDetail, CarSelection } from '../actions';
 import {
+  CAR_SELECTION_EXPIRED,
   SESSION_TTL_MS,
   bookErrorText,
+  bookOutcomeOf,
+  checkoutAction,
+  expiredSelectedAt,
   bookingStatusView,
   canHold,
   carFundingNotice,
@@ -48,6 +52,22 @@ describe('checkDriver', () => {
     expect(Object.keys(issues).sort()).toEqual(['age', 'email', 'firstName', 'lastName']);
     expect(issues.lastName).toContain('se consulta y se cancela');
     for (const msg of Object.values(issues)) expect(msg).not.toMatch(/Escribí|Ingresá/);
+  });
+
+  it('el correo con la misma regla que el API (zod): lo que rechaza no pasa acá', () => {
+    for (const email of [
+      'josé@correo.com',
+      'ana@correo.c',
+      'ana.@correo.com',
+      'ana@correo..com',
+      '.ana@correo.com',
+      'ana..b@correo.com',
+    ]) {
+      expect(checkDriver({ ...ok, email }).email, email).toBeDefined();
+    }
+    for (const email of ['ana@correo.com', ' ana.b+viajes@sub.correo.co ', "o'neil@correo.com"]) {
+      expect(checkDriver({ ...ok, email }).email, email).toBeUndefined();
+    }
   });
 
   it('edad fuera de rango o no numérica', () => {
@@ -224,5 +244,40 @@ describe('la cartera en el checkout de autos (CAMP-30)', () => {
     );
     expect(bookErrorText('AgentCars no respondió.', undefined)).toBe('AgentCars no respondió.');
     expect(bookErrorText('Otro.', 'CAR_PRICE_MISMATCH')).toBe('Otro.');
+  });
+});
+
+describe('el desenlace de la confirmación', () => {
+  it('reservada', () => {
+    expect(bookOutcomeOf({ ok: true, result: { confirmationCode: 'ABC123' } })).toEqual({
+      kind: 'booked',
+    });
+  });
+
+  it('en duda (se cortó o AgentCars no contestó): bloquea, no se reintenta', () => {
+    const outcome = bookOutcomeOf({ ok: false, error: 'No pudimos saber…', uncertain: true });
+    expect(outcome.kind).toBe('uncertain');
+    expect(checkoutAction({ blocked: true, expired: false })).toBe('blocked');
+    // Aunque la tarifa venza mientras tanto, no aparece «Renovar tarifa».
+    expect(checkoutAction({ blocked: true, expired: true })).toBe('blocked');
+  });
+
+  it('CAR_SELECTION_EXPIRED del API es la tarifa vencida, aunque el reloj no haya llegado a cero', () => {
+    const outcome = bookOutcomeOf({
+      ok: false,
+      error: 'La selección del auto venció.',
+      reason: CAR_SELECTION_EXPIRED,
+    });
+    expect(outcome.kind).toBe('expired');
+    const t0 = 1_000_000;
+    const now = t0 + 60_000;
+    expect(sessionTone(sessionRemainingMs(expiredSelectedAt(t0, now), now))).toBe('expired');
+    expect(checkoutAction({ blocked: false, expired: true })).toBe('renew');
+  });
+
+  it('cualquier otro error deja confirmar de nuevo, con el título de cartera si lo hay', () => {
+    const outcome = bookOutcomeOf({ ok: false, error: 'Sin cupo.', reason: 'X_UNKNOWN' });
+    expect(outcome).toEqual({ kind: 'failed', error: 'Sin cupo.' });
+    expect(checkoutAction({ blocked: false, expired: false })).toBe('confirm');
   });
 });
