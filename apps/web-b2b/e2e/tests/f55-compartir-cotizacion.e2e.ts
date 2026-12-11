@@ -101,6 +101,6 @@ test.describe('CHK-13 compartir la cotización', { tag: '@desktop' }, () => {
     const wa = abiertas.find((u) => u.startsWith('https://wa.me/'));
     expect(wa, 'abre WhatsApp').toBeTruthy();
     expect(wa).toMatch(/^https:\/\/wa\.me\/\d*3001234567\?text=/);
-    expect(decodeURIComponent(wa!.split('?text=')[1]!)).toContain('Te envío cotización #');
+    expect(decodeURIComponent(wa!.split('?text=')[1]!)).toContain('Te envío la cotización #');
   });
 });
