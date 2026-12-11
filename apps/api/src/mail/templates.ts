@@ -109,8 +109,8 @@ export function quotationEmailHtml(input: {
   const finalMinor = num(pricing['finalMinor']) || num(total['amountMinor']);
   const route = `${s(sc['origin'])} → ${s(sc['destination'])}`;
   const dates = s(sc['returnDate'])
-    ? `${s(sc['departureDate'])} – ${s(sc['returnDate'])}`
-    : s(sc['departureDate']);
+    ? `${travelDay(s(sc['departureDate']))} – ${travelDay(s(sc['returnDate']))}`
+    : travelDay(s(sc['departureDate']));
   const fare = s(fareFamily['name']) || 'Estándar';
   const price = money(finalMinor, currency);
   const hello = input.customerName ? `Hola ${esc(input.customerName)},` : 'Hola,';
@@ -456,4 +456,14 @@ export function hotelOrderConfirmationEmailHtml(input: {
     html: layout('Reserva de hotel confirmada', body, input.brand),
     text: lines.join('\n'),
   };
+}
+
+/** «2026-12-10» → «jueves 10 de diciembre de 2026». Es un día de calendario: se lee en UTC. */
+export function travelDay(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return iso;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString(
+    'es-CO',
+    { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' },
+  );
 }

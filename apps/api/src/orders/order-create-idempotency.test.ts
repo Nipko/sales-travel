@@ -15,6 +15,7 @@ const TENANT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const QUOTATION = '33333333-3333-4333-8333-333333333333';
 const FOREIGN_QUOTATION = '44444444-4444-4444-8444-444444444444';
+const CANCELLED_QUOTATION = '55555555-5555-4555-8555-555555555555';
 const KEY_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const KEY_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROVIDER = 'idempotent-air';
@@ -49,7 +50,10 @@ function memoryDb(options: MemoryDbOptions = {}) {
             : table === 'tenants'
               ? [{ id: TENANT }]
               : table === 'quotations'
-                ? [{ id: QUOTATION, tenant_id: TENANT }]
+                ? [
+                    { id: QUOTATION, tenant_id: TENANT, status: 'draft' },
+                    { id: CANCELLED_QUOTATION, tenant_id: TENANT, status: 'cancelled' },
+                  ]
                 : [];
       return base.filter((row) => matches(row, filters));
     };
@@ -380,6 +384,15 @@ describe('OrdersService.createOrder — idempotencia cross-request', () => {
     expect(b.adapter.priceOffer).not.toHaveBeenCalled();
     expect(b.adapter.createOrder).not.toHaveBeenCalled();
     expect(b.rows).toEqual([]);
+  });
+
+  it('una cotización cancelada no se reserva: 409 antes de tocar el proveedor', async () => {
+    const b = bank();
+
+    await expect(b.service.createOrder(TENANT, USER, dto(CANCELLED_QUOTATION))).rejects.toThrow(
+      /está cancelada: no se puede reservar/,
+    );
+    expect(b.adapter.createOrder).not.toHaveBeenCalled();
   });
 
   it('sin quotation ni Idempotency-Key válido falla antes de resolver/tocar proveedor', async () => {

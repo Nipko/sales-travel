@@ -10,6 +10,7 @@ import {
 import { currentContext } from '../request-context/request-context.js';
 import {
   MANUAL_PROVIDER,
+  canMovePackage,
   type CreatePackageDto,
   type PackageItemInput,
   type UpdatePackageDto,
@@ -107,7 +108,7 @@ export class PackagesService {
       : new Date(Date.now() + DEFAULT_TTL_DAYS * 24 * 60 * 60_000);
     const items = dto.items ?? [];
     for (const item of items) assertSameCurrency(item, dto.currency);
-    const priced = await this.priceAll(tenantId, items);
+    const priced = await this.priceAll(tenantId, items, dto.currency);
 
     return this.db.withRequestContext({ userId, tenantId }, async (trx) => {
       await assertCrmReferences(trx, tenantId, { customerId: dto.customerId });
@@ -138,6 +139,14 @@ export class PackagesService {
     const userId = currentContext()?.userId;
     return this.db.withRequestContext({ userId, tenantId }, async (trx) => {
       await assertCrmReferences(trx, tenantId, { customerId: dto.customerId });
+      if (dto.status !== undefined) {
+        const current = await this.lockedPackage(trx, tenantId, packageId);
+        if (!canMovePackage(current.status, dto.status)) {
+          throw new ConflictException(
+            `Una cotización ${STATUS_LABEL[current.status] ?? current.status} no puede pasar a ${STATUS_LABEL[dto.status]}.`,
+          );
+        }
+      }
       const row = await trx
         .updateTable('package_quotations')
         .set({
@@ -160,10 +169,15 @@ export class PackagesService {
   /** Agrega un ítem al final y RECALCULA el total del paquete en la base. */
   async addItem(tenantId: string, packageId: string, dto: PackageItemInput): Promise<PackageRow> {
     const userId = currentContext()?.userId;
-    const [priced] = await this.priceAll(tenantId, [dto]);
+    const [priced] = await this.priceAll(
+      tenantId,
+      [dto],
+      dto.currency ?? (await this.currencyOf(tenantId, packageId)),
+    );
 
     return this.db.withRequestContext({ userId, tenantId }, async (trx) => {
       const pkg = await this.lockedPackage(trx, tenantId, packageId);
+      assertEditable(pkg.status);
       assertSameCurrency(dto, pkg.currency);
       const last = await trx
         .selectFrom('package_items')
@@ -180,7 +194,7 @@ export class PackagesService {
     const userId = currentContext()?.userId;
     return this.db.withRequestContext({ userId, tenantId }, async (trx) => {
       // El paquete se comprueba contra la agencia antes de borrar: no se deja todo a la RLS.
-      await this.lockedPackage(trx, tenantId, packageId);
+      assertEditable((await this.lockedPackage(trx, tenantId, packageId)).status);
       await trx
         .deleteFrom('package_items')
         .where('id', '=', itemId)
@@ -233,14 +247,23 @@ export class PackagesService {
     });
   }
 
-  /** Las reglas se leen una vez por vertical, no una por ítem. */
-  private async priceAll(tenantId: string, items: PackageItemInput[]): Promise<PricedItem[]> {
-    const rulesByVertical = new Map<string, Promise<ApplicableRule[]>>();
-    const rulesFor = (vertical: string) => {
-      let rules = rulesByVertical.get(vertical);
+  /**
+   * Las reglas se leen una vez por vertical y moneda, no una por ítem. Con `rulesForOffer`, como
+   * la búsqueda: a un servicio en otra moneda que la de la agencia no se le suma el markup fijo,
+   * que está escrito en la moneda de la agencia (un fijo de COP 300 eran US$ 300 en un auto).
+   */
+  private async priceAll(
+    tenantId: string,
+    items: PackageItemInput[],
+    packageCurrency: string,
+  ): Promise<PricedItem[]> {
+    const rulesByKey = new Map<string, Promise<ApplicableRule[]>>();
+    const rulesFor = (vertical: string, currency: string) => {
+      const key = `${vertical}|${currency}`;
+      let rules = rulesByKey.get(key);
       if (!rules) {
-        rules = this.pricing.getApplicableRules(tenantId, vertical);
-        rulesByVertical.set(vertical, rules);
+        rules = this.pricing.rulesForOffer(tenantId, vertical, currency);
+        rulesByKey.set(key, rules);
       }
       return rules;
     };
@@ -248,11 +271,26 @@ export class PackagesService {
       items.map(async (item) =>
         priceItem(
           item,
-          item.providerName === MANUAL_PROVIDER ? [] : await rulesFor(item.vertical),
+          item.providerName === MANUAL_PROVIDER
+            ? []
+            : await rulesFor(item.vertical, item.currency ?? packageCurrency),
           tenantId,
         ),
       ),
     );
+  }
+
+  private async currencyOf(tenantId: string, packageId: string): Promise<string> {
+    const row = await this.db.withTenant(tenantId, (trx) =>
+      trx
+        .selectFrom('package_quotations')
+        .select('currency')
+        .where('id', '=', packageId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst(),
+    );
+    if (!row) throw new NotFoundException('paquete no encontrado');
+    return row.currency;
   }
 
   private async insertItem(
@@ -283,10 +321,10 @@ export class PackagesService {
     trx: Trx,
     tenantId: string,
     packageId: string,
-  ): Promise<{ id: string; currency: string }> {
+  ): Promise<{ id: string; currency: string; status: string }> {
     const pkg = await trx
       .selectFrom('package_quotations')
-      .select(['id', 'currency'])
+      .select(['id', 'currency', 'status'])
       .where('id', '=', packageId)
       .where('tenant_id', '=', tenantId)
       .forUpdate()
@@ -310,5 +348,18 @@ export class PackagesService {
       .returningAll()
       .executeTakeFirstOrThrow();
     return row as unknown as PackageRow;
+  }
+}
+
+const STATUS_LABEL: Readonly<Record<string, string>> = {
+  draft: 'en borrador',
+  sent: 'enviada',
+  accepted: 'aceptada',
+  expired: 'vencida',
+};
+
+function assertEditable(status: string): void {
+  if (status !== 'draft') {
+    throw new ConflictException('Sólo se pueden cambiar servicios en borrador.');
   }
 }

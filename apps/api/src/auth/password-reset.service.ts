@@ -313,7 +313,7 @@ export class PasswordResetService {
       }
       const user = await trx
         .selectFrom('users')
-        .select(['password_hash', 'password_reset_required_at'])
+        .select(['password_hash', 'password_reset_required_at', 'mfa_enabled_at'])
         .where('id', '=', owner.user_id)
         .forNoKeyUpdate()
         .executeTakeFirst();
@@ -344,8 +344,10 @@ export class PasswordResetService {
           password_hash: hash,
           password_changed_at: now,
           // Un reset exitoso también levanta el lockout: el dueño legítimo recuperó la cuenta.
-          failed_login_attempts: 0,
-          locked_until: null,
+          // Salvo con 2FA: el mismo contador frena los códigos TOTP, y quien sólo controla el
+          // correo podía reiniciarlo con un reset tras cada 5 intentos y probar códigos sin tope.
+          // Ahí el bloqueo vence solo.
+          ...(user?.mfa_enabled_at ? {} : { failed_login_attempts: 0, locked_until: null }),
           password_reset_required_at: null,
         })
         .where('id', '=', row.user_id)

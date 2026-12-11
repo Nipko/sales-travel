@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   DespegarApiError,
   DespegarReservationNotFoundError,
@@ -128,6 +128,14 @@ export class DespegarHotelReservationsService {
     req: CancelReservationRequest,
   ): Promise<CancelReservationResult> {
     await this.assertOwned(tenantId, req.reservationId);
+    // La reserva de una orden se cancela por la orden: es la que libera la cartera, cierra el
+    // seguimiento y deja el rastro. Cancelarla aquí dejaba la orden «confirmada» con el saldo
+    // tomado y el hotel cancelado en Despegar.
+    if ((await this.ownership.orderOf(tenantId, req.reservationId)) !== undefined) {
+      throw new ConflictException(
+        'Esta reserva es de una orden: cancélala desde Mis Reservas para que se libere el saldo.',
+      );
+    }
     return this.call(
       tenantId,
       'post-sale',

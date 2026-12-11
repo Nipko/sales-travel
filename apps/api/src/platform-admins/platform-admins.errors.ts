@@ -51,6 +51,21 @@ export class SupervisedCredentialsError extends ForbiddenException {
   }
 }
 
+/**
+ * Un supervisado no da, quita ni suspende roles de administración: con una segunda cuenta suya
+ * como admin de un consolidador hacía sin aprobación lo que su supervisión le pide aprobar. 403.
+ */
+export class SupervisedAdminChangeError extends ForbiddenException {
+  readonly reason = 'SUPERVISED_CANNOT_MANAGE_ADMINS';
+
+  constructor() {
+    super(
+      'Un superadmin supervisado no da, quita ni suspende roles de administración: pídeselo a un superadmin pleno.',
+    );
+    this.name = 'SupervisedAdminChangeError';
+  }
+}
+
 export class ChangeRequestNotFoundError extends NotFoundException {
   readonly reason = 'CHANGE_REQUEST_NOT_FOUND';
 

@@ -77,6 +77,11 @@ export class QuotationsController {
       html: mail.html,
       text: mail.text,
     });
+    // Enviada al cliente es «enviada»: sin esto todo quedaba en borrador y los filtros «Enviadas»,
+    // «Aceptadas» y «Rechazadas» de Cotizaciones guardadas nunca mostraban nada.
+    if (sent && row.status === 'draft') {
+      await this.quotations.updateStatus(tenantId, id, 'sent');
+    }
     return { sent, to: row.customer_email };
   }
 

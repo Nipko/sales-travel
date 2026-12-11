@@ -245,6 +245,9 @@ const OPERATION_LABELS: Readonly<Record<string, string>> = {
   'wallet_hold.policy_changed': 'Cambió el modo de la retención en cascada',
   // Los nodos.
   'tenant.updated': 'Nodo actualizado',
+  'tenant.foreign_currency_fares.updated': 'Cambió las tarifas en otra moneda',
+  'platform.superadmin.account_created': 'Cuenta de superadmin creada',
+  OrderPaymentLinkSent: 'Enlace de pago enviado',
   'tenant.moved': 'Nodo movido en la red',
   'tenant.type.changed': 'Cambió el tipo del nodo',
   'tenant.seats.updated': 'Puestos del nodo cambiados',

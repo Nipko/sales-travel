@@ -176,6 +176,7 @@ function banco(reglas: ApplicableRule[] = REGLAS): Banco {
   const service = new HotelsService(registry, db.service, pricing, telemetry, breaker, contexts);
   const reservations = new DespegarHotelReservationsService(registry, factory, breaker, {
     isOwned: () => Promise.resolve(true),
+    orderOf: () => Promise.resolve(undefined),
     record: () => Promise.resolve(),
   } as unknown as DespegarReservationOwnership);
   const permisos = {

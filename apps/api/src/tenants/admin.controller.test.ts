@@ -57,6 +57,7 @@ function banco({
   const network = {
     isSuperadmin: vi.fn(() => Promise.resolve(superadmin)),
     roleOver: vi.fn(() => Promise.resolve(roleOver)),
+    assertNodeRoleAllowed: vi.fn(() => Promise.resolve()),
   };
   const tenants = {
     create: vi.fn(() => Promise.resolve({ tenant: { id: NODO } })),
@@ -349,7 +350,10 @@ function bancoMembresia(
   };
   const controller = new AdminController(
     db as unknown as DatabaseService,
-    { roleOver: vi.fn(() => Promise.resolve(roleOver)) } as unknown as NetworkService,
+    {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    } as unknown as NetworkService,
     audit as unknown as AuditService,
     sessions as unknown as SessionService,
     {} as TenantsService,
@@ -856,10 +860,14 @@ describe('AdminController: una membership quitada no se reactiva ni cambia de ro
 describe('InvitationsController: el rango se mide sobre el nodo destino (G-06)', () => {
   function invitaciones(roleOver: Role | undefined) {
     const service = { invite: vi.fn(() => Promise.resolve({ id: 'inv', expiresAt: new Date() })) };
-    const network = { roleOver: vi.fn(() => Promise.resolve(roleOver)) };
+    const network = {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    };
     const controller = new InvitationsController(
       service as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
     return { controller, service, network };
   }
@@ -906,10 +914,14 @@ describe('InvitationsController.revoke: el rango se mide sobre el nodo de la inv
 
   function revocar(roleOver: Role | undefined) {
     const service = { revoke: vi.fn(() => Promise.resolve({ ok: true as const })) };
-    const network = { roleOver: vi.fn(() => Promise.resolve(roleOver)) };
+    const network = {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    };
     const controller = new InvitationsController(
       service as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
     return { controller, service, network };
   }
@@ -992,10 +1004,12 @@ describe('los rechazos llegan a Equipo tal cual: en tú y en castellano', () => 
     const network = {
       roleOver: vi.fn(() => Promise.resolve('admin' as Role)),
       isSuperadmin: vi.fn(() => Promise.resolve(false)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
     };
     const controller = new InvitationsController(
       { invite: vi.fn() } as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
 
     await expect(

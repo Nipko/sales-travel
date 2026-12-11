@@ -214,6 +214,10 @@ export class AdminController implements OnModuleInit {
     // al rol que se le quiere dar (para no conceder más autoridad de la propia).
     this.assertOutranks(actorRole, current.role);
     this.assertOutranks(actorRole, body.role);
+    await this.network.assertNodeRoleAllowed(userId, body.tenantId, body.role);
+    if (isAdminRole(current.role) || isAdminRole(body.role)) {
+      await this.supervision.assertMayManageAdmins(userId);
+    }
 
     // Degradar al último admin dejaría el nodo sin quien lo administre.
     if (isAdminRole(current.role) && !isAdminRole(body.role)) {
@@ -464,6 +468,7 @@ export class AdminController implements OnModuleInit {
     if (isPlatformRole(target.role)) throw new PlatformRoleManagedElsewhereError();
 
     this.assertOutranks(actorRole, target.role);
+    if (isAdminRole(target.role)) await this.supervision.assertMayManageAdmins(userId);
 
     // No dejar el nodo sin ningún admin activo: quedaría inadministrable salvo por soporte.
     if (body.status === 'suspended' && isAdminRole(target.role)) {
@@ -568,6 +573,7 @@ export class AdminController implements OnModuleInit {
     this.assertRemovable(actorRole, target.role);
 
     if (isAdminRole(target.role)) {
+      await this.supervision.assertMayManageAdmins(userId);
       // Un admin suspendido ya no cuenta entre los activos: quitarlo no le deja menos al nodo.
       if (target.status === 'active') {
         await this.assertNotLastAdmin(userId, body.tenantId, body.userId, 'quitarlo');

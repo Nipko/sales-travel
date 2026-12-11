@@ -90,6 +90,8 @@ import {
   createOrderReconciliationView,
   createOrderTransportFailureView,
   isAmbiguousCreateHttpStatus,
+  closedQuotationNotice,
+  isBookableQuotation,
   shouldShowBookingForm,
   type BookingOutcome,
   type BookingOutcomeView,
@@ -97,6 +99,7 @@ import {
   type CreateOrderResponseBody,
 } from './create-order-reconciliation';
 import { createOrderFundingView } from './create-order-funding';
+import { quotationStatusActions, type QuotationStatusAction } from './quotation-status-actions';
 import { SeatMapSheet } from './seat-map-sheet';
 import {
   seatOutcomeMessages,
@@ -349,6 +352,7 @@ export default function QuotationDetailPage() {
     error: null,
   });
   const [submitting, setSubmitting] = useState(false);
+  const [statusChanging, setStatusChanging] = useState(false);
 
   useEffect(() => {
     fetch(`/api/quotations/${encodeURIComponent(params.id)}`)
@@ -849,7 +853,8 @@ export default function QuotationDetailPage() {
   // y la oferta vigente está confirmada, no mientras se revalida.
   const offerSeats =
     seatSelection && !verifying && priceStatus?.kind === 'confirmed' && seatHolders.length > 0;
-  const showForm = shouldShowBookingForm(bookingResult);
+  const showForm = isBookableQuotation(quotation.status) && shouldShowBookingForm(bookingResult);
+  const closedNotice = bookingResult ? undefined : closedQuotationNotice(quotation.status);
   const totalText = formatMoney(venta.sellMinor, venta.currency);
   const paxText = paxCountLabel(searchCriteria.paxCount);
   const priceChangeTotal =
@@ -865,6 +870,28 @@ export default function QuotationDetailPage() {
   const createdHref = bookingResult?.orderId
     ? `/reservas/${encodeURIComponent(bookingResult.orderId)}`
     : null;
+
+  async function changeStatus(to: QuotationStatusAction['to']) {
+    setStatusChanging(true);
+    try {
+      const res = await fetch(`/api/quotations/${quotation!.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: to }),
+      });
+      const read = await readJson<{ quotation?: { status?: string }; error?: string } | null>(res);
+      if (!res.ok || !read.ok) {
+        toast.error((read.ok ? read.data?.error : read.message) ?? 'No se pudo cambiar el estado.');
+        return;
+      }
+      const next = read.data?.quotation?.status ?? to;
+      setQuotation((latest) => (latest === null ? latest : { ...latest, status: next }));
+    } catch {
+      toast.error(CONNECTION_ERROR);
+    } finally {
+      setStatusChanging(false);
+    }
+  }
 
   function sendWhatsApp() {
     if (!contactPhone) return;
@@ -1033,6 +1060,17 @@ export default function QuotationDetailPage() {
                 </span>
               ) : null}
               {testFare ? <TestContentBadge /> : null}
+              {quotationStatusActions(quotation.status).map((action) => (
+                <button
+                  key={action.to}
+                  type="button"
+                  disabled={statusChanging}
+                  onClick={() => void changeStatus(action.to)}
+                  className="inline-flex min-h-6 items-center rounded-full border border-[var(--color-border)] px-2 py-0.5 font-medium text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 disabled:opacity-50"
+                >
+                  {action.label}
+                </button>
+              ))}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-2xl">
               Reservar vuelo
@@ -1131,6 +1169,15 @@ export default function QuotationDetailPage() {
                 ) : null}
               </div>
             </div>
+          ) : null}
+
+          {closedNotice ? (
+            <p
+              role="status"
+              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-2 text-sm text-[var(--color-fg)]"
+            >
+              {closedNotice}
+            </p>
           ) : null}
 
           {crmNote && (
