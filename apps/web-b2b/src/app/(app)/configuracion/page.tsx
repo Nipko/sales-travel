@@ -137,7 +137,7 @@ export default function ConfiguracionPage() {
       });
       if (res.ok) {
         setMessage({
-          text: 'Identidad corporativa guardada. Recargue la página para aplicar los cambios.',
+          text: 'Identidad corporativa guardada. Recarga la página para aplicar los cambios.',
           success: true,
         });
       } else {

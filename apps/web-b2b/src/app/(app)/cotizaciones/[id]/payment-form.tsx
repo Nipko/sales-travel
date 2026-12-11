@@ -1,7 +1,7 @@
 'use client';
 
 import { CreditCard, Shield } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Card, CardContent } from '../../../../components/ui/card';
 import { Label } from '../../../../components/ui/label';
 
@@ -41,6 +41,7 @@ const selectClass =
   'h-9 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-2 text-sm text-[var(--color-fg)] focus-visible:border-[var(--color-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/20';
 
 export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: PaymentFormProps) {
+  const fieldId = useId();
   const [brandCode, setBrandCode] = useState<CardBrandCode>('VI');
   const [holderName, setHolderName] = useState('');
   const [cardNumber, setCardNumber] = useState('');
@@ -116,6 +117,12 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
     emitChange(brandCode, holderName, cardNumber, expiryMonth, expiryYear, clean);
   }
 
+  const brandId = `${fieldId}-brand`;
+  const holderId = `${fieldId}-holder`;
+  const numberId = `${fieldId}-number`;
+  const monthId = `${fieldId}-exp-month`;
+  const cvvId = `${fieldId}-cvv`;
+
   return (
     <Card>
       <CardContent className="p-5">
@@ -126,8 +133,9 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1">
-            <Label>Marca de tarjeta</Label>
+            <Label htmlFor={brandId}>Marca de tarjeta</Label>
             <select
+              id={brandId}
               value={brandCode}
               onChange={(e) => handleBrandChange(e.target.value as CardBrandCode)}
               className={selectClass}
@@ -141,9 +149,11 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
           </div>
 
           <div className="space-y-1">
-            <Label>Titular de la tarjeta</Label>
+            <Label htmlFor={holderId}>Titular de la tarjeta</Label>
             <input
+              id={holderId}
               type="text"
+              autoComplete="cc-name"
               value={holderName}
               onChange={(e) => handleHolderChange(e.target.value)}
               placeholder="NOMBRE COMO APARECE EN LA TARJETA"
@@ -152,8 +162,9 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
           </div>
 
           <div className="space-y-1 sm:col-span-2">
-            <Label>Número de tarjeta</Label>
+            <Label htmlFor={numberId}>Número de tarjeta</Label>
             <input
+              id={numberId}
               type="text"
               value={cardNumber}
               onChange={(e) => handleNumberChange(e.target.value)}
@@ -165,9 +176,11 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
           </div>
 
           <div className="space-y-1">
-            <Label>Vencimiento</Label>
+            <Label htmlFor={monthId}>Vencimiento</Label>
             <div className="flex items-center gap-2">
               <input
+                id={monthId}
+                autoComplete="cc-exp-month"
                 type="text"
                 value={expiryMonth}
                 onChange={(e) => handleMonthChange(e.target.value)}
@@ -181,7 +194,9 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
                 type="text"
                 value={expiryYear}
                 onChange={(e) => handleYearChange(e.target.value)}
-                placeholder="YY"
+                aria-label="Año de vencimiento (AA)"
+                autoComplete="cc-exp-year"
+                placeholder="AA"
                 inputMode="numeric"
                 maxLength={2}
                 className={inputClass}
@@ -190,8 +205,10 @@ export function PaymentForm({ totalAmountMinor, currency, onPaymentChange }: Pay
           </div>
 
           <div className="space-y-1">
-            <Label>CVV / Código de seguridad</Label>
+            <Label htmlFor={cvvId}>CVV / Código de seguridad</Label>
             <input
+              id={cvvId}
+              autoComplete="cc-csc"
               type="text"
               value={securityCode}
               onChange={(e) => handleCvvChange(e.target.value)}

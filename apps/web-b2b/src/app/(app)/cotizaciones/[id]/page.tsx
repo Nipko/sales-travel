@@ -160,6 +160,18 @@ const ERROR_DESCONOCIDO = 'Error desconocido';
 /** Guardar en Clientes o en la cotización nunca debe frenar la reserva más que esto. */
 const CRM_TIMEOUT_MS = 8000;
 
+/**
+ * Error con un texto escrito para el vendedor (del API o nuestro). Lo distingue de lo que lanza
+ * el navegador («Failed to fetch», un JSON roto), que en pantalla no le dice nada.
+ */
+class UserFacingError extends Error {}
+
+const CONNECTION_ERROR = 'No pudimos conectar con el servidor. Inténtalo de nuevo.';
+
+function userFacingMessage(err: unknown): string {
+  return err instanceof UserFacingError ? err.message : CONNECTION_ERROR;
+}
+
 /** `PATCH /api/quotations/:id/customer`. Lanza si no se pudo guardar, con el texto del API. */
 async function patchQuotationCustomer(
   quotationId: string,
@@ -173,9 +185,10 @@ async function patchQuotationCustomer(
     signal,
   });
   if (!res.ok) {
-    const read = await readJson<{ error?: string; message?: string }>(res);
-    const d = read.ok ? read.data : {};
-    throw new Error(d.error ?? d.message ?? 'No se pudo guardar la facturación.');
+    const read = await readJson<{ error?: string; message?: string } | null>(res);
+    if (!read.ok) throw new UserFacingError(read.message);
+    const d = read.data ?? {};
+    throw new UserFacingError(d.error ?? d.message ?? 'No se pudo guardar la facturación.');
   }
 }
 
@@ -463,7 +476,7 @@ export default function QuotationDetailPage() {
           : `Contacto guardado. Para la factura falta: ${describeMissing(missing)}.`,
       );
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Error de conexión.');
+      setSaveError(userFacingMessage(err));
     } finally {
       setSaving(false);
     }
@@ -477,12 +490,17 @@ export default function QuotationDetailPage() {
       // El correo sale al email de «Facturación»: se guarda antes de enviar.
       await persistBilling(quotation);
       const res = await fetch(`/api/quotations/${quotation.id}/send-email`, { method: 'POST' });
-      const data = (await res.json()) as {
+      const read = await readJson<{
         sent?: boolean;
         to?: string;
         error?: string;
         message?: string;
-      };
+      } | null>(res);
+      if (!read.ok) {
+        setEmailResult({ ok: false, text: read.message });
+        return;
+      }
+      const data = read.data ?? {};
       if (!res.ok) {
         setEmailResult({ ok: false, text: data.error ?? data.message ?? 'No se pudo enviar.' });
         return;
@@ -498,7 +516,7 @@ export default function QuotationDetailPage() {
     } catch (err) {
       setEmailResult({
         ok: false,
-        text: err instanceof Error ? err.message : 'Error de conexión.',
+        text: userFacingMessage(err),
       });
     } finally {
       setEmailSending(false);

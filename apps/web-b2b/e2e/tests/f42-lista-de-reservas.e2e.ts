@@ -143,7 +143,7 @@ test.describe('diálogos de Clientes', { tag: '@desktop' }, () => {
     await page.keyboard.press('Escape');
     await expect(viajero).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Pipeline Kanban' }).click();
+    await page.getByRole('button', { name: 'Embudo' }).click();
     await page.getByRole('button', { name: 'Nueva Oportunidad' }).click();
     const oportunidad = page.getByRole('dialog', { name: 'Crear Oportunidad de Viaje' });
     await expect(oportunidad).toBeVisible();

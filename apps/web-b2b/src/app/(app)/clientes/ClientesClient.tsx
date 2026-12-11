@@ -1,11 +1,13 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useId, useState } from 'react';
 import { toast } from 'sonner';
 import { useAgencySwitcher } from '../../../components/layout/agency-switcher';
 import { useConfirm, useModalBehavior } from '../../../components/ui/dialog';
 import { seesAdministration } from '../../../lib/nav';
+import { sendClientesRequest } from './clientes-api';
 import {
   Search,
   Plus,
@@ -119,6 +121,8 @@ interface Opportunity {
 interface ClientesClientProps {
   initialCustomers: Customer[];
   initialOpportunities?: Opportunity[];
+  /** No se pudo leer clientes u oportunidades: las listas vacías NO significan que no haya. */
+  loadError?: boolean;
 }
 
 const STAGES: { key: Opportunity['stage']; label: string; color: string; icon: any }[] = [
@@ -161,10 +165,21 @@ const STAGES: { key: Opportunity['stage']; label: string; color: string; icon: a
   },
 ];
 
+/** El enlace de WhatsApp sólo con un número que marcar: `wa.me/` vacío abre una página rota. */
+export function whatsappHref(phone: string | null | undefined): string | null {
+  const digits = (phone ?? '').replace(/[^0-9]/g, '');
+  return digits ? `https://wa.me/${digits}` : null;
+}
+
 export function ClientesClient({
   initialCustomers,
   initialOpportunities = [],
+  loadError = false,
 }: ClientesClientProps) {
+  const router = useRouter();
+  const fieldId = useId();
+  const [saving, setSaving] = useState(false);
+  const [movingOppId, setMovingOppId] = useState<string | null>(null);
   const [activeView, setActiveView] = useState<'kanban' | 'directory'>('kanban');
   const [confirmAction, confirmDialog] = useConfirm();
   // Borrar un cliente es de quien administra la agencia (DELETE con AGENCY_ADMIN_ROLES en la API).
@@ -254,7 +269,7 @@ export function ClientesClient({
   const handleCreateCustomer = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firstName || !lastName || !documentNumber || !birthdate || !gender || !nationality) {
-      toast.error('Por favor complete todos los campos requeridos.');
+      toast.error('Completa los campos obligatorios.');
       return;
     }
 
@@ -272,36 +287,32 @@ export function ClientesClient({
       passportExpiry: passportExpiry || null,
     };
 
-    if (isEditMode && editingId) {
-      const res = await fetch(`/api/customers/${editingId}`, {
-        method: 'PATCH',
+    const editing = isEditMode && editingId ? editingId : null;
+    setSaving(true);
+    const result = await sendClientesRequest<{ customer: Customer }>(
+      editing ? `/api/customers/${editing}` : '/api/customers',
+      {
+        method: editing ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const { customer } = await res.json();
-        const updatedList = customers.map((c) => (c.id === editingId ? customer : c));
-        setCustomers(updatedList);
-        if (selectedCustomer?.id === editingId) setSelectedCustomer(customer);
-        setIsAddModalOpen(false);
-      } else {
-        toast.error('Error al actualizar el cliente');
-      }
-    } else {
-      const res = await fetch('/api/customers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) {
-        const { customer } = await res.json();
-        setCustomers([customer, ...customers]);
-        setSelectedCustomer(customer);
-        setIsAddModalOpen(false);
-      } else {
-        toast.error('Error al crear el cliente');
-      }
+      },
+    );
+    setSaving(false);
+
+    const customer = result.ok ? result.data?.customer : undefined;
+    if (!customer) {
+      const fallback = editing ? 'Error al actualizar el cliente' : 'Error al crear el cliente';
+      toast.error((!result.ok && result.error) || fallback);
+      return;
     }
+    if (editing) {
+      setCustomers((prev) => prev.map((c) => (c.id === editing ? customer : c)));
+      if (selectedCustomer?.id === editing) setSelectedCustomer(customer);
+    } else {
+      setCustomers((prev) => [customer, ...prev]);
+      setSelectedCustomer(customer);
+    }
+    setIsAddModalOpen(false);
   };
 
   /**
@@ -318,29 +329,34 @@ export function ClientesClient({
       return;
     }
 
-    const res = await fetch('/api/crm/opportunities', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        customerId: oppCustomer,
-        title: oppTitle || `Viaje a ${oppDestination}`,
-        // El campo pide pesos; la API guarda centavos y la lista divide por 100 (QA-H-20).
-        estimatedValueMinor: Math.round((Number(oppValue) || 0) * 100),
-        destinationCity: oppDestination || null,
-        paxCount: Number(oppPax) || 1,
-        sourceChannel: oppChannel,
-      }),
-    });
+    setSaving(true);
+    const result = await sendClientesRequest<{ opportunity: Opportunity }>(
+      '/api/crm/opportunities',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          customerId: oppCustomer,
+          title: oppTitle || `Viaje a ${oppDestination}`,
+          // El campo pide pesos; la API guarda centavos y la lista divide por 100 (QA-H-20).
+          estimatedValueMinor: Math.round((Number(oppValue) || 0) * 100),
+          destinationCity: oppDestination || null,
+          paxCount: Number(oppPax) || 1,
+          sourceChannel: oppChannel,
+        }),
+      },
+    );
 
-    if (!res.ok) {
-      const body = (await res.json()) as { error?: string };
-      toast.error(body.error ?? 'No pudimos crear la oportunidad');
+    setSaving(false);
+
+    const opportunity = result.ok ? result.data?.opportunity : undefined;
+    if (!opportunity) {
+      toast.error((!result.ok && result.error) || 'No pudimos crear la oportunidad');
       return;
     }
 
-    const { opportunity } = (await res.json()) as { opportunity: Opportunity };
     const custObj = customers.find((c) => c.id === oppCustomer);
-    setOpportunities([
+    setOpportunities((prev) => [
       {
         ...opportunity,
         // El endpoint devuelve la fila cruda; el kanban muestra además el cliente.
@@ -351,7 +367,7 @@ export function ClientesClient({
           email: custObj?.email ?? '',
         },
       },
-      ...opportunities,
+      ...prev,
     ]);
     setIsAddOppModalOpen(false);
     setOppTitle('');
@@ -384,15 +400,19 @@ export function ClientesClient({
       confirmLabel: 'Eliminar',
     });
     if (!ok) return;
-    const res = await fetch(`/api/customers/${id}`, { method: 'DELETE' });
-    if (res.ok) {
-      const updatedList = customers.filter((c) => c.id !== id);
-      setCustomers(updatedList);
-      if (selectedCustomer?.id === id) {
-        setSelectedCustomer(updatedList[0] ?? null);
-      }
-    } else {
-      toast.error('Error al eliminar cliente');
+    setSaving(true);
+    const result = await sendClientesRequest<unknown>(`/api/customers/${id}`, {
+      method: 'DELETE',
+    });
+    setSaving(false);
+    if (!result.ok) {
+      toast.error(result.error ?? 'Error al eliminar cliente');
+      return;
+    }
+    const updatedList = customers.filter((c) => c.id !== id);
+    setCustomers(updatedList);
+    if (selectedCustomer?.id === id) {
+      setSelectedCustomer(updatedList[0] ?? null);
     }
   };
 
@@ -409,16 +429,17 @@ export function ClientesClient({
     const previous = opportunities;
     setOpportunities((prev) => prev.map((o) => (o.id === oppId ? { ...o, stage: nextStage } : o)));
 
-    const res = await fetch(`/api/crm/opportunities/${oppId}`, {
+    setMovingOppId(oppId);
+    const result = await sendClientesRequest<unknown>(`/api/crm/opportunities/${oppId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ stage: nextStage }),
     });
+    setMovingOppId(null);
 
-    if (!res.ok) {
+    if (!result.ok) {
       setOpportunities(previous);
-      const body = (await res.json()) as { error?: string };
-      toast.error(body.error ?? 'No pudimos mover la oportunidad');
+      toast.error(result.error ?? 'No pudimos mover la oportunidad');
     }
   };
 
@@ -437,12 +458,7 @@ export function ClientesClient({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[var(--color-border)] pb-5">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-2xl font-bold tracking-tight text-[var(--color-fg)]">
-              Travel CRM Conversacional
-            </h1>
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/20">
-              <Bot className="size-3.5" /> IA Native M9
-            </span>
+            <h1 className="text-2xl font-bold tracking-tight text-[var(--color-fg)]">Clientes</h1>
           </div>
           <p className="text-xs text-[var(--color-fg-subtle)] mt-1">
             Gestión inteligente de oportunidades de viajes, atención automática por WhatsApp y
@@ -461,7 +477,7 @@ export function ClientesClient({
                   : 'text-[var(--color-fg-subtle)] hover:text-[var(--color-fg)]'
               }`}
             >
-              <Kanban className="size-3.5" /> Pipeline Kanban
+              <Kanban className="size-3.5" /> Embudo
             </button>
             <button
               onClick={() => setActiveView('directory')}
@@ -492,6 +508,24 @@ export function ClientesClient({
           )}
         </div>
       </div>
+
+      {loadError ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <p>
+            No pudimos cargar todos tus clientes y oportunidades. Lo que ves puede estar incompleto.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="self-start rounded-lg border border-amber-500/40 px-3 py-1.5 font-semibold hover:bg-amber-500/10 sm:self-auto"
+          >
+            Reintentar
+          </button>
+        </div>
+      ) : null}
 
       {/* METRICAS RAPIDAS CRM */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -612,7 +646,7 @@ export function ClientesClient({
                           <div className="flex items-center justify-between text-[11px] text-[var(--color-fg-muted)] pt-1 border-t border-[var(--color-border)] font-mono">
                             <span className="flex items-center gap-1 text-[var(--color-fg-subtle)]">
                               <MapPin className="size-3 text-sky-700" />{' '}
-                              {opp.destinationCity ?? 'N/A'}
+                              {opp.destinationCity || 'Sin destino'}
                             </span>
                             <span className="font-bold text-emerald-700 dark:text-emerald-300">
                               ${(opp.estimatedValueMinor / 100).toLocaleString('es-CO')}{' '}
@@ -621,17 +655,23 @@ export function ClientesClient({
                           </div>
 
                           {/* Stage Transition Selector */}
-                          <div className="pt-2 flex items-center justify-between">
-                            <a
-                              href={`https://wa.me/${(opp.customer?.phone ?? '').replace(/[^0-9]/g, '')}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium"
-                            >
-                              <MessageSquare className="size-3" /> Chat WhatsApp
-                            </a>
+                          <div className="pt-2 flex items-center justify-between gap-2">
+                            {whatsappHref(opp.customer?.phone) ? (
+                              <a
+                                href={whatsappHref(opp.customer?.phone) ?? undefined}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-[10px] text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium"
+                              >
+                                <MessageSquare className="size-3" /> Chat WhatsApp
+                              </a>
+                            ) : (
+                              <span />
+                            )}
 
                             <select
+                              aria-label={`Etapa de ${opp.title}`}
+                              disabled={movingOppId === opp.id}
                               value={opp.stage}
                               onChange={(e) =>
                                 handleMoveStage(opp.id, e.target.value as Opportunity['stage'])
@@ -666,6 +706,7 @@ export function ClientesClient({
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-[var(--color-fg-subtle)]" />
                 <input
                   type="text"
+                  aria-label="Buscar clientes"
                   placeholder="Buscar por nombre, pasaporte o documento..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
@@ -717,7 +758,17 @@ export function ClientesClient({
                       <tr
                         key={cust.id}
                         onClick={() => setSelectedCustomer(cust)}
-                        className={`cursor-pointer transition-colors ${
+                        tabIndex={0}
+                        aria-current={isSelected ? 'true' : undefined}
+                        onKeyDown={(e) => {
+                          // Sólo la fila: Enter sobre el enlace de WhatsApp debe abrir el enlace.
+                          if (e.target !== e.currentTarget) return;
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedCustomer(cust);
+                          }
+                        }}
+                        className={`cursor-pointer transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--color-primary)] ${
                           isSelected
                             ? 'bg-[var(--color-primary)]/10'
                             : 'hover:bg-[var(--color-surface-muted)]'
@@ -751,11 +802,13 @@ export function ClientesClient({
                           {cust.passportExpiry ? (
                             isExpiring ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-rose-500/10 text-rose-700 border border-rose-500/20">
-                                <AlertTriangle className="size-3" /> Vence: {cust.passportExpiry}
+                                <AlertTriangle className="size-3" /> Vence:{' '}
+                                {birthdateLabel(cust.passportExpiry)}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20">
-                                <ShieldCheck className="size-3" /> Vigente ({cust.passportExpiry})
+                                <ShieldCheck className="size-3" /> Vigente (
+                                {birthdateLabel(cust.passportExpiry)})
                               </span>
                             )
                           ) : (
@@ -765,14 +818,17 @@ export function ClientesClient({
                           )}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <a
-                            href={`https://wa.me/${(cust.phone ?? '').replace(/[^0-9]/g, '')}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium px-2 py-1 rounded hover:bg-emerald-500/10"
-                          >
-                            <MessageSquare className="size-3.5" /> WhatsApp
-                          </a>
+                          {whatsappHref(cust.phone) ? (
+                            <a
+                              href={whatsappHref(cust.phone) ?? undefined}
+                              target="_blank"
+                              rel="noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300 hover:text-emerald-700 font-medium px-2 py-1 rounded hover:bg-emerald-500/10"
+                            >
+                              <MessageSquare className="size-3.5" /> WhatsApp
+                            </a>
+                          ) : null}
                         </td>
                       </tr>
                     );
@@ -810,6 +866,7 @@ export function ClientesClient({
                       <button
                         type="button"
                         onClick={() => void handleDelete(selectedCustomer.id)}
+                        disabled={saving}
                         className="rounded-lg border border-[var(--color-border)] px-2.5 py-1 text-xs font-semibold text-[var(--color-danger)] hover:bg-red-50"
                       >
                         Eliminar
@@ -869,14 +926,16 @@ export function ClientesClient({
                   >
                     <Hotel aria-hidden="true" className="size-4" /> Buscar hotel para este cliente
                   </Link>
-                  <a
-                    href={`https://wa.me/${(selectedCustomer.phone ?? '').replace(/[^0-9]/g, '')}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-[var(--color-fg)] font-semibold text-xs py-2.5 rounded-lg transition-all shadow-md"
-                  >
-                    <MessageSquare className="size-4" /> Iniciar Chat por WhatsApp
-                  </a>
+                  {whatsappHref(selectedCustomer.phone) ? (
+                    <a
+                      href={whatsappHref(selectedCustomer.phone) ?? undefined}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="w-full inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-[var(--color-fg)] font-semibold text-xs py-2.5 rounded-lg transition-all shadow-md"
+                    >
+                      <MessageSquare className="size-4" /> Iniciar Chat por WhatsApp
+                    </a>
+                  ) : null}
                 </div>
               </div>
             ) : (
@@ -917,10 +976,14 @@ export function ClientesClient({
 
             <form onSubmit={handleCreateOpportunity} className="space-y-3.5 text-xs">
               <div>
-                <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                <label
+                  htmlFor={`${fieldId}-opp-title`}
+                  className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                >
                   Título de la Oportunidad
                 </label>
                 <input
+                  id={`${fieldId}-opp-title`}
                   type="text"
                   required
                   placeholder="Ej: Vacaciones Cancún 7 Noches"
@@ -931,10 +994,14 @@ export function ClientesClient({
               </div>
 
               <div>
-                <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                <label
+                  htmlFor={`${fieldId}-opp-customer`}
+                  className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                >
                   Viajero / Cliente
                 </label>
                 <select
+                  id={`${fieldId}-opp-customer`}
                   value={oppCustomer}
                   onChange={(e) => setOppCustomer(e.target.value)}
                   className="w-full bg-[var(--color-surface-muted)] border border-[var(--color-border)] rounded-lg p-2.5 text-[var(--color-fg)] focus:outline-none focus:border-[var(--color-primary)]"
@@ -949,10 +1016,14 @@ export function ClientesClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-opp-destination`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Destino
                   </label>
                   <input
+                    id={`${fieldId}-opp-destination`}
                     type="text"
                     placeholder="Cancún (CUN)"
                     value={oppDestination}
@@ -961,10 +1032,14 @@ export function ClientesClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-opp-pax`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Pasajeros
                   </label>
                   <input
+                    id={`${fieldId}-opp-pax`}
                     type="number"
                     min="1"
                     value={oppPax}
@@ -975,10 +1050,14 @@ export function ClientesClient({
               </div>
 
               <div>
-                <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                <label
+                  htmlFor={`${fieldId}-opp-value`}
+                  className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                >
                   Valor Estimado (COP)
                 </label>
                 <input
+                  id={`${fieldId}-opp-value`}
                   type="number"
                   placeholder="1500000"
                   value={oppValue}
@@ -997,9 +1076,10 @@ export function ClientesClient({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-fg)] font-semibold shadow-md"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-fg)] font-semibold shadow-md disabled:opacity-60"
                 >
-                  Crear Oportunidad
+                  {saving ? 'Creando…' : 'Crear Oportunidad'}
                 </button>
               </div>
             </form>
@@ -1037,10 +1117,14 @@ export function ClientesClient({
             <form onSubmit={handleCreateCustomer} className="space-y-3.5 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-first-name`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Nombres
                   </label>
                   <input
+                    id={`${fieldId}-first-name`}
                     type="text"
                     required
                     value={firstName}
@@ -1049,10 +1133,14 @@ export function ClientesClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-last-name`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Apellidos
                   </label>
                   <input
+                    id={`${fieldId}-last-name`}
                     type="text"
                     required
                     value={lastName}
@@ -1064,10 +1152,14 @@ export function ClientesClient({
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-phone`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Teléfono / WhatsApp
                   </label>
                   <input
+                    id={`${fieldId}-phone`}
                     type="text"
                     placeholder="+573001234567"
                     value={phone}
@@ -1076,10 +1168,14 @@ export function ClientesClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-email`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Email
                   </label>
                   <input
+                    id={`${fieldId}-email`}
                     type="email"
                     placeholder="cliente@email.com"
                     value={email}
@@ -1091,10 +1187,14 @@ export function ClientesClient({
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-doc-type`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Tipo Doc
                   </label>
                   <select
+                    id={`${fieldId}-doc-type`}
                     value={documentType}
                     onChange={(e) => setDocumentType(e.target.value)}
                     className="w-full bg-[var(--color-surface-muted)] border border-[var(--color-border)] rounded-lg p-2.5 text-[var(--color-fg)] focus:outline-none focus:border-[var(--color-primary)]"
@@ -1106,10 +1206,14 @@ export function ClientesClient({
                   </select>
                 </div>
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-doc-number`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Número
                   </label>
                   <input
+                    id={`${fieldId}-doc-number`}
                     type="text"
                     required
                     value={documentNumber}
@@ -1118,10 +1222,14 @@ export function ClientesClient({
                   />
                 </div>
                 <div>
-                  <label className="block text-[var(--color-fg-subtle)] font-medium mb-1">
+                  <label
+                    htmlFor={`${fieldId}-passport-expiry`}
+                    className="block text-[var(--color-fg-subtle)] font-medium mb-1"
+                  >
                     Venc. Pasaporte
                   </label>
                   <input
+                    id={`${fieldId}-passport-expiry`}
                     type="date"
                     value={passportExpiry}
                     onChange={(e) => setPassportExpiry(e.target.value)}
@@ -1196,9 +1304,10 @@ export function ClientesClient({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-fg)] font-semibold shadow-md"
+                  disabled={saving}
+                  className="px-4 py-2 rounded-lg bg-[var(--color-primary)] text-[var(--color-primary-fg)] font-semibold shadow-md disabled:opacity-60"
                 >
-                  Guardar Viajero
+                  {saving ? 'Guardando…' : 'Guardar Viajero'}
                 </button>
               </div>
             </form>

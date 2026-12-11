@@ -277,8 +277,8 @@ describe('HotelDetailRates — por tipo de habitación', () => {
     expect(headings).toEqual(['Superior Twin', 'Deluxe King']);
     expect(html).toContain('2 adultos');
     // «desde» sólo con más de un plan: el tipo de un solo plan dice su precio a secas.
-    expect(html).toMatch(/<p[^>]*><span[^>]*>150,00\s*US\$<\/span> por noche/);
-    expect(html).toMatch(/desde <span[^>]*>200,00\s*US\$<\/span> por noche/);
+    expect(html).toMatch(/<p[^>]*><span[^>]*>US\$\s*150,00<\/span> por noche/);
+    expect(html).toMatch(/desde <span[^>]*>US\$\s*200,00<\/span> por noche/);
     // Un «Reservar» por plan, sin el nombre del hotel: en la ficha todos son del mismo.
     const buttons = html.match(
       /<button[^>]*>Reservar<span class="sr-only">[^<]*<\/span><\/button>/g,
@@ -290,7 +290,7 @@ describe('HotelDetailRates — por tipo de habitación', () => {
   it('los tramos de la política van en «Ver condiciones» del plan', () => {
     const html = detailRates([tarifa('A', 400_00, 'Doble', CON_TRAMOS)]);
     expect(html).toMatch(
-      /<details[^>]*><summary[^>]*>Ver condiciones<span class="sr-only">: Solo alojamiento, 400,00\s*US\$<\/span>/,
+      /<details[^>]*><summary[^>]*>Ver condiciones<span class="sr-only">: Solo alojamiento, US\$\s*400,00<\/span>/,
     );
     expect(html).toMatch(/<details.*Cancelación.*Desde el 8 nov 2026, 00:00:.*<\/details>/);
   });
@@ -302,7 +302,7 @@ describe('HotelDetailRates — por tipo de habitación', () => {
   it('una no reembolsable dice a la vista cuánto se pierde, fuera de «Ver condiciones»', () => {
     const html = detailRates([tarifa('A', 400_00, 'Doble', NO_REEMBOLSABLE)]);
     const visible = html.replace(/<details.*?<\/details>/g, '');
-    expect(visible).toMatch(/se cobra el 100 %: <span[^>]*>400,00\s*US\$<\/span>/);
+    expect(visible).toMatch(/se cobra el 100 %: <span[^>]*>US\$\s*400,00<\/span>/);
   });
 
   it('bloqueadas para la agencia: se marcan y no se ofrece reservarlas', () => {
