@@ -171,6 +171,25 @@ d('quien financia establece las carteras (API como app_user)', () => {
     await admin.end();
   });
 
+  describe('quién financia al nodo', () => {
+    it('lo dice la vista: el superadmin ve que a la agencia la financia su consolidador', async () => {
+      const byConsolidator = await financing.overview(consolidatorAdmin, agency);
+      expect(byConsolidator.financier).toMatchObject({
+        tenantId: consolidator,
+        tenantType: 'consolidator',
+      });
+      expect(byConsolidator.financedByViewer).toBe(true);
+
+      const bySuperadmin = await financing.overview(superadmin, agency);
+      expect(bySuperadmin.financier?.tenantId).toBe(consolidator);
+      expect(bySuperadmin.financedByViewer).toBe(false);
+
+      const directView = await financing.overview(superadmin, direct);
+      expect(directView.financier).toMatchObject({ tenantId: platform, tenantType: 'platform' });
+      expect(directView.financedByViewer).toBe(true);
+    });
+  });
+
   describe('la agencia no gestiona la suya', () => {
     it('ni habilita monedas, ni fija su cupo, ni se registra depósitos o ajustes', async () => {
       const [cop] = (await financing.overview(consolidatorAdmin, agency)).portfolios;
@@ -516,6 +535,29 @@ d('quien financia establece las carteras (API como app_user)', () => {
           }),
         ),
       ).toBe('409/DEPOSIT_REPORT_NOT_PENDING');
+    });
+
+    it('cuatro ojos (0109): quien informó el depósito no lo resuelve; otro que financia, sí', async () => {
+      const report = await portfolios.submitDepositReport(
+        consolidatorAdmin,
+        agency,
+        deposito(4_200),
+        randomUUID(),
+      );
+      const mine = await financing.listDepositReports(consolidatorAdmin, agency, 'pending');
+      expect(mine.find((r) => r.id === report.id)?.reportedByViewer).toBe(true);
+
+      expect(
+        await denied(
+          financing.approveDepositReport(consolidatorAdmin, agency, report.id, { reason: null }),
+        ),
+      ).toBe('409/DEPOSIT_REPORT_SELF_RESOLUTION');
+      const theirs = await financing.listDepositReports(superadmin, agency, 'pending');
+      expect(theirs.find((r) => r.id === report.id)?.reportedByViewer).toBe(false);
+
+      await expect(
+        financing.approveDepositReport(superadmin, agency, report.id, { reason: null }),
+      ).resolves.toMatchObject({ report: { status: 'approved', resolvedBy: superadmin } });
     });
 
     it('sin cartera en la moneda no se informa un depósito: se le pide a quien financia', async () => {

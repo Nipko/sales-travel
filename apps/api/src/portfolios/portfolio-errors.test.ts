@@ -29,6 +29,7 @@ describe('portfolioHttpError: las reglas de 0052 salen con motivo, no como 500',
     ['deposit_report_transition', 'DEPOSIT_REPORT_TRANSITION'],
     ['deposit_report_immutable', 'DEPOSIT_REPORT_IMMUTABLE'],
     ['deposit_report_ledger_entry', 'DEPOSIT_REPORT_LEDGER_ENTRY'],
+    ['deposit_report_self_resolution', 'DEPOSIT_REPORT_SELF_RESOLUTION'],
     ['una_regla_nueva', 'PORTFOLIO_RULE_VIOLATION'],
   ])('STW01 con la regla %s → 409 %s', (constraint, reason) => {
     const mapped = portfolioHttpError(pgError(PORTFOLIO_RULE_SQLSTATE, constraint));

@@ -330,3 +330,13 @@ describe('codeshareOperators', () => {
     ).toEqual([]);
   });
 });
+
+describe('dayOffset en la hora de cada aeropuerto', () => {
+  it('BOG 22:30 → MIA 02:30 es +1 aunque el navegador esté en otra zona', () => {
+    expect(dayOffset('2026-12-12T22:30:00-05:00', '2026-12-13T02:30:00-05:00')).toBe(1);
+  });
+
+  it('sale y llega el mismo día local aunque en UTC cambie de día', () => {
+    expect(dayOffset('2026-12-12T18:00:00-05:00', '2026-12-12T21:30:00-05:00')).toBe(0);
+  });
+});

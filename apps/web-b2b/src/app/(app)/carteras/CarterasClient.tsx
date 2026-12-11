@@ -1,7 +1,7 @@
 'use client';
 
 import { Check, Clock, Info, RefreshCw, Send, Wallet as WalletIcon, X } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { SectionTabPanel, SectionTabs, useTabsId } from '../../../components/wallets/section-tabs';
 import { DepositReportDialog } from '../../../components/wallets/wallet-dialogs';
@@ -10,6 +10,7 @@ import {
   DepositReportList,
   EmptyState,
   MovementList,
+  MovementsTruncated,
   NetworkHoldList,
   NetworkHoldTotals,
   NetworkHoldsTruncated,
@@ -37,6 +38,7 @@ import {
 } from '../../../lib/wallet-client';
 import { depositReportHelp, type DepositReportBody } from '../../../lib/wallet-forms';
 import {
+  currencyParam,
   formatMinor,
   movementsIn,
   networkHoldCurrencies,
@@ -117,6 +119,9 @@ export function CarterasClient({
     initialTab === 'network' && !financesNetwork ? 'movements' : initialTab,
   );
   const [currency, setCurrency] = useState('all');
+  // La moneda se pide al API: con el tope de movimientos, filtrar en el navegador escondía los de
+  // una moneda con pocos detrás de los de otra con muchos. El ref descarta respuestas de otra moneda.
+  const currencyRef = useRef(currency);
   const [networkCurrency, setNetworkCurrency] = useState('all');
   const [reporting, setReporting] = useState(false);
   const [releasingId, setReleasingId] = useState<string | null>(null);
@@ -163,20 +168,29 @@ export function CarterasClient({
   const openNetwork = networkHolds === null ? 0 : openNetworkHolds(networkHolds.items);
 
   const reload = useCallback(async () => {
+    const asked = currencyRef.current;
     const [w, m, r, n] = await Promise.all([
       loadAgencyWallets(),
-      loadAgencyMovements(),
+      loadAgencyMovements(currencyParam(asked)),
       loadAgencyReports(),
       financesNetwork ? loadAgencyNetworkHolds() : Promise.resolve(undefined),
     ]);
     if (w.ok) setWallets(w.data);
-    if (m.ok) setMovements(m.data);
+    if (m.ok && currencyRef.current === asked) setMovements(m.data);
     if (r.ok) setReports(r.data);
     if (n?.ok === true) setNetworkHolds(n.data);
     return w.ok && m.ok && r.ok && (n === undefined || n.ok);
   }, [financesNetwork]);
 
   const closeReport = useCallback(() => setReporting(false), []);
+
+  const changeCurrency = useCallback((next: string) => {
+    currencyRef.current = next;
+    setCurrency(next);
+    void loadAgencyMovements(currencyParam(next)).then((m) => {
+      if (currencyRef.current === next) setMovements(m.ok ? m.data : null);
+    });
+  }, []);
 
   async function sendReport(body: DepositReportBody, key: string): Promise<string | undefined> {
     const res = await submitDepositReport(body, key);
@@ -376,7 +390,7 @@ export function CarterasClient({
             <CurrencyFilter
               currencies={currencies}
               value={currency}
-              onChange={setCurrency}
+              onChange={changeCurrency}
               legend="Moneda de los movimientos"
             />
             {movements === null ? (
@@ -384,12 +398,15 @@ export function CarterasClient({
                 No pudimos cargar los movimientos. Recarga la página.
               </ToneNotice>
             ) : (
-              <MovementList
-                movements={visibleMovements}
-                showCurrency={currency === 'all' && currencies.length > 1}
-                emptyTitle="Sin movimientos todavía."
-                emptyText="Los depósitos, los ajustes y las retenciones por reservas aparecen acá."
-              />
+              <>
+                <MovementsTruncated movements={movements} />
+                <MovementList
+                  movements={visibleMovements}
+                  showCurrency={currency === 'all' && currencies.length > 1}
+                  emptyTitle="Sin movimientos todavía."
+                  emptyText="Los depósitos, los ajustes y las retenciones por reservas aparecen acá."
+                />
+              </>
             )}
           </div>
         </SectionTabPanel>

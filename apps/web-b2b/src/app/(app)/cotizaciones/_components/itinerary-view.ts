@@ -84,22 +84,24 @@ function timeOf(iso: string): number {
   return new Date(iso).getTime();
 }
 
-/** Medianoche local del día del ISO, para comparar días de calendario y no bloques de 24 h. */
-function localMidnight(iso: string): number {
-  const d = new Date(iso);
-  const t = d.getTime();
-  if (!Number.isFinite(t)) return Number.NaN;
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+/** La fecha de calendario del ISO tal como viene (la del aeropuerto), sin pasar por el navegador. */
+const DATE_PART = /^(\d{4})-(\d{2})-(\d{2})/;
+
+function calendarDay(iso: string): number {
+  const m = DATE_PART.exec(iso);
+  return m ? Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : Number.NaN;
 }
 
 /**
- * Días de calendario local entre dos instantes. Se compara medianoche contra medianoche
- * —no la diferencia en horas— porque un vuelo de 21:50 a 00:40 cruza el día con menos de
- * tres horas de vuelo, y ese `+1` es justo el dato que el vendedor no puede pasar por alto.
+ * Días de calendario entre la salida y la llegada, cada una en la hora local de SU aeropuerto (la
+ * del texto ISO). Se compara medianoche contra medianoche —no la diferencia en horas— porque un
+ * vuelo de 21:50 a 00:40 cruza el día con menos de tres horas de vuelo. Con la zona del navegador,
+ * un vendedor en Brasil veía BOG 22:30 → MIA 02:30 sin «+1»; el detalle (calendarDayOffset) ya lo
+ * leía bien.
  */
 export function dayOffset(fromIso: string, toIso: string): number {
-  const a = localMidnight(fromIso);
-  const b = localMidnight(toIso);
+  const a = calendarDay(fromIso);
+  const b = calendarDay(toIso);
   if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
   return Math.round((b - a) / DAY_MS);
 }

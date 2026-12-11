@@ -37,6 +37,8 @@ export interface QueuedDepositReportView extends DepositReportView {
   financier: QueuedFinancierView | null;
   /** ¿Lo financia Planetour? Entonces el dinero llegó a la cuenta de la plataforma. */
   financedByPlatform: boolean;
+  /** ¿Lo informó quien mira? Entonces lo resuelve otra persona (los cuatro ojos de 0109). */
+  reportedByViewer: boolean;
 }
 
 /** Lo que suma la cola con sus filtros, por moneda: nunca se suman monedas distintas. */
@@ -200,6 +202,7 @@ export class DepositReportQueueService {
               ? null
               : { id: r.financier_id, name: r.financier_name, tenantType: r.financier_type },
           financedByPlatform: r.financed_by_platform,
+          reportedByViewer: r.reported_by === actorUserId,
         })),
         nextCursor:
           rows.length > query.limit && last !== undefined

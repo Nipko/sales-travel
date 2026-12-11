@@ -11,7 +11,7 @@ import {
   Wallet as WalletIcon,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { NodeKindBadge } from '../network/node-kind';
 import { BookingPermissionsSection } from './booking-permissions-section';
@@ -32,13 +32,16 @@ import {
 import { notifyPendingDepositsChanged } from '../../lib/deposit-approvals-client';
 import { savedMessage, type EntryKind } from '../../lib/wallet-forms';
 import {
+  currencyParam,
   financesNetwork,
   hasNetworkHolds,
   movementsIn,
   networkHoldCurrencies,
   networkHoldsEmpty,
   networkHoldsIn,
+  otherFinancierOf,
   pendingReportsLabel,
+  resolutionBlockedLabel,
   sortDepositReports,
   walletCurrencies,
   walletEditable,
@@ -61,6 +64,7 @@ import {
   DepositReportList,
   EmptyState,
   MovementList,
+  MovementsTruncated,
   NetworkHoldList,
   NetworkHoldTotals,
   NetworkHoldsTruncated,
@@ -121,6 +125,9 @@ export function WalletFinancingPanel({
   const [reports, setReports] = useState<Loadable<DepositReport[]>>({ status: 'loading' });
   const [networkHolds, setNetworkHolds] = useState<Loadable<NetworkHolds>>({ status: 'loading' });
   const [currency, setCurrency] = useState('all');
+  // La moneda se pide al API: con el tope de movimientos, filtrar en el navegador escondía los de
+  // una moneda con pocos detrás de los de otra con muchos. El ref descarta respuestas de otra moneda.
+  const currencyRef = useRef(currency);
   const [dialog, setDialog] = useState<Dialog | null>(null);
 
   /**
@@ -140,9 +147,10 @@ export function WalletFinancingPanel({
       // Las reservas de la red van con lo demás aunque el nodo no tenga red (una sub-agencia): el
       // tipo del nodo llega con las carteras, y esperarlo sumaría una vuelta. Sin nada de su red en
       // sus carteras la sección no se muestra (ver `showsNetworkHolds`).
+      const asked = currencyRef.current;
       const [o, m, r, n] = await Promise.all([
         loadFinancedWallets(tenantId),
-        loadFinancedMovements(tenantId),
+        loadFinancedMovements(tenantId, currencyParam(asked)),
         loadFinancedReports(tenantId),
         loadFinancedNetworkHolds(tenantId),
       ]);
@@ -152,7 +160,7 @@ export function WalletFinancingPanel({
         );
       }
       if (!quiet || o.ok) setOverview(loaded(o));
-      if (!quiet || m.ok) setMovements(loaded(m));
+      if ((!quiet || m.ok) && currencyRef.current === asked) setMovements(loaded(m));
       if (!quiet || r.ok) setReports(loaded(r));
       if (!quiet || n.ok) setNetworkHolds(loaded(n));
     },
@@ -165,9 +173,22 @@ export function WalletFinancingPanel({
 
   const closeDialog = useCallback(() => setDialog(null), []);
 
+  const changeCurrency = useCallback(
+    (next: string) => {
+      currencyRef.current = next;
+      setCurrency(next);
+      setMovements({ status: 'loading' });
+      void loadFinancedMovements(tenantId, currencyParam(next)).then((m) => {
+        if (currencyRef.current === next) setMovements(loaded(m));
+      });
+    },
+    [tenantId],
+  );
+
   const view = overview.status === 'ready' ? overview.data : undefined;
   const nodeName = view?.tenant.name ?? 'el nodo';
   const nodeFinancesNetwork = view !== undefined && financesNetwork(view.tenant);
+  const otherFinancier = view === undefined ? undefined : otherFinancierOf(view);
 
   /**
    * Corre una escritura; si sale bien, cierra el diálogo, avisa y relee. Si falla por un conflicto
@@ -327,28 +348,36 @@ export function WalletFinancingPanel({
                 reports={reportList}
                 emptyTitle="No informó depósitos."
                 emptyText={`Cuando ${overview.data.tenant.name} informe una transferencia, aparece acá para que la verifiques y la apruebes.`}
-                actions={(report) => (
-                  <>
-                    <Button size="sm" onClick={() => setDialog({ kind: 'approve', report })}>
-                      Aprobar
-                      <span className="sr-only">
-                        {' '}
-                        el depósito con referencia {report.reference}
-                      </span>
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setDialog({ kind: 'reject', report })}
-                    >
-                      Rechazar
-                      <span className="sr-only">
-                        {' '}
-                        el depósito con referencia {report.reference}
-                      </span>
-                    </Button>
-                  </>
-                )}
+                actions={(report) => {
+                  const blocked = resolutionBlockedLabel(report, otherFinancier);
+                  if (blocked !== undefined) {
+                    return (
+                      <p className="text-xs font-medium text-[var(--color-fg-muted)]">{blocked}</p>
+                    );
+                  }
+                  return (
+                    <>
+                      <Button size="sm" onClick={() => setDialog({ kind: 'approve', report })}>
+                        Aprobar
+                        <span className="sr-only">
+                          {' '}
+                          el depósito con referencia {report.reference}
+                        </span>
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => setDialog({ kind: 'reject', report })}
+                      >
+                        Rechazar
+                        <span className="sr-only">
+                          {' '}
+                          el depósito con referencia {report.reference}
+                        </span>
+                      </Button>
+                    </>
+                  );
+                }}
               />
             )}
           </section>
@@ -365,7 +394,7 @@ export function WalletFinancingPanel({
               <CurrencyFilter
                 currencies={currencies}
                 value={currency}
-                onChange={setCurrency}
+                onChange={changeCurrency}
                 legend="Moneda de los movimientos"
               />
             </div>
@@ -376,12 +405,15 @@ export function WalletFinancingPanel({
                 {movements.message}
               </ToneNotice>
             ) : (
-              <MovementList
-                movements={visibleMovements}
-                showCurrency={currency === 'all' && currencies.length > 1}
-                emptyTitle="Sin movimientos."
-                emptyText="Los depósitos, ajustes y retenciones por reservas aparecen acá."
-              />
+              <>
+                <MovementsTruncated movements={movements.data} />
+                <MovementList
+                  movements={visibleMovements}
+                  showCurrency={currency === 'all' && currencies.length > 1}
+                  emptyTitle="Sin movimientos."
+                  emptyText="Los depósitos, ajustes y retenciones por reservas aparecen acá."
+                />
+              </>
             )}
           </section>
         </div>
@@ -393,6 +425,7 @@ export function WalletFinancingPanel({
           view={view}
           nodeName={nodeName}
           financesNetwork={nodeFinancesNetwork}
+          otherFinancier={otherFinancier}
           tenantId={tenantId}
           write={write}
           onClose={closeDialog}
@@ -527,6 +560,7 @@ function FinancingDialog({
   view,
   nodeName,
   financesNetwork: network,
+  otherFinancier,
   tenantId,
   write,
   onClose,
@@ -536,6 +570,8 @@ function FinancingDialog({
   nodeName: string;
   /** La cartera del nodo también retiene las reservas de su red (0060): los diálogos lo avisan. */
   financesNetwork: boolean;
+  /** Quien financia al nodo cuando no es quien mira: el dinero llegó a su cuenta. */
+  otherFinancier: string | undefined;
   tenantId: string;
   write: <T>(
     action: () => Promise<WalletResult<T>>,
@@ -616,6 +652,7 @@ function FinancingDialog({
         <ApproveReportDialog
           report={dialog.report}
           nodeName={nodeName}
+          {...(otherFinancier === undefined ? {} : { otherFinancier })}
           onClose={onClose}
           onSubmit={(body) =>
             write(

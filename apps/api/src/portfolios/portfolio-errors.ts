@@ -56,6 +56,7 @@ export type PortfolioReason =
   | 'DEPOSIT_REPORT_TRANSITION'
   | 'DEPOSIT_REPORT_IMMUTABLE'
   | 'DEPOSIT_REPORT_RESOLVER'
+  | 'DEPOSIT_REPORT_SELF_RESOLUTION'
   | 'DEPOSIT_REPORT_LEDGER_ENTRY';
 
 const MESSAGES: Readonly<Record<PortfolioReason, string>> = {
@@ -83,6 +84,8 @@ const MESSAGES: Readonly<Record<PortfolioReason, string>> = {
   DEPOSIT_REPORT_IMMUTABLE:
     'Lo que informó la agencia no se modifica: si está mal, se rechaza y la agencia lo informa de nuevo.',
   DEPOSIT_REPORT_RESOLVER: 'Quien resuelve un depósito informado es el usuario que lo resuelve.',
+  DEPOSIT_REPORT_SELF_RESOLUTION:
+    'Informaste tú este depósito: lo aprueba o lo rechaza otra persona de quien financia a la agencia.',
   DEPOSIT_REPORT_LEDGER_ENTRY:
     'La aprobación tiene que apuntar al depósito que acreditó ese monto en esa cartera.',
 };
@@ -95,6 +98,7 @@ const DB_RULES: ReadonlySet<PortfolioReason> = new Set([
   'DEPOSIT_REPORT_TRANSITION',
   'DEPOSIT_REPORT_IMMUTABLE',
   'DEPOSIT_REPORT_LEDGER_ENTRY',
+  'DEPOSIT_REPORT_SELF_RESOLUTION',
 ]);
 
 /** 409: la operación choca con el estado de la cartera o del depósito informado. */

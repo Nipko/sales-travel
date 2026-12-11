@@ -1,5 +1,6 @@
 'use client';
 
+import { docIssues, normalizeDocNumber } from './passenger-doc';
 import { AlertCircle, CheckCircle2, ChevronDown, Plane, UserPlus, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { humanizeBookingFailure } from '../../../../lib/provider-errors';
@@ -384,6 +385,7 @@ export function PassengerForm({
       ...p,
       identityDoc: {
         ...doc,
+        number: normalizeDocNumber(doc.number),
         ...(expiryDate?.trim() ? { expiryDate } : {}),
         ...(issueDate?.trim() ? { issueDate } : {}),
       },
@@ -396,9 +398,9 @@ export function PassengerForm({
     if (!p.givenName.trim()) out.push('nombre');
     if (!p.surname.trim()) out.push('apellido');
     if (!p.birthdate) out.push('fecha de nacimiento');
-    if (!p.identityDoc.number.trim()) out.push('número de documento');
-    if (p.identityDoc.type === 'P' && !p.identityDoc.expiryDate)
-      out.push('vencimiento del pasaporte');
+    out.push(
+      ...docIssues(p.identityDoc, p.citizenshipCountryCode, new Date().toISOString().slice(0, 10)),
+    );
     return out;
   }
 

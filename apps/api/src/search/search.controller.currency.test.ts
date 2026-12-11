@@ -40,6 +40,7 @@ interface Banco {
   controller: SearchController;
   /** El criterio tal como lo recibió `SearchService`. */
   visto: () => FlightSearchCriteria | undefined;
+  guardadas: () => { set: unknown; where: unknown[] }[];
 }
 
 function banco(defaultCurrency: unknown): Banco {
@@ -65,7 +66,18 @@ function banco(defaultCurrency: unknown): Banco {
     seatSelectionAvailable: () => false,
   } as unknown as SearchService;
 
+  const guardadas: { set: unknown; where: unknown[] }[] = [];
   const db = {
+    withTenant: (_t: string, fn: (trx: unknown) => Promise<unknown>) => {
+      const update: { set: unknown; where: unknown[] } = { set: undefined, where: [] };
+      guardadas.push(update);
+      const q = {
+        set: (v: unknown) => ((update.set = v), q),
+        where: (...w: unknown[]) => (update.where.push(w), q),
+        execute: () => Promise.resolve([]),
+      };
+      return fn({ updateTable: () => q });
+    },
     db: {
       selectFrom: () => ({
         select: () => ({
@@ -90,6 +102,7 @@ function banco(defaultCurrency: unknown): Banco {
   return {
     controller: new SearchController(search, db, activeTenant, disclosure),
     visto: () => visto,
+    guardadas: () => guardadas,
   };
 }
 
@@ -141,6 +154,27 @@ describe('moneda del tenant → criterio de búsqueda', () => {
     });
 
     expect(b.visto()?.currency).toBe('COP');
+  });
+
+  it('con la cotización, la oferta revalidada por el servidor queda guardada en ella', async () => {
+    const b = banco('COP');
+    await b.controller.offerPrice('u1', {
+      offer: {} as never,
+      searchCriteria: criteria(),
+      quotationId: '00000000-0000-4000-8000-0000000000aa',
+    });
+
+    expect(b.guardadas()).toHaveLength(1);
+    expect(b.guardadas()[0]?.set).toMatchObject({
+      selected_offer: JSON.stringify({ provider: { name: 'air' } }),
+    });
+    expect(b.guardadas()[0]?.where).toContainEqual(['status', 'in', ['draft', 'sent', 'accepted']]);
+  });
+
+  it('sin cotización no se guarda nada', async () => {
+    const b = banco('COP');
+    await b.controller.offerPrice('u1', { offer: {} as never, searchCriteria: criteria() });
+    expect(b.guardadas()).toHaveLength(0);
   });
 
   it('la revalidación dice si el proveedor deja elegir asiento (SAB-16), sin consultar a nadie', async () => {

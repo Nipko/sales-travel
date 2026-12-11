@@ -1796,6 +1796,25 @@ export class OrdersService {
         'Hay una emisión o un cambio de servicios o de datos de pasajeros en curso para esta reserva. Espera a que termine antes de cancelarla.',
       );
     }
+    // Una emisión en duda (sin confirmar, parcial o ambigua) pudo dejar tiquetes emitidos y
+    // cobrados por BSP. Cancelar encima liberaba la cartera sobre tiquetes vivos; se concilia antes,
+    // igual que la emisión misma se niega a repetirse (`previous-unverified`).
+    const lastIssue = await trx
+      .selectFrom('order_operations')
+      .select(['status', 'result'])
+      .where('order_id', '=', orderId)
+      .where('type', '=', 'issue')
+      .orderBy('created_at', 'desc')
+      .limit(1)
+      .executeTakeFirst();
+    if (
+      lastIssue?.status === 'failed' &&
+      issueOperationPolicy('failed', lastIssue.result).reconciliationRequired
+    ) {
+      throw new ConflictException(
+        'La última emisión de esta reserva quedó sin confirmar: puede haber tiquetes emitidos. Hay que conciliarla antes de cancelar; pídeselo a soporte.',
+      );
+    }
   }
 
   /** Completa exactamente el claim adquirido; nunca crea un segundo intento post-write. */
@@ -3161,7 +3180,13 @@ export class OrdersService {
         ? (result.status as OrderStatus)
         : 'confirmed';
       await this.db.withTenant(tenantId, async (trx) => {
-        await trx.updateTable('orders').set({ status }).where('id', '=', id).execute();
+        // Sólo sobre la confirmada que se pagó: nunca revive una cancelada ni baja una emitida.
+        await trx
+          .updateTable('orders')
+          .set({ status })
+          .where('id', '=', id)
+          .where('status', '=', 'confirmed')
+          .execute();
       });
     }
 
