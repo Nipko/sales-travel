@@ -57,8 +57,10 @@ async function setup(failures: number) {
   const adapter = { confirm: vi.fn(() => Promise.resolve(BOOKED)) };
   const factory = { forTenant: vi.fn(() => Promise.resolve(adapter)) };
   const pricing = {
-    computeWaterfall: vi.fn(() =>
-      Promise.resolve({ finalMinor: 15000, netMinor: 14350, totalMarkupMinor: 650 }),
+    rulesForOffer: vi.fn(() =>
+      Promise.resolve([
+        { tenantId: 'cons', tenantName: 'Cons', level: 0, ruleType: 'fixed', valueMinor: 650 },
+      ]),
     ),
   };
   let calls = 0;
