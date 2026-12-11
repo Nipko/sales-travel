@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PostgresQueryCompiler, type CompiledQuery, type RootOperationNode } from 'kysely';
 import {
   BadRequestException,
@@ -50,7 +50,12 @@ import type {
 } from './flight-order-tracking.store.js';
 import { ProviderAccountChangedError } from './order-create-intent.store.js';
 import { ORDER_EVENTS } from './order-events.js';
-import { OrdersService, type CreateOrderDto, type OrderRow } from './orders.service.js';
+import {
+  OrdersService,
+  PAY_IN_DOUBT_MINUTES,
+  type CreateOrderDto,
+  type OrderRow,
+} from './orders.service.js';
 import { runPostSaleJob, type PostSaleJobHandlers } from './post-sale.worker.js';
 
 /**
@@ -475,6 +480,9 @@ interface Banco {
   fila: () => Record<string, unknown> | undefined;
   operaciones: () => Record<string, unknown>[];
 }
+
+/** Lo que la orden guardó del proveedor: el total que se le paga (BRL 954,88). */
+const TOTAL_PROVEEDOR = { total: { amountMinor: 95488, currency: 'BRL' } };
 
 function banco(
   opts: AdapterOptions = {},
@@ -1852,7 +1860,7 @@ describe('habilitación de la plataforma — corta la venta nueva, no la post-ve
   });
 
   it('una orden YA hecha se sigue pagando: el pago de una reserva existente no es venta nueva', async () => {
-    const b = banco({}, {}, ORDEN_EN_BASE, {}, APAGADO());
+    const b = banco({}, {}, { ...ORDEN_EN_BASE, selected_offer: TOTAL_PROVEEDOR }, {}, APAGADO());
     b.adapter.payOrder.mockImplementationOnce(() =>
       Promise.resolve({ success: true, status: 'ticketed', warnings: [] } as never),
     );
@@ -1868,6 +1876,113 @@ describe('habilitación de la plataforma — corta la venta nueva, no la post-ve
 
     expect(res.success).toBe(true);
     expect(b.adapter.payOrder).toHaveBeenCalledTimes(1);
+    // El monto es el del proveedor en unidades mayores, no lo que mandó el panel.
+    const [pedido] = b.adapter.payOrder.mock.calls[0] as unknown as [{ payment: unknown }];
+    expect(pedido.payment).toMatchObject({
+      amount: 954.88,
+      currency: 'BRL',
+    });
+  });
+});
+
+describe('pagar una reserva: el monto lo pone el servidor y un pago dudoso no se repite', () => {
+  const ORDEN = {
+    provider: PROVEEDOR,
+    provider_order_id: PNR,
+    status: 'confirmed',
+    selected_offer: TOTAL_PROVEEDOR,
+  };
+  const efectivo = { type: 'Cash' as const, amount: 105000, currency: 'COP' };
+
+  // La base falsa fecha las operaciones en 2023-11-14: el reloj va un minuto después, dentro de la
+  // ventana en que un pago sin confirmar bloquea.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(1_700_000_000_000 + 60_000));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('un pago sin confirmar de hace más de la ventana se da por vencido y deja pagar', async () => {
+    const b = banco({}, {}, ORDEN);
+    b.adapter.payOrder.mockImplementationOnce(() => Promise.reject(new Error('timeout')));
+    const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      /todavía no confirma/,
+    );
+
+    vi.setSystemTime(new Date(1_700_000_000_000 + (PAY_IN_DOUBT_MINUTES + 1) * 60_000));
+    b.adapter.payOrder.mockImplementationOnce(() =>
+      Promise.resolve({ success: true, status: 'ticketed', warnings: [] } as never),
+    );
+    await b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER);
+
+    const pagos = b.operaciones().filter((op) => op['type'] === 'pay');
+    expect(pagos.map((op) => op['status'])).toEqual(['failed', 'success']);
+    expect(JSON.parse(String(pagos[0]?.['result']))).toMatchObject({ outcome: 'UNVERIFIED' });
+    expect(b.fila()?.['status']).toBe('ticketed');
+  });
+
+  it('sin el total del proveedor guardado no paga', async () => {
+    const b = banco({}, {}, { provider: PROVEEDOR, provider_order_id: PNR, status: 'confirmed' });
+    const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
+
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      /no guarda el precio del proveedor/,
+    );
+    expect(b.adapter.payOrder).not.toHaveBeenCalled();
+  });
+
+  it('un pago que no contesta queda sin confirmar y el segundo intento no llega al proveedor', async () => {
+    const b = banco({}, {}, ORDEN);
+    b.adapter.payOrder.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('timeout'), { name: 'LatamApiError' })),
+    );
+    const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
+
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      /todavía no confirma/,
+    );
+    const pago = b.operaciones().find((op) => op['type'] === 'pay');
+    expect(pago).toMatchObject({ status: 'failed' });
+    expect(JSON.parse(String(pago?.['result']))).toMatchObject({ outcome: 'UNVERIFIED' });
+
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      /todavía no confirma/,
+    );
+    expect(b.adapter.payOrder).toHaveBeenCalledTimes(1);
+  });
+
+  it('un error antes de enviar no deja el pago en duda', async () => {
+    const b = banco({}, {}, ORDEN);
+    b.adapter.payOrder.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('sin token'), { sentToProvider: false })),
+    );
+    const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
+
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      'sin token',
+    );
+    const pago = b.operaciones().find((op) => op['type'] === 'pay');
+    expect(JSON.parse(String(pago?.['result']))).toMatchObject({ outcome: 'NOT_SENT' });
+  });
+
+  it('un pago «en proceso» no cambia la orden y bloquea otro intento', async () => {
+    const b = banco({}, {}, ORDEN);
+    b.adapter.payOrder.mockImplementationOnce(() =>
+      Promise.resolve({ success: true, status: 'OPENED', warnings: [] } as never),
+    );
+    const fila = b.fila() as unknown as Parameters<OrdersService['payOrder']>[2];
+
+    await b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER);
+
+    expect(b.fila()?.['status']).toBe('confirmed');
+    const pago = b.operaciones().find((op) => op['type'] === 'pay');
+    expect(JSON.parse(String(pago?.['result']))).toMatchObject({ outcome: 'IN_PROCESS' });
+    await expect(b.orders.payOrder(TENANT, 'order-1', fila, efectivo, USER)).rejects.toThrow(
+      /todavía no confirma/,
+    );
   });
 });
 
@@ -1879,6 +1994,7 @@ describe('post-venta con la cuenta de la reserva (RF-29)', () => {
     provider: PROVEEDOR,
     provider_order_id: PNR,
     status: 'confirmed',
+    selected_offer: TOTAL_PROVEEDOR,
     user_id: USER,
     provider_account_id: CUENTA_DE_LA_ORDEN,
   };

@@ -414,6 +414,24 @@ d('puestos, Equipo y soporte a miembros, contra Postgres', () => {
       expect((await sessionRow(sAgencyAdmin)).revoked_at).toBeNull();
     });
 
+    it('un admin de menor rango no desconecta a quien lo supera en el nodo de la sesión (G-06)', async () => {
+      const junior = await user('release-junior');
+      await member(agency, junior, 'admin');
+      const sPeer = await session({ userId: agencyPeer, tenantId: agency, seat: cons });
+      const sSubSeller = await session({ userId: subSeller, tenantId: sub, seat: cons });
+
+      // `admin` contra un tenant_admin del mismo nodo, y tenant_admin contra su par.
+      expect(await rejection(seats.release(junior, agency, sPeer))).toBe('403/ROLE_NOT_GRANTABLE');
+      expect(await rejection(seats.release(agencyAdmin, agency, sPeer))).toBe(
+        '403/ROLE_NOT_GRANTABLE',
+      );
+      expect((await sessionRow(sPeer)).revoked_at).toBeNull();
+
+      // A un vendedor sí; y el consolidator_admin, que supera al tenant_admin, también.
+      expect(await seats.release(junior, agency, sSubSeller)).toEqual({ ok: true });
+      expect(await seats.release(consAdmin, cons, sPeer)).toEqual({ ok: true });
+    });
+
     it('fuera de la red: 403 antes de mirar la sesión', async () => {
       expect(await rejection(seats.release(agencyAdmin, sister, sSister))).toBe(
         '403/TENANT_NOT_MANAGED',

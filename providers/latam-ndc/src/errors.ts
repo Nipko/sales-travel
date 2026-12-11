@@ -23,13 +23,65 @@ export class LatamCredentialsMissingError extends Error {
  * de LATAM viajan como XML 4xx parseado (los mappers los convierten en result.error), NO acá.
  */
 export class LatamApiError extends Error {
+  /**
+   * `false` sólo cuando el pedido NO llegó a LATAM (config incompleta, token que no se pudo
+   * obtener). Es el contrato neutral que leen el saga de OrderCreate y la política de reintento de
+   * cancelaciones: sin la marca, una credencial mal cargada dejaba la orden «pendiente de
+   * conciliación» buscando en LATAM una reserva que nunca se pidió. Ausente = «no se sabe».
+   */
+  readonly sentToProvider?: false;
+
   constructor(
     readonly status: number,
     readonly body: string,
     readonly path: string,
+    opts: { sentToProvider?: false } = {},
   ) {
     super(`LATAM ${status} on ${path}: ${body.slice(0, 300)}`);
     this.name = 'LatamApiError';
+    if (opts.sentToProvider === false) this.sentToProvider = false;
+  }
+}
+
+/**
+ * LATAM recibió una escritura y su respuesta no dice si la aplicó: un 5xx con `<Error>` (el motor
+ * pudo fallar DESPUÉS de escribir) o un cuerpo sin raíz NDC, sin `Response` o sin `Order`.
+ *
+ * No es un rechazo. Convertirlo en `FAILED`/`success:false` era afirmar «no pasó nada» cuando
+ * puede haber una reserva, un pago o una cancelación aplicados del otro lado. Las subclases
+ * existen para que quien llama las reconozca por NOMBRE (`…OutcomeUnknownError`), sin depender de
+ * este paquete.
+ */
+export abstract class LatamOutcomeUnknownError extends LatamApiError {}
+
+/**
+ * OrderCreate sin desenlace legible. El saga la trata como cualquier excepción que no trae
+ * `sentToProvider: false`: `create-uncertain`, verificación antes de permitir otra reserva.
+ */
+export class LatamOrderCreateOutcomeUnknownError extends LatamOutcomeUnknownError {
+  constructor(status: number, body: string, path: string) {
+    super(status, body, path);
+    this.name = 'LatamOrderCreateOutcomeUnknownError';
+  }
+}
+
+/** Pago sin desenlace legible: reintentarlo a ciegas puede cobrar dos veces. */
+export class LatamPayOutcomeUnknownError extends LatamOutcomeUnknownError {
+  constructor(status: number, body: string, path: string) {
+    super(status, body, path);
+    this.name = 'LatamPayOutcomeUnknownError';
+  }
+}
+
+/**
+ * Cancelación sin desenlace legible. El nombre coincide con `CANCEL_OUTCOME_UNKNOWN_ERROR` de
+ * `apps/api/src/orders/cancel-retry-policy.ts`: la orden queda por conciliar y no vuelve a
+ * «confirmada» con un «rechazada» que puede ser falso.
+ */
+export class LatamCancelOutcomeUnknownError extends LatamOutcomeUnknownError {
+  constructor(status: number, body: string, path: string) {
+    super(status, body, path);
+    this.name = 'LatamCancelOutcomeUnknownError';
   }
 }
 

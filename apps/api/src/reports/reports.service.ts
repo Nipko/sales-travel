@@ -3,20 +3,24 @@ import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB } from '../database/database.types.js';
 import {
+  DEADLINE_URGENT_HOURS,
   DEADLINE_WINDOW_HOURS,
   FAILED_WINDOW_DAYS,
+  OPERATIONS_LIST_LIMIT,
   PENDING_STUCK_MINUTES,
   QUOTATION_WINDOW_HOURS,
   foldOperations,
   type AgencyOperations,
+  type DeadlineCountsRow,
   type DeadlineRow,
   type PendingOrdersRow,
   type QuotationExpiryRow,
 } from './operations.fold.js';
 
 /**
- * Cuántas filas lee Inicio → Hoy de plazos y de cotizaciones. Los contadores salen de estas filas:
- * una agencia con más de esto en 72 horas ve «50» y la lista completa en Reservas.
+ * Cuántas filas lee Inicio → Hoy de cotizaciones. El contador sale de estas filas: una agencia con
+ * más de esto en 48 horas ve «50» y la lista completa en Cotizaciones. Los plazos de emisión se
+ * cuentan aparte, en SQL, sobre todas las reservas.
  */
 const OPERATIONS_QUERY_LIMIT = 50;
 
@@ -453,33 +457,60 @@ export class ReportsService {
     const quotationUntil = new Date(now.getTime() + QUOTATION_WINDOW_HOURS * 3_600_000);
     const stuckBefore = new Date(now.getTime() - PENDING_STUCK_MINUTES * 60_000);
     const failedSince = new Date(now.getTime() - FAILED_WINDOW_DAYS * 86_400_000);
+    const urgentUntil = new Date(now.getTime() + DEADLINE_URGENT_HOURS * 3_600_000);
     return this.db.withTenant(tenantId, async (trx) => {
-      const [deadlines, pending, failed, quotations] = await Promise.all([
-        sql<DeadlineRow>`
-          SELECT o.id AS order_id, o.order_number, t.ticketing_deadline_at AS deadline_at
+      const [deadlineCounts, overdueDeadlines, upcomingDeadlines, pending, failed, quotations] =
+        await Promise.all([
+          // Los contadores van sobre todo el conjunto: con muchos vencidos viejos, contar sobre una
+          // lista acotada escondía los próximos.
+          sql<DeadlineCountsRow>`
+          SELECT count(*) FILTER (WHERE t.ticketing_deadline_at <= ${now}::timestamptz) AS overdue,
+                 count(*) FILTER (WHERE t.ticketing_deadline_at > ${now}::timestamptz
+                                    AND t.ticketing_deadline_at <= ${urgentUntil}::timestamptz) AS within24h,
+                 count(*) FILTER (WHERE t.ticketing_deadline_at > ${urgentUntil}::timestamptz) AS later
             FROM orders o
             JOIN flight_order_tracking t ON t.order_id = o.id AND t.tenant_id = o.tenant_id
            WHERE o.tenant_id = ${tenantId}::uuid
              AND o.status = 'confirmed'
              AND t.ticketing_deadline_at IS NOT NULL
              AND t.ticketing_deadline_at <= ${deadlineUntil}::timestamptz
-           ORDER BY t.ticketing_deadline_at
-           LIMIT ${OPERATIONS_QUERY_LIMIT}
         `.execute(trx),
-        sql<PendingOrdersRow>`
+          sql<DeadlineRow>`
+          SELECT o.id AS order_id, o.order_number, t.ticketing_deadline_at AS deadline_at
+            FROM orders o
+            JOIN flight_order_tracking t ON t.order_id = o.id AND t.tenant_id = o.tenant_id
+           WHERE o.tenant_id = ${tenantId}::uuid
+             AND o.status = 'confirmed'
+             AND t.ticketing_deadline_at IS NOT NULL
+             AND t.ticketing_deadline_at <= ${now}::timestamptz
+           ORDER BY t.ticketing_deadline_at DESC
+           LIMIT ${OPERATIONS_LIST_LIMIT}
+        `.execute(trx),
+          sql<DeadlineRow>`
+          SELECT o.id AS order_id, o.order_number, t.ticketing_deadline_at AS deadline_at
+            FROM orders o
+            JOIN flight_order_tracking t ON t.order_id = o.id AND t.tenant_id = o.tenant_id
+           WHERE o.tenant_id = ${tenantId}::uuid
+             AND o.status = 'confirmed'
+             AND t.ticketing_deadline_at > ${now}::timestamptz
+             AND t.ticketing_deadline_at <= ${deadlineUntil}::timestamptz
+           ORDER BY t.ticketing_deadline_at
+           LIMIT ${OPERATIONS_LIST_LIMIT}
+        `.execute(trx),
+          sql<PendingOrdersRow>`
           SELECT count(*) AS pending,
                  count(*) FILTER (WHERE created_at < ${stuckBefore}::timestamptz) AS stuck,
                  min(created_at) AS oldest_at
             FROM orders
            WHERE tenant_id = ${tenantId}::uuid AND status = 'pending'
         `.execute(trx),
-        sql<{ failed: string }>`
+          sql<{ failed: string }>`
           SELECT count(*) AS failed
             FROM orders
            WHERE tenant_id = ${tenantId}::uuid AND status = 'failed'
              AND created_at >= ${failedSince}::timestamptz
         `.execute(trx),
-        sql<QuotationExpiryRow>`
+          sql<QuotationExpiryRow>`
           SELECT id AS quotation_id, quote_number, expires_at
             FROM quotations
            WHERE tenant_id = ${tenantId}::uuid
@@ -489,10 +520,11 @@ export class ReportsService {
            ORDER BY expires_at
            LIMIT ${OPERATIONS_QUERY_LIMIT}
         `.execute(trx),
-      ]);
+        ]);
       return foldOperations(
         {
-          deadlines: deadlines.rows,
+          deadlines: [...overdueDeadlines.rows, ...upcomingDeadlines.rows],
+          deadlineCounts: deadlineCounts.rows[0],
           pending: pending.rows[0],
           failed: failed.rows[0]?.failed,
           quotations: quotations.rows,

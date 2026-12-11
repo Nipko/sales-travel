@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
+import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import { currentContext } from '../request-context/request-context.js';
-import { assertCrmReferences } from './crm-references.js';
+import { assertCanAssign, assertCrmReferences } from './crm-references.js';
 import type { CrmTaskKind } from './crm.schemas.js';
 
 export interface CrmTaskRow {
@@ -38,12 +39,16 @@ export interface CreateTaskInput {
  */
 @Injectable()
 export class CrmTasksService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly audit: AuditService,
+  ) {}
 
   async create(tenantId: string, input: CreateTaskInput): Promise<CrmTaskRow> {
     const userId = currentContext()?.userId ?? null;
     return this.db.withRequestContext({ userId: userId ?? undefined, tenantId }, async (trx) => {
       await assertCrmReferences(trx, tenantId, input);
+      await assertCanAssign(trx, userId ?? undefined, input.assignedUserId, 'tareas');
       const row = await trx
         .insertInto('crm_tasks')
         .values({
@@ -118,6 +123,22 @@ export class CrmTasksService {
     const res = await sql<{ opportunities: number; tasks: number }>`
       SELECT * FROM reassign_portfolio(${tenantId}::uuid, ${fromUserId}::uuid, ${toUserId}::uuid)
     `.execute(this.db.db);
-    return res.rows[0] ?? { opportunities: 0, tasks: 0 };
+    const moved = res.rows[0] ?? { opportunities: 0, tasks: 0 };
+    // Mover una cartera cambia quién ve a qué clientes: tiene que quedar quién lo hizo.
+    await this.audit.emit({
+      eventType: 'crm.portfolio_reassigned',
+      tenantId,
+      actorUserId: currentContext()?.userId ?? null,
+      aggregateType: 'user',
+      aggregateId: fromUserId,
+      payload: {
+        fromUserId,
+        toUserId,
+        targetUserId: toUserId,
+        opportunities: Number(moved.opportunities),
+        tasks: Number(moved.tasks),
+      },
+    });
+    return moved;
   }
 }

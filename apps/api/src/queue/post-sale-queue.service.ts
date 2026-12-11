@@ -252,6 +252,14 @@ export function reconcileAccountJobId(data: ReconcileProviderAccountJob): string
   return postSaleJobId(POST_SALE_JOBS.reconcileAccount, data.accountId, data.slot);
 }
 
+/**
+ * Una lectura de cierre por orden: la creación se cierra una sola vez. Sin id fijo, encolarla de
+ * nuevo duplicaba el `OrderVerified` y la operación `retrieve` de la misma orden.
+ */
+export function verifyCreationJobId(data: VerifyCreationJob): string {
+  return postSaleJobId(POST_SALE_JOBS.verifyCreation, data.orderId, 'creation');
+}
+
 /** Una emisión por operación: `issue:<orderId>:<operationId>`. */
 export function issueTicketsJobId(data: IssueTicketsJob): string {
   return postSaleJobId(POST_SALE_JOBS.issue, data.orderId, data.operationId);
@@ -317,7 +325,7 @@ export class PostSaleQueueService implements OnModuleInit, OnModuleDestroy {
     data: VerifyCreationJob,
     options: PostSaleEnqueueOptions = {},
   ): Promise<boolean> {
-    return this.add(POST_SALE_JOBS.verifyCreation, data, undefined, options);
+    return this.add(POST_SALE_JOBS.verifyCreation, data, verifyCreationJobId(data), options);
   }
 
   /**

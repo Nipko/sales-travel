@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export default async function ClientesPage() {
   const [customersRes, opportunitiesRes] = await Promise.all([
-    api<{ customers: any[] }>('/customers').catch(() => null),
+    api<{ customers: any[] }>('/customers?limit=1000').catch(() => null),
     api<{ opportunities: any[] }>('/crm/opportunities').catch(() => null),
   ]);
 

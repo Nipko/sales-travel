@@ -1330,19 +1330,39 @@ function ProviderOrigin({
 
 interface MarkupRule {
   id: string;
+  /** Nodo que configuró la regla: el override del consolidador se guarda en la agencia pero es suyo. */
+  ownerTenantId?: string;
   vertical: string;
   ruleType: string;
   valueMinor: number;
+  /** Moneda del monto de una regla fija; `null` en porcentajes. */
+  currency?: string | null;
   priority: number;
   status: string;
 }
 
 interface WaterfallStep {
+  tenantId?: string;
   tenantName: string;
   level: number;
   ruleType: string;
   addedMinor: number;
 }
+
+/**
+ * El simulador como lo devuelve el API: el neto y los pasos de los niveles de arriba sólo vienen si
+ * los administras; si no, van sumados en `costMinor` (docs/platform/12 §3.3).
+ */
+interface WaterfallView {
+  netMinor?: number;
+  costMinor: number;
+  finalMinor: number;
+  totalMarkupMinor: number;
+  breakdown: WaterfallStep[];
+  currency: string | null;
+}
+
+const CURRENCY_RE = /^[A-Z]{3}$/;
 
 const VERTICALS = ['all', 'flights', 'hotels', 'cars', 'assistance', 'activities'];
 /** Los verticales en castellano: el código viaja al API, el vendedor lee esto (CAMP-33). */
@@ -1361,14 +1381,18 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ vertical: 'all', ruleType: 'percentage', value: '' });
+  const [form, setForm] = useState({
+    vertical: 'all',
+    ruleType: 'percentage',
+    value: '',
+    currency: '',
+  });
 
   // Simulador
   const [simVertical, setSimVertical] = useState('flights');
   const [simNet, setSimNet] = useState('100000');
-  const [sim, setSim] = useState<{ final: number; markup: number; steps: WaterfallStep[] } | null>(
-    null,
-  );
+  const [simCurrency, setSimCurrency] = useState('');
+  const [sim, setSim] = useState<WaterfallView | null>(null);
   const [simulating, setSimulating] = useState(false);
   const [simError, setSimError] = useState('');
   // Borrar pide confirmar en la misma fila (QA-H-11): antes un clic la borraba sin preguntar.
@@ -1402,6 +1426,11 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
     // percentage: el usuario ingresa % (ej 5) → value_minor = %×100. fixed: monto en unidad mayor → minor.
     const valueMinor =
       form.ruleType === 'percentage' ? Math.round(value * 100) : Math.round(value * 100);
+    const currency = form.currency.trim().toUpperCase();
+    if (form.ruleType === 'fixed' && currency !== '' && !CURRENCY_RE.test(currency)) {
+      setError('La moneda va en código de 3 letras, por ejemplo COP, PEN o USD.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/pricing/rules', {
@@ -1412,6 +1441,8 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           vertical: form.vertical,
           ruleType: form.ruleType,
           valueMinor,
+          // Sin moneda, el API toma la del nodo dueño de la regla.
+          ...(form.ruleType === 'fixed' && currency !== '' ? { currency } : {}),
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -1419,7 +1450,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
         setError(data.error ?? 'Error al crear la regla');
         return;
       }
-      setForm({ vertical: 'all', ruleType: 'percentage', value: '' });
+      setForm({ vertical: 'all', ruleType: 'percentage', value: '', currency: '' });
       void load();
     } catch {
       setError('Error de conexión');
@@ -1451,6 +1482,12 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
   }
 
   async function simulate() {
+    const currency = simCurrency.trim().toUpperCase();
+    if (currency !== '' && !CURRENCY_RE.test(currency)) {
+      setSim(null);
+      setSimError('La moneda va en código de 3 letras, por ejemplo COP, PEN o USD.');
+      return;
+    }
     setSimulating(true);
     setSimError('');
     try {
@@ -1461,28 +1498,30 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           tenantId: tenant.id,
           vertical: simVertical,
           netMinor: Math.round(Number(simNet) * 100),
+          ...(currency !== '' ? { currency } : {}),
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as {
-        finalMinor?: number;
-        totalMarkupMinor?: number;
-        breakdown?: WaterfallStep[];
+      const data = (await res.json().catch(() => ({}))) as Partial<WaterfallView> & {
         error?: string;
       };
       // Un error ya no queda como «sin resultado» en silencio (QA-H-11).
       if (
         !res.ok ||
         typeof data.finalMinor !== 'number' ||
-        typeof data.totalMarkupMinor !== 'number'
+        typeof data.totalMarkupMinor !== 'number' ||
+        typeof data.costMinor !== 'number'
       ) {
         setSim(null);
         setSimError(data.error ?? 'No se pudo simular. Revisa el monto e inténtalo de nuevo.');
         return;
       }
       setSim({
-        final: data.finalMinor,
-        markup: data.totalMarkupMinor,
-        steps: data.breakdown ?? [],
+        ...(typeof data.netMinor === 'number' ? { netMinor: data.netMinor } : {}),
+        costMinor: data.costMinor,
+        finalMinor: data.finalMinor,
+        totalMarkupMinor: data.totalMarkupMinor,
+        breakdown: data.breakdown ?? [],
+        currency: data.currency ?? null,
       });
     } catch {
       setSim(null);
@@ -1513,7 +1552,9 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
     >
       <p className="mb-3 text-xs text-[var(--color-fg-muted)]">
         Las reglas de este nodo se aplican <strong>en cascada</strong> junto con las de sus
-        ancestros (consolidador → agencia → sub-agencia) sobre el neto del proveedor.
+        ancestros (consolidador → agencia → sub-agencia) sobre el neto del proveedor. Las que
+        configura un nivel superior sólo las ve y las elimina ese nivel. Un monto fijo se cobra sólo
+        en tarifas de su moneda.
       </p>
 
       {/* Reglas propias */}
@@ -1537,8 +1578,13 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
                 <span className="font-medium text-[var(--color-fg)]">
                   {r.ruleType === 'percentage'
                     ? `+${(r.valueMinor / 100).toLocaleString('es-CO')}%`
-                    : `+${money(r.valueMinor)}`}
+                    : `+${money(r.valueMinor)}${r.currency ? ` ${r.currency}` : ''}`}
                 </span>
+                {r.ownerTenantId && r.ownerTenantId !== tenant.id ? (
+                  <span className="text-[10px] text-[var(--color-fg-subtle)]">
+                    Configurada desde un nivel superior
+                  </span>
+                ) : null}
               </div>
               {confirmingId === r.id ? (
                 <div className="flex items-center gap-1.5 text-xs">
@@ -1612,6 +1658,23 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             className={inputClass + ' w-28'}
           />
         </div>
+        {form.ruleType === 'fixed' ? (
+          <div className="space-y-1">
+            <Label htmlFor="pricing-rule-currency">Moneda</Label>
+            <input
+              id="pricing-rule-currency"
+              value={form.currency}
+              onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
+              placeholder="La del nodo"
+              maxLength={3}
+              aria-describedby="pricing-rule-currency-hint"
+              className={inputClass + ' w-28 uppercase'}
+            />
+            <span id="pricing-rule-currency-hint" className="sr-only">
+              Código de 3 letras. Si lo dejas vacío, se usa la moneda de tu nodo.
+            </span>
+          </div>
+        ) : null}
         <Button size="sm" className="gap-1.5" disabled={saving} onClick={() => void addRule()}>
           <Plus className="size-3.5" />
           {saving ? '…' : 'Agregar'}
@@ -1649,6 +1712,17 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
               className={inputClass + ' w-32'}
             />
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="pricing-sim-currency">Moneda de la tarifa</Label>
+            <input
+              id="pricing-sim-currency"
+              value={simCurrency}
+              onChange={(e) => setSimCurrency(e.target.value.toUpperCase())}
+              placeholder="La del nodo"
+              maxLength={3}
+              className={inputClass + ' w-28 uppercase'}
+            />
+          </div>
           <Button
             variant="secondary"
             size="sm"
@@ -1666,7 +1740,13 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
         ) : null}
         {sim && (
           <div className="mt-3 space-y-1.5 text-sm">
-            {sim.steps.map((s, i) => (
+            {sim.netMinor === undefined ? (
+              <div className="flex items-center justify-between text-xs text-[var(--color-fg-muted)]">
+                <span>Costo (neto más lo que cobran los niveles superiores)</span>
+                <span>{money(sim.costMinor)}</span>
+              </div>
+            ) : null}
+            {sim.breakdown.map((s, i) => (
               <div
                 key={i}
                 className="flex items-center justify-between text-xs text-[var(--color-fg-muted)]"
@@ -1681,9 +1761,10 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             <div className="mt-1 flex items-center justify-between border-t border-[var(--color-border)] pt-2 font-medium text-[var(--color-fg)]">
               <span>Precio final</span>
               <span>
-                {money(sim.final)}{' '}
+                {money(sim.finalMinor)}
+                {sim.currency ? ` ${sim.currency}` : ''}{' '}
                 <span className="text-xs font-normal text-emerald-600">
-                  (+{money(sim.markup)} markup)
+                  (+{money(sim.totalMarkupMinor)} markup)
                 </span>
               </span>
             </div>

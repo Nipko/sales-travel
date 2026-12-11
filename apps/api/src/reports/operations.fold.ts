@@ -18,8 +18,11 @@ export const PENDING_STUCK_MINUTES = 30;
 export const FAILED_WINDOW_DAYS = 7;
 /** Cuántas filas se listan de cada cosa. */
 export const OPERATIONS_LIST_LIMIT = 5;
-
-const HOUR_MS = 3_600_000;
+/**
+ * Lugares de la lista de plazos que se guardan para los vencidos cuando también hay próximos: con
+ * decenas de vencidos viejos, los próximos (los que todavía se pueden salvar) tienen que verse.
+ */
+export const OVERDUE_LIST_SLOTS = 2;
 
 type DbNumber = string | number | bigint | null | undefined;
 
@@ -41,8 +44,17 @@ export interface PendingOrdersRow {
   oldest_at: Date | string | null;
 }
 
+/** Los contadores de plazos, sobre todas las reservas y no sobre las filas listadas. */
+export interface DeadlineCountsRow {
+  overdue: DbNumber;
+  within24h: DbNumber;
+  later: DbNumber;
+}
+
 export interface OperationsRows {
+  /** Vencidos (los más recientes) y próximos (los más cercanos); se reparten en la lista. */
   deadlines: readonly DeadlineRow[];
+  deadlineCounts: DeadlineCountsRow | undefined;
   pending: PendingOrdersRow | undefined;
   failed: DbNumber;
   quotations: readonly QuotationExpiryRow[];
@@ -76,7 +88,10 @@ export interface AgencyOperations {
     within24h: number;
     /** Vencen después de 24 horas y dentro de la ventana. */
     later: number;
-    /** Las más próximas primero, hasta {@link OPERATIONS_LIST_LIMIT}. */
+    /**
+     * Hasta {@link OPERATIONS_LIST_LIMIT}, por fecha: los vencidos más recientes y los próximos, con
+     * al menos `OPERATIONS_LIST_LIMIT - OVERDUE_LIST_SLOTS` lugares para los próximos si los hay.
+     */
     items: DeadlineItem[];
   };
   pendingOrders: {
@@ -104,25 +119,34 @@ function iso(value: Date | string | null): string | null {
 
 export function foldOperations(rows: OperationsRows, now: Date): AgencyOperations {
   const nowMs = now.getTime();
-  const deadlines = rows.deadlines
-    .flatMap((r): DeadlineItem[] => {
-      const at = iso(r.deadline_at);
-      if (at === null) return [];
-      return [
-        {
-          orderId: r.order_id,
-          orderNumber: count(r.order_number),
-          deadlineAt: at,
-          overdue: Date.parse(at) <= nowMs,
-        },
-      ];
-    })
-    .sort((a, b) => Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt));
-  const overdue = deadlines.filter((d) => d.overdue).length;
-  const within24h = deadlines.filter(
-    (d) => !d.overdue && Date.parse(d.deadlineAt) - nowMs <= DEADLINE_URGENT_HOURS * HOUR_MS,
-  ).length;
-  const later = deadlines.length - overdue - within24h;
+  const deadlines = rows.deadlines.flatMap((r): DeadlineItem[] => {
+    const at = iso(r.deadline_at);
+    if (at === null) return [];
+    return [
+      {
+        orderId: r.order_id,
+        orderNumber: count(r.order_number),
+        deadlineAt: at,
+        overdue: Date.parse(at) <= nowMs,
+      },
+    ];
+  });
+  const byDate = (a: DeadlineItem, b: DeadlineItem) =>
+    Date.parse(a.deadlineAt) - Date.parse(b.deadlineAt);
+  const overdueItems = deadlines.filter((d) => d.overdue).sort((a, b) => byDate(b, a));
+  const upcomingItems = deadlines.filter((d) => !d.overdue).sort(byDate);
+  const upcomingTake = Math.min(
+    upcomingItems.length,
+    OPERATIONS_LIST_LIMIT - Math.min(overdueItems.length, OVERDUE_LIST_SLOTS),
+  );
+  const overdueTake = Math.min(overdueItems.length, OPERATIONS_LIST_LIMIT - upcomingTake);
+  const deadlineItems = [
+    ...overdueItems.slice(0, overdueTake),
+    ...upcomingItems.slice(0, upcomingTake),
+  ].sort(byDate);
+  const overdue = count(rows.deadlineCounts?.overdue);
+  const within24h = count(rows.deadlineCounts?.within24h);
+  const later = count(rows.deadlineCounts?.later);
 
   const quotations = rows.quotations
     .flatMap((r): QuotationItem[] => {
@@ -152,7 +176,7 @@ export function foldOperations(rows: OperationsRows, now: Date): AgencyOperation
       overdue,
       within24h,
       later,
-      items: deadlines.slice(0, OPERATIONS_LIST_LIMIT),
+      items: deadlineItems,
     },
     pendingOrders: { count: pending, stuck, oldestAt: iso(rows.pending?.oldest_at ?? null) },
     failedOrders: { days: FAILED_WINDOW_DAYS, count: failed },

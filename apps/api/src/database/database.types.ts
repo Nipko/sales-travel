@@ -1019,6 +1019,10 @@ export interface TenantBookingPermissionsTable {
 export interface MarkupRulesTable {
   id: Generated<string>;
   tenant_id: string;
+  /** Nodo que configuró la regla, ancestro-o-igual de `tenant_id` (0111). */
+  owner_tenant_id: string;
+  /** Moneda del monto de una regla `fixed`; NULL en `percentage` (0111). */
+  currency: string | null;
   vertical: string;
   rule_type: string;
   value_minor: number;

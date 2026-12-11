@@ -2,7 +2,13 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 
-/** Lo que sumó una regla de markup de un nivel de la red (consolidador, agencia, sub-agencia). */
+/**
+ * Lo que sumó una regla de markup de un nivel de la red (consolidador, agencia, sub-agencia).
+ *
+ * `tenantId`, `tenantName` y `level` son los del DUEÑO de la regla (quien la configuró), no los del
+ * nodo donde está guardada: el override que el consolidador le pone a una agencia es margen del
+ * consolidador (0111).
+ */
 export interface MarkupStep {
   tenantId: string;
   tenantName: string;
@@ -27,6 +33,26 @@ export interface ProviderFloorStep {
 }
 
 export type WaterfallStep = MarkupStep | ProviderFloorStep;
+
+/** Una regla guardada en un nodo, como la lista GET /pricing/rules. */
+export interface MarkupRuleRow {
+  id: string;
+  ownerTenantId: string;
+  vertical: string;
+  ruleType: string;
+  valueMinor: number;
+  currency: string | null;
+  priority: number;
+  status: string;
+  createdAt: unknown;
+}
+
+/** ISO-4217 en mayúsculas, o `undefined` si no lo es. */
+export function normalizeCurrency(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const code = raw.trim().toUpperCase();
+  return /^[A-Z]{3}$/.test(code) ? code : undefined;
+}
 
 export interface WaterfallResult {
   netMinor: number;
@@ -77,28 +103,86 @@ export function toTenantView(
 }
 
 export interface ApplicableRule {
+  /** El dueño de la regla (ver {@link MarkupStep}). */
   tenantId: string;
   tenantName: string;
   level: number;
   ruleType: string;
   valueMinor: number;
+  /**
+   * Moneda del monto de un `fixed` (0111); `null` en porcentajes, o en un fijo viejo cuyo dueño no
+   * tenía moneda válida. Ausente sólo en reglas armadas fuera de la base (tests, código previo).
+   */
+  currency?: string | null;
 }
 
 /**
  * Las reglas que valen para una oferta en esta moneda.
  *
- * Un markup `fixed` está escrito en minor units de la moneda de la agencia y la regla no guarda
- * la moneda: sumar «20.000» de un markup en COP a una tarifa en BRL serían 20.000 reales. Sólo
- * pasa con las tarifas en otra moneda que el superadmin habilitó para pruebas
- * (`SaleCurrencyPolicy` en search.service); a esas se les aplican sólo los porcentajes, que no tienen unidad.
+ * Un porcentaje no tiene unidad y vale siempre. Un `fixed` está en minor units de SU moneda
+ * (`currency`, 0111) y sólo se suma a una tarifa en esa moneda: antes se aplicaba si la tarifa
+ * estaba en la moneda de la agencia que vende, y un fijo de COP 20.000 de un consolidador
+ * colombiano se cobraba como PEN 20.000 a una agencia peruana. Un fijo sin moneda no se aplica.
+ *
+ * Sólo una regla sin el campo `currency` (armada fuera de la base) sigue el criterio anterior:
+ * vale si la tarifa está en `homeCurrency` o si no se conoce la moneda de la agencia.
  */
-export function rulesForCurrency<R extends { ruleType: string }>(
+export function rulesForCurrency<R extends { ruleType: string; currency?: string | null }>(
   rules: readonly R[],
   offerCurrency: string,
   homeCurrency: string | undefined,
 ): R[] {
-  if (homeCurrency === undefined || offerCurrency === homeCurrency) return [...rules];
-  return rules.filter((r) => r.ruleType === 'percentage');
+  const offer = offerCurrency.trim().toUpperCase();
+  const legacyFixedApplies = homeCurrency === undefined || offer === homeCurrency;
+  return rules.filter((r) => {
+    if (r.ruleType === 'percentage') return true;
+    if (r.currency === undefined) return legacyFixedApplies;
+    return r.currency !== null && r.currency.trim().toUpperCase() === offer;
+  });
+}
+
+/**
+ * Lo que un usuario puede ver del simulador de cascada (POST /pricing/waterfall).
+ *
+ * Quien no administra a un ancestro no ve su paso ni el neto: ve su costo (el neto más lo que le
+ * cargan los niveles de arriba) y los pasos de los niveles que sí administra (docs/platform/12 §3.3).
+ */
+export interface WaterfallView {
+  /** Sólo si el usuario administra todos los niveles que sumaron algo. */
+  netMinor?: number;
+  costMinor: number;
+  finalMinor: number;
+  totalMarkupMinor: number;
+  breakdown: WaterfallStep[];
+  /** La moneda en que se tomaron los markups fijos. */
+  currency: string | null;
+}
+
+/**
+ * Recorta el resultado a los pasos de los nodos de `managed`. Los pasos de los demás (ancestros que
+ * el usuario no administra) se suman al costo y no se listan.
+ */
+export function toWaterfallView(
+  w: WaterfallResult,
+  managed: ReadonlySet<string>,
+  currency: string | null,
+): WaterfallView {
+  const visible: WaterfallStep[] = [];
+  let hidden = 0;
+  for (const step of w.breakdown) {
+    if (managed.has(step.tenantId)) visible.push(step);
+    else hidden += step.addedMinor;
+  }
+  const costMinor = w.netMinor + hidden;
+  const full = visible.length === w.breakdown.length;
+  return {
+    ...(full ? { netMinor: w.netMinor } : {}),
+    costMinor,
+    finalMinor: w.finalMinor,
+    totalMarkupMinor: w.finalMinor - costMinor,
+    breakdown: visible,
+    currency,
+  };
 }
 
 /**
@@ -190,6 +274,7 @@ export class PricingService {
       lvl: number;
       rule_type: string;
       value_minor: string | number;
+      currency: string | null;
     }>`SELECT * FROM applicable_markup_rules(${tenantId}::uuid, ${vertical})`.execute(this.db.db);
     return res.rows.map((r) => ({
       tenantId: r.tenant_id,
@@ -197,15 +282,26 @@ export class PricingService {
       level: Number(r.lvl),
       ruleType: r.rule_type,
       valueMinor: Number(r.value_minor),
+      currency: normalizeCurrency(r.currency) ?? null,
     }));
   }
 
-  /** Lista las reglas de markup propias del tenant (no las heredadas). */
-  async listRules(tenantId: string) {
+  /** Lista las reglas de markup guardadas en el tenant (no las heredadas), con su dueño. */
+  async listRules(tenantId: string): Promise<MarkupRuleRow[]> {
     const rows = await this.db.withTenant(tenantId, (trx) =>
       trx
         .selectFrom('markup_rules')
-        .select(['id', 'vertical', 'rule_type', 'value_minor', 'priority', 'status', 'created_at'])
+        .select([
+          'id',
+          'owner_tenant_id',
+          'vertical',
+          'rule_type',
+          'value_minor',
+          'currency',
+          'priority',
+          'status',
+          'created_at',
+        ])
         .where('tenant_id', '=', tenantId)
         .orderBy('priority')
         .orderBy('created_at')
@@ -213,21 +309,58 @@ export class PricingService {
     );
     return rows.map((r) => ({
       id: r.id,
+      ownerTenantId: r.owner_tenant_id,
       vertical: r.vertical,
       ruleType: r.rule_type,
       valueMinor: Number(r.value_minor),
+      currency: normalizeCurrency(r.currency) ?? null,
       priority: Number(r.priority),
       status: r.status,
       createdAt: r.created_at,
     }));
   }
 
+  /**
+   * El dueño de una regla nueva en `targetTenantId`: el nodo desde el que actúa el admin
+   * (`actingTenantId`, el tenant activo del request) si es ancestro del target; si no, el propio
+   * target. Así el override que el consolidador le pone a una agencia desde /red queda suyo, y lo
+   * que la agencia configura para sí, de la agencia.
+   *
+   * El nodo `platform` nunca es dueño: el superadmin que configura una regla lo hace por el nodo.
+   * Que el usuario administre al dueño lo verifica el controlador.
+   */
+  async resolveRuleOwner(
+    targetTenantId: string,
+    actingTenantId: string | undefined,
+  ): Promise<{ ownerTenantId: string; ownerCurrency: string | undefined }> {
+    if (actingTenantId !== undefined && actingTenantId !== targetTenantId) {
+      const res = await sql<{ is_ancestor: boolean; tenant_type: string }>`
+        SELECT (a.path OPERATOR(public.@>) t.path) AS is_ancestor, a.tenant_type
+          FROM tenants a, tenants t
+         WHERE a.id = ${actingTenantId}::uuid AND t.id = ${targetTenantId}::uuid
+      `.execute(this.db.db);
+      const row = res.rows[0];
+      if (row?.is_ancestor === true && row.tenant_type !== 'platform') {
+        return {
+          ownerTenantId: actingTenantId,
+          ownerCurrency: await this.homeCurrencyOf(actingTenantId),
+        };
+      }
+    }
+    return {
+      ownerTenantId: targetTenantId,
+      ownerCurrency: await this.homeCurrencyOf(targetTenantId),
+    };
+  }
+
   async createRule(
     tenantId: string,
     input: {
+      ownerTenantId: string;
       vertical: string;
       ruleType: 'percentage' | 'fixed';
       valueMinor: number;
+      currency?: string;
       priority?: number;
     },
   ): Promise<{ id: string }> {
@@ -236,15 +369,30 @@ export class PricingService {
         .insertInto('markup_rules')
         .values({
           tenant_id: tenantId,
+          owner_tenant_id: input.ownerTenantId,
           vertical: input.vertical,
           rule_type: input.ruleType,
           value_minor: Math.trunc(input.valueMinor),
+          currency: input.ruleType === 'fixed' ? (input.currency ?? null) : null,
           priority: input.priority ?? 1,
         })
         .returning('id')
         .executeTakeFirstOrThrow();
       return { id: row.id };
     });
+  }
+
+  /** El dueño de una regla guardada en `tenantId`, o `undefined` si no está en ese nodo. */
+  async ruleOwner(tenantId: string, ruleId: string): Promise<string | undefined> {
+    const row = await this.db.withTenant(tenantId, (trx) =>
+      trx
+        .selectFrom('markup_rules')
+        .select('owner_tenant_id')
+        .where('id', '=', ruleId)
+        .where('tenant_id', '=', tenantId)
+        .executeTakeFirst(),
+    );
+    return row?.owner_tenant_id;
   }
 
   async deleteRule(tenantId: string, ruleId: string): Promise<boolean> {
@@ -259,8 +407,8 @@ export class PricingService {
   }
 
   /**
-   * Las reglas aplicables a una oferta en `currency`: sin el markup fijo si la tarifa no está en
-   * la moneda de la agencia ({@link rulesForCurrency}).
+   * Las reglas aplicables a una oferta en `currency`: un markup fijo sólo si está en esa moneda
+   * ({@link rulesForCurrency}).
    */
   async rulesForOffer(
     tenantId: string,
@@ -269,36 +417,38 @@ export class PricingService {
   ): Promise<ApplicableRule[]> {
     const rules = await this.getApplicableRules(tenantId, vertical);
     if (rules.every((r) => r.ruleType === 'percentage')) return rules;
-    return rulesForCurrency(
-      rules,
-      currency.trim().toUpperCase(),
-      await this.homeCurrencyOf(tenantId),
-    );
+    const home = rules.some((r) => r.currency === undefined)
+      ? await this.homeCurrencyOf(tenantId)
+      : undefined;
+    return rulesForCurrency(rules, currency, home);
   }
 
-  private async homeCurrencyOf(tenantId: string): Promise<string | undefined> {
+  async homeCurrencyOf(tenantId: string): Promise<string | undefined> {
     const row = await this.db.db
       .selectFrom('tenants')
       .select('default_currency')
       .where('id', '=', tenantId)
       .executeTakeFirst();
-    const raw = row?.default_currency;
-    if (typeof raw !== 'string') return undefined;
-    const code = raw.trim().toUpperCase();
-    return /^[A-Z]{3}$/.test(code) ? code : undefined;
+    return normalizeCurrency(row?.default_currency);
   }
 
+  /**
+   * La cascada sobre `netMinor` para `tenantId`, con los fijos de `currency` (por defecto, la del
+   * tenant). El resultado es completo, con el neto y el paso de cada ancestro: antes de mostrarlo
+   * a un usuario se recorta con {@link toWaterfallView}.
+   */
   async computeWaterfall(
     tenantId: string,
     vertical: string,
     netMinor: number,
+    currency?: string,
   ): Promise<WaterfallResult> {
     const result = await sql<{
       net_minor: string | number;
       final_minor: string | number;
       total_markup_minor: string | number;
       breakdown: unknown;
-    }>`SELECT * FROM compute_price_waterfall(${tenantId}::uuid, ${vertical}, ${netMinor}::bigint)`.execute(
+    }>`SELECT * FROM compute_price_waterfall(${tenantId}::uuid, ${vertical}, ${netMinor}::bigint, ${currency ?? null}::text)`.execute(
       this.db.db,
     );
 

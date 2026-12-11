@@ -140,6 +140,9 @@ const LABELS: Readonly<Record<string, string>> = {
   ProviderCredentialsUpdated: 'Credenciales de proveedor actualizadas',
   MarkupRuleCreated: 'Regla de markup creada',
   MarkupRuleDeleted: 'Regla de markup eliminada',
+  'customer.updated': 'Datos de un cliente actualizados',
+  'customer.deleted': 'Cliente eliminado con su historial de CRM',
+  'crm.portfolio_reassigned': 'Cartera de clientes reasignada a otro vendedor',
   // Maletas y servicios adicionales de una reserva, antes de emitir (SAB-20).
   OrderServicesRequested: 'Pidió un cambio de servicios adicionales',
   OrderServicesAdded: 'Servicios adicionales agregados a una reserva',

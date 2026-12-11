@@ -1,5 +1,11 @@
 import type { ServiceItem, ServiceListResult } from '@sales-travel/domain';
+import { arr, latamErrors, money, pick, text } from '../xml';
 
+/**
+ * `ServiceListRS`. Un servicio sin monto o sin moneda legibles NO se lista: el puerto exige
+ * precio, y el relleno de antes (`0 USD`) mostraba como gratis —y en dólares— un equipaje que
+ * LATAM cobra en la moneda de la cuenta.
+ */
 export function mapServiceListResponse(raw: unknown): ServiceListResult {
   const root = pick(raw, 'IATA_ServiceListRS', 'ServiceListRS');
 
@@ -7,14 +13,11 @@ export function mapServiceListResponse(raw: unknown): ServiceListResult {
     return { services: [], warnings: ['No root element in ServiceList response.'] };
   }
 
-  const errorNode = pick(root, 'Error', 'Errors') as
-    | { Code?: string; DescText?: string; Error?: { Code?: string; DescText?: string } }
-    | undefined;
-  if (errorNode) {
-    const inner = errorNode.Error ?? errorNode;
+  const errors = latamErrors(root);
+  if (errors.length > 0) {
     return {
       services: [],
-      warnings: [`LATAM error ${inner.Code ?? '?'}: ${inner.DescText ?? 'unknown'}`],
+      warnings: errors.map((e) => `LATAM error ${e.code}: ${e.desc}`),
     };
   }
 
@@ -30,17 +33,18 @@ export function mapServiceListResponse(raw: unknown): ServiceListResult {
 
   const items = arr(pick(aLaCarte, 'ALaCarteOfferItem'));
   const services: ServiceItem[] = [];
+  const warnings: string[] = [];
 
   for (const item of items) {
     const node = item as Record<string, unknown>;
-    const offerItemId = extractText(node.OfferItemID) ?? '';
+    const offerItemId = text(node.OfferItemID) ?? '';
     const service = node.Service as Record<string, unknown> | undefined;
-    const serviceId = service ? (extractText(service.ServiceID) ?? '') : '';
-    const serviceDefinitionId = service ? (extractText(service.ServiceDefinitionRefID) ?? '') : '';
+    const serviceId = service ? (text(service.ServiceID) ?? '') : '';
+    const serviceDefinitionId = service ? (text(service.ServiceDefinitionRefID) ?? '') : '';
 
     const taxonomy = node.ServiceTaxonomy as Record<string, unknown> | undefined;
     const description = taxonomy
-      ? (extractText(taxonomy.DescText) ?? serviceDefinitionId)
+      ? (text(taxonomy.DescText) ?? serviceDefinitionId)
       : serviceDefinitionId;
 
     const eligibility = node.Eligibility as Record<string, unknown> | undefined;
@@ -48,27 +52,19 @@ export function mapServiceListResponse(raw: unknown): ServiceListResult {
     if (eligibility) {
       const refs = arr(eligibility.PaxRefID);
       for (const ref of refs) {
-        const text = typeof ref === 'string' ? ref : extractText(ref);
-        if (text) paxRefIds.push(text);
+        const id = text(ref);
+        if (id) paxRefIds.push(id);
       }
     }
 
     const journeyRefId = eligibility
-      ? extractText((eligibility.FlightAssociations as Record<string, unknown>)?.PaxJourneyRefID)
+      ? text((eligibility.FlightAssociations as Record<string, unknown>)?.PaxJourneyRefID)
       : undefined;
 
-    const unitPrice = node.UnitPrice as Record<string, unknown> | undefined;
-    let amount = 0;
-    let currency = 'USD';
-    if (unitPrice) {
-      const totalAmount = unitPrice.TotalAmount;
-      if (totalAmount && typeof totalAmount === 'object') {
-        const ta = totalAmount as Record<string, unknown>;
-        amount = Number(ta['#text'] ?? ta['']) || 0;
-        currency = (ta['@_CurCode'] as string) ?? 'USD';
-      } else if (typeof totalAmount === 'string') {
-        amount = Number(totalAmount) || 0;
-      }
+    const price = money(pick(node.UnitPrice, 'TotalAmount'));
+    if (!price) {
+      warnings.push(`Servicio ${offerItemId || serviceDefinitionId} sin precio legible: omitido.`);
+      continue;
     }
 
     const cancelRestrictions = node.CancelRestrictions as Record<string, unknown> | undefined;
@@ -83,36 +79,10 @@ export function mapServiceListResponse(raw: unknown): ServiceListResult {
       description,
       journeyRefId,
       paxRefIds,
-      price: { amount, currency },
+      price: { amount: price.amountMinor / 100, currency: price.currency },
       cancellable,
     });
   }
 
-  return { services, warnings: [] };
-}
-
-function extractText(val: unknown): string | undefined {
-  if (typeof val === 'string') return val;
-  if (typeof val === 'number') return String(val);
-  if (val && typeof val === 'object') {
-    const obj = val as Record<string, unknown>;
-    const text = obj['#text'] ?? obj[''];
-    if (typeof text === 'string') return text;
-    if (typeof text === 'number') return String(text);
-  }
-  return undefined;
-}
-
-function pick(obj: unknown, ...keys: string[]): unknown {
-  if (!obj || typeof obj !== 'object') return undefined;
-  const o = obj as Record<string, unknown>;
-  for (const k of keys) {
-    if (k in o) return o[k];
-  }
-  return undefined;
-}
-
-function arr(v: unknown): unknown[] {
-  if (v === undefined || v === null) return [];
-  return Array.isArray(v) ? v : [v];
+  return { services, warnings };
 }

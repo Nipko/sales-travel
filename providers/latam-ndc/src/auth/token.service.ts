@@ -9,6 +9,12 @@ interface TokenResponse {
   token_type?: string;
 }
 
+/**
+ * Todo lo que falla aquí falla ANTES de que el pedido NDC salga: sin token no hay reserva, pago ni
+ * cancelación del otro lado, y quien llama puede liberar la cotización en vez de conciliar.
+ */
+const NOT_SENT = { sentToProvider: false } as const;
+
 interface CachedToken {
   value: string;
   expiresAt: number;
@@ -44,7 +50,7 @@ export class LatamTokenService {
   private async fetchToken(): Promise<string> {
     const path = '/oauth/cc/token';
     if (!this.cfg.apiKey || !this.cfg.apiSecret) {
-      throw new LatamApiError(401, 'apiKey and apiSecret required', path);
+      throw new LatamApiError(401, 'apiKey and apiSecret required', path, NOT_SENT);
     }
 
     const basic = Buffer.from(`${this.cfg.apiKey}:${this.cfg.apiSecret}`).toString('base64');
@@ -68,6 +74,7 @@ export class LatamTokenService {
         0,
         (err as Error).name === 'AbortError' ? 'timeout' : (err as Error).message,
         path,
+        NOT_SENT,
       );
     } finally {
       clearTimeout(timer);
@@ -75,14 +82,19 @@ export class LatamTokenService {
 
     const text = await res.text();
     if (!res.ok) {
-      throw new LatamApiError(res.status, text.slice(0, 400), path);
+      throw new LatamApiError(res.status, text.slice(0, 400), path, NOT_SENT);
     }
 
     let data: TokenResponse;
     try {
       data = JSON.parse(text) as TokenResponse;
     } catch {
-      throw new LatamApiError(res.status, `non-JSON token response: ${text.slice(0, 200)}`, path);
+      throw new LatamApiError(
+        res.status,
+        `non-JSON token response: ${text.slice(0, 200)}`,
+        path,
+        NOT_SENT,
+      );
     }
 
     const accessToken = data.access_token ?? data.accessToken;
@@ -93,6 +105,7 @@ export class LatamTokenService {
         res.status,
         'missing access_token/expires_in in token response',
         path,
+        NOT_SENT,
       );
     }
 

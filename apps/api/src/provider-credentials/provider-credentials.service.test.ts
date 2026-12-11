@@ -15,9 +15,11 @@ import type { DatabaseService } from '../database/database.service.js';
 import type { DB } from '../database/database.types.js';
 import { encryptCredentials } from './credentials-cipher.js';
 import {
+  KeptCredentialsRetargetError,
   ProviderAccountInUseError,
   ProviderCredentialsService,
 } from './provider-credentials.service.js';
+import { secretTargetChanges } from './provider-specs.js';
 
 /**
  * `listSafe` por su puerta pública, con la base sustituida por las filas que devolvería.
@@ -554,7 +556,9 @@ describe('RF-29 CA 2 — una cuenta con reservas activas no se desactiva ni deja
       });
       expect(res.id).toBe(CUENTA);
       expect(res.change.credentialsChanged).toBe(false);
-      expect(res.change.after.config).toEqual({ environment: 'test', otraCosa: 'x' });
+      // La auditoría registra lo mismo que muestra el listado: lo no declarado, sólo por nombre.
+      expect(res.change.after.config).toEqual({ environment: 'test' });
+      expect(res.change.after.redactedConfigKeys).toEqual(['otraCosa']);
       expect(actualizo(consultas)).toBe(true);
       // Mismo usuario y mismo entorno: no cambia la identidad, no hace falta contar reservas.
       expect(consultas.some((q) => q.includes('provider_account_active_orders'))).toBe(false);
@@ -592,6 +596,77 @@ describe('RF-29 CA 2 — una cuenta con reservas activas no se desactiva ni deja
           status: 'active',
         }),
       ).rejects.toThrow(/Vuelve a cargarlas/);
+    });
+
+    it.each([
+      ['otra baseUrl', { environment: 'test', baseUrl: 'https://atacante.example/HotelAPI' }],
+      ['otro entorno', { environment: 'live', baseUrl: 'https://tbo.example/HotelAPI' }],
+    ])(
+      '%s conservando el secreto → 400, pide volver a ingresarlo y no escribe',
+      async (_caso, config) => {
+        const { service, consultas } = servicioConCuenta(
+          { status: 'sandbox', is_inheritable: true },
+          { own_orders: 0, inherited_orders: 0 },
+        );
+        const error = await service
+          .upsert({
+            tenantId: DUENO,
+            providerCode: 'tbo-hotels',
+            credentials: 'keep',
+            config,
+            status: 'sandbox',
+          })
+          .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(KeptCredentialsRetargetError);
+        expect((error as Error).message).toMatch(/volver a ingresar las credenciales/);
+        expect((error as Error).message).not.toContain('atacante');
+        expect(actualizo(consultas)).toBe(false);
+      },
+    );
+
+    it('con credenciales nuevas sí se puede cambiar la baseUrl', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'sandbox', is_inheritable: true },
+        { own_orders: 0, inherited_orders: 0 },
+      );
+      await service.upsert({
+        tenantId: DUENO,
+        providerCode: 'tbo-hotels',
+        credentials: { username: 'u', password: 'nueva' },
+        config: { environment: 'test', baseUrl: 'https://otro.example/HotelAPI' },
+        status: 'sandbox',
+      });
+      expect(actualizo(consultas)).toBe(true);
+    });
+  });
+
+  describe('auditoría: el antes y el después pasan por la misma vista que el listado', () => {
+    it('no registra valores de claves que el listado esconde, sólo sus nombres', async () => {
+      const { service } = servicioConCuenta(
+        {
+          status: 'sandbox',
+          is_inheritable: true,
+          config: { environment: 'test', epr: 'usuario-oficina', notas: 'x' },
+        },
+        { own_orders: 0, inherited_orders: 0 },
+      );
+      const res = await service.upsert({
+        tenantId: DUENO,
+        providerCode: 'tbo-hotels',
+        credentials: { username: 'u', password: 'nueva' },
+        config: { environment: 'test', epr: 'otro-usuario' },
+        status: 'sandbox',
+      });
+      expect(res.change.before).toEqual({
+        status: 'sandbox',
+        isInheritable: true,
+        config: { environment: 'test' },
+        redactedConfigKeys: ['epr', 'notas'],
+      });
+      expect(res.change.after.config).toEqual({ environment: 'test' });
+      expect(res.change.after.redactedConfigKeys).toEqual(['epr']);
+      expect(JSON.stringify(res.change)).not.toContain('usuario-oficina');
+      expect(JSON.stringify(res.change)).not.toContain('otro-usuario');
     });
   });
 
@@ -830,5 +905,48 @@ describe('RF-29 CA 2 — una cuenta con reservas activas no se desactiva ni deja
     );
     await expect(upsert(service, { status: 'disabled' })).resolves.toMatchObject({ id: CUENTA });
     expect(consultas.some((sql) => sql.includes('provider_account_active_orders'))).toBe(false);
+  });
+});
+
+describe('secretTargetChanges — qué cambio de config no admite conservar el secreto', () => {
+  it.each([
+    ['sabre', { host: 'api.cert.platform.sabre.com' }, { host: 'atacante.example' }, ['host']],
+    ['sabre', { epr: 'A' }, { epr: 'B' }, ['epr']],
+    ['sabre', { homePcc: 'AB12' }, { homePcc: 'ZZ99' }, ['homePcc']],
+    ['tbo-hotels', {}, { baseUrl: 'https://atacante.example/HotelAPI' }, ['baseUrl']],
+    ['despegar-hotels', {}, { baseUrl: 'https://atacante.example/v3' }, ['baseUrl']],
+    ['agent-cars', {}, { suggestUrl: 'https://atacante.example' }, ['suggestUrl']],
+    ['latam-ndc', { apiUrl: 'https://sandbox.api.latam.com' }, { apiUrl: 'https://x' }, ['apiUrl']],
+    ['travelport', {}, { authUrl: 'https://atacante.example/token' }, ['authUrl']],
+    ['email', { host: 'smtp.a', port: 465 }, { host: 'smtp.a', port: 25 }, ['port']],
+    ['email', { host: 'smtp.a', secure: true }, { host: 'smtp.a', secure: false }, ['secure']],
+    ['proveedor-sin-spec', { url: 'https://a' }, { url: 'https://b' }, ['url']],
+  ])('%s: %j → %j cambia %j', (code, before, after, expected) => {
+    expect(secretTargetChanges(code, before, after)).toEqual(expected);
+  });
+
+  it('lo que no decide adónde va el secreto sí se edita conservándolo', () => {
+    expect(
+      secretTargetChanges(
+        'sabre',
+        { environment: 'cert', callPolicy: 'a' },
+        { environment: 'cert', callPolicy: 'b', ticketingPolicy: 'x' },
+      ),
+    ).toEqual([]);
+    expect(secretTargetChanges('email', { host: 'h' }, { host: 'h', fromName: 'Otra' })).toEqual(
+      [],
+    );
+  });
+
+  it('ausente y el valor por defecto del factory son el mismo destino', () => {
+    expect(secretTargetChanges('sabre', {}, { environment: 'cert' })).toEqual([]);
+    expect(secretTargetChanges('tbo-hotels', { baseUrl: '' }, {})).toEqual([]);
+  });
+
+  it('quitar la clave vuelve al destino por defecto del proveedor: se admite', () => {
+    expect(secretTargetChanges('sabre', { epr: 'A', host: 'h' }, {})).toEqual([]);
+    expect(secretTargetChanges('tbo-hotels', { baseUrl: 'https://a' }, { baseUrl: '' })).toEqual(
+      [],
+    );
   });
 });

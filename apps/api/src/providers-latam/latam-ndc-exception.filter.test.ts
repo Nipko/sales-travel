@@ -1,5 +1,10 @@
 import type { ArgumentsHost } from '@nestjs/common';
-import { LatamApiError, LatamBusinessError } from '@sales-travel/latam-ndc';
+import {
+  LatamApiError,
+  LatamBusinessError,
+  LatamCancelOutcomeUnknownError,
+  LatamPayOutcomeUnknownError,
+} from '@sales-travel/latam-ndc';
 import { describe, expect, it, vi } from 'vitest';
 import { LatamNdcExceptionFilter } from './latam-ndc-exception.filter.js';
 
@@ -38,5 +43,27 @@ describe('LatamNdcExceptionFilter', () => {
       h,
     );
     expect(status).toHaveBeenCalledWith(502);
+  });
+
+  it('un pago sin desenlace no invita a pagar de nuevo', () => {
+    const { h, status, json } = host();
+    new LatamNdcExceptionFilter().catch(
+      new LatamPayOutcomeUnknownError(500, 'SABRE_UNEXPECTED', '/ndc/v192/order/change/payment'),
+      h,
+    );
+    expect(status).toHaveBeenCalledWith(502);
+    const body = json.mock.calls[0]?.[0] as { message: string };
+    expect(body.message).toMatch(/No sabemos si LATAM aplicó el pago/);
+    expect(body.message).not.toMatch(/Prueba de nuevo/);
+  });
+
+  it('una cancelación sin desenlace pide consultar la reserva', () => {
+    const { h, json } = host();
+    new LatamNdcExceptionFilter().catch(
+      new LatamCancelOutcomeUnknownError(503, 'x', '/ndc/v192/order/cancel/bnpl'),
+      h,
+    );
+    const body = json.mock.calls[0]?.[0] as { message: string };
+    expect(body.message).toMatch(/consulta el estado de la reserva/);
   });
 });

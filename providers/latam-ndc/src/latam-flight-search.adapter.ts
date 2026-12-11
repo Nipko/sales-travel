@@ -34,9 +34,9 @@ import {
   mapPaymentLinkResponse,
 } from './orderchange/payment-link';
 import { buildOrderChangePaymentRequest } from './orderchange/request.builder';
-import { mapOrderChangePaymentResponse } from './orderchange/response.mapper';
+import { ORDER_PAYMENT_PATH, mapOrderChangePaymentResponse } from './orderchange/response.mapper';
 import { buildOrderCreateRequest } from './ordercreate/request.builder';
-import { mapOrderCreateResponse } from './ordercreate/response.mapper';
+import { ORDER_CREATE_PATH, mapOrderCreateResponse } from './ordercreate/response.mapper';
 import { buildOrderCancelRequest, buildOrderRetrieveRequest } from './ordermanage/request.builders';
 import {
   ORDER_RETRIEVE_PATH,
@@ -127,8 +127,14 @@ export class LatamNdcFlightSearchAdapter
       request.criteria?.currency,
       request.payment,
     );
-    const { data, trackId } = await this.http.postNdc<unknown>('/ndc/v192/order/create', xml);
-    const result = mapOrderCreateResponse(data);
+    const { data, trackId, status } = await this.http.postNdc<unknown>(ORDER_CREATE_PATH, xml);
+    let result: OrderCreateResult;
+    try {
+      result = mapOrderCreateResponse(data, status);
+    } catch (err) {
+      console.warn(`[latam-ndc] OrderCreate track=${trackId} status=${status} outcome unknown`);
+      throw err;
+    }
     if (result.outcome === 'FAILED') {
       console.warn(
         `[latam-ndc] OrderCreate track=${trackId} failed: ${result.issues.map((i) => i.type).join(',')}`,
@@ -156,14 +162,16 @@ export class LatamNdcFlightSearchAdapter
       if (!(err instanceof LatamApiError) || ![404, 405].includes(err.status)) throw err;
     }
     const xml = buildOrderCancelRequest(orderId, this.cfg);
-    const { data } = await this.http.postNdc<unknown>('/ndc/v192/order/cancel', xml);
-    return mapOrderCancelResponse(data);
+    const path = '/ndc/v192/order/cancel';
+    const { data, status } = await this.http.postNdc<unknown>(path, xml);
+    return mapOrderCancelResponse(data, status, path);
   }
 
   async cancelBnplOrder(orderId: string, _ctx: SearchContext): Promise<OrderCancelResult> {
     const xml = buildOrderCancelRequest(orderId, this.cfg);
-    const { data } = await this.http.postNdc<unknown>('/ndc/v192/order/cancel/bnpl', xml);
-    return mapOrderCancelResponse(data);
+    const path = '/ndc/v192/order/cancel/bnpl';
+    const { data, status } = await this.http.postNdc<unknown>(path, xml);
+    return mapOrderCancelResponse(data, status, path);
   }
 
   async payOrder(request: OrderPayRequest, _ctx: SearchContext): Promise<OrderPayResult> {
@@ -174,8 +182,8 @@ export class LatamNdcFlightSearchAdapter
       request.passengers,
       this.cfg,
     );
-    const { data } = await this.http.postNdc<unknown>('/ndc/v192/order/change/payment', xml);
-    return mapOrderChangePaymentResponse(data);
+    const { data, status } = await this.http.postNdc<unknown>(ORDER_PAYMENT_PATH, xml);
+    return mapOrderChangePaymentResponse(data, status);
   }
 
   /**

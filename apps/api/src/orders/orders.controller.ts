@@ -44,6 +44,7 @@ import {
   type AddServicesInput,
   type IssueOrderInput,
   type ModifyTravelersInput,
+  type PayOrderInput,
   type ListLimitQuery,
   type PaymentLinkInput,
   type RemoveServicesInput,
@@ -638,7 +639,7 @@ export class OrdersController {
   async payOrder(
     @CurrentUser() userId: string | undefined,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(PayOrderSchema)) body: { payment: Record<string, unknown> },
+    @Body(new ZodValidationPipe(PayOrderSchema)) body: PayOrderInput,
   ) {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
@@ -654,10 +655,17 @@ export class OrdersController {
     }
     this.assertSupports(row, 'pay');
     // Gobierno de formas de pago (0089): la forma pedida tiene que estar habilitada para el nodo.
-    const method = PAY_TYPE_TO_METHOD[String(body.payment['type'])];
+    const method = PAY_TYPE_TO_METHOD[body.payment.type];
     if (method === undefined) throw new BadRequestException('Forma de pago desconocida.');
     await this.governance?.assertEnabled(tenantId, row.provider, method);
-    return this.orders.payOrder(tenantId, id, row, body.payment as never, userId);
+    const { amount: _ignoredAmount, currency: _ignoredCurrency, ...payment } = body.payment;
+    return this.orders.payOrder(
+      tenantId,
+      id,
+      row,
+      { ...payment, amount: 0, currency: row.currency },
+      userId,
+    );
   }
 
   /**
