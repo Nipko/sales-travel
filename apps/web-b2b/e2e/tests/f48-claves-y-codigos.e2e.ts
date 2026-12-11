@@ -67,7 +67,11 @@ test.describe('restablecer la contraseña', { tag: '@auth' }, () => {
     await pedir(`nadie-${corrida}@e2e.test`);
     let desde = new Date(Date.now() - 1_000);
     await pedir(email);
-    const correo = await ultimoCorreo(email, { desde, esperaMs: 15_000 });
+    const correo = await ultimoCorreo(email, {
+      desde,
+      esperaMs: 15_000,
+      con: /\/restablecer\?token=/,
+    });
     const enlace = correo?.enlaces.find((e) => /\/restablecer\?token=/.test(e));
     expect(enlace, 'el enlace llega').toBeTruthy();
     const ruta = new URL(enlace!).pathname + new URL(enlace!).search;
@@ -121,9 +125,9 @@ test.describe('restablecer la contraseña', { tag: '@auth' }, () => {
 
     desde = new Date(Date.now() - 1_000);
     await pedir(email);
-    const otro = (await ultimoCorreo(email, { desde, esperaMs: 15_000 }))?.enlaces.find((e) =>
-      /\/restablecer\?token=/.test(e),
-    );
+    const otro = (
+      await ultimoCorreo(email, { desde, esperaMs: 15_000, con: /\/restablecer\?token=/ })
+    )?.enlaces.find((e) => /\/restablecer\?token=/.test(e));
     expect(otro).toBeTruthy();
     await sql(
       `UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute'

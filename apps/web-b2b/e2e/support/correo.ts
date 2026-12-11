@@ -38,10 +38,13 @@ export async function hayBuzon(): Promise<boolean> {
 /**
  * El correo más nuevo para `para` llegado después de `desde`. Espera hasta `esperaMs`: el envío es
  * asíncrono. `undefined` si no llegó ninguno.
+ *
+ * `con`: sólo cuenta un correo que tenga un enlace así. Otro correo al mismo usuario (el aviso de
+ * «tu contraseña cambió», que sale aparte) puede llegar antes que el que se espera.
  */
 export async function ultimoCorreo(
   para: string,
-  opts: { desde?: Date; esperaMs?: number } = {},
+  opts: { desde?: Date; esperaMs?: number; con?: RegExp } = {},
 ): Promise<Correo | undefined> {
   const desde = opts.desde?.getTime() ?? 0;
   const limite = Date.now() + (opts.esperaMs ?? 10_000);
@@ -51,8 +54,7 @@ export async function ultimoCorreo(
       const q = encodeURIComponent(`to:"${para}"`);
       const r = await ctx.get(`${E2E.mailUrl}/api/v1/search?query=${q}&limit=20`);
       const { messages = [] } = (await r.json()) as { messages?: Resumen[] };
-      const nuevo = messages.find((m) => new Date(m.Created).getTime() >= desde);
-      if (nuevo) {
+      for (const nuevo of messages.filter((m) => new Date(m.Created).getTime() >= desde)) {
         const m = (await (await ctx.get(`${E2E.mailUrl}/api/v1/message/${nuevo.ID}`)).json()) as {
           Subject?: string;
           Text?: string;
@@ -67,6 +69,7 @@ export async function ultimoCorreo(
             ),
           ),
         ];
+        if (opts.con && !enlaces.some((e) => opts.con!.test(e))) continue;
         return { id: nuevo.ID, asunto: m.Subject ?? '', texto, html, enlaces };
       }
       if (Date.now() > limite) return undefined;
