@@ -24,8 +24,6 @@ export const OPERATIONS_LIST_LIMIT = 5;
  */
 export const OVERDUE_LIST_SLOTS = 2;
 
-const HOUR_MS = 3_600_000;
-
 type DbNumber = string | number | bigint | null | undefined;
 
 export interface DeadlineRow {
