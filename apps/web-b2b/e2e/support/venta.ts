@@ -67,11 +67,28 @@ export function nombreDelDia(fecha: Date): string {
     .replace(',', '');
 }
 
-/** Elige uno o dos días en el calendario abierto, avanzando de mes hasta que aparezcan. */
+/**
+ * Elige uno o dos días en el calendario abierto, moviéndose de mes hasta que aparezcan.
+ *
+ * El calendario abre en el mes de la fecha ya elegida: para volver a un día de un mes anterior hay
+ * que retroceder. Sólo avanzar hacía fallar VUE-03 los días en que «hoy + 70» y «hoy + 80» caían
+ * en meses distintos.
+ */
 export async function elegirDias(page: Page, ...fechas: Date[]): Promise<void> {
+  const anterior = page.getByRole('button', { name: 'Mes anterior' });
   for (const fecha of fechas) {
     const dia = page.getByRole('gridcell', { name: nombreDelDia(fecha), exact: true });
-    for (let i = 0; i < 12 && !(await dia.isVisible()); i++) {
+    for (
+      let i = 0;
+      i < 12 &&
+      !(await dia.isVisible()) &&
+      (await anterior.count()) > 0 &&
+      (await anterior.first().getAttribute('aria-disabled')) !== 'true';
+      i++
+    ) {
+      await anterior.first().click();
+    }
+    for (let i = 0; i < 24 && !(await dia.isVisible()); i++) {
       await page.getByRole('button', { name: 'Mes siguiente' }).click();
     }
     await dia.click();

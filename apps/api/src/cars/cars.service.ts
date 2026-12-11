@@ -47,6 +47,7 @@ import {
   PricingService,
   applyCascade,
   toTenantView,
+  type ApplicableRule,
   type TenantPricingView,
 } from '../pricing/pricing.service.js';
 import { CarSelectionStore, sameMoney, type StoredCarSelection } from './car-selection.store.js';
@@ -352,7 +353,11 @@ export class CarsService {
 
   /** El precio de venta con el waterfall de la base sobre el neto cotizado: lo que se retiene. */
   private async saleOf(tenantId: string, netMinor: number, currency: string): Promise<CarSale> {
-    const waterfall = await this.pricing.computeWaterfall(tenantId, VERTICAL, netMinor);
+    // Las mismas reglas y la misma cuenta que la búsqueda: la tarifa de AgentCars suele venir en
+    // USD y el markup fijo está escrito en la moneda de la agencia (COP), así que no se le suma.
+    // Con `compute_price_waterfall` se sumaban 2.000.000 «USD» a un auto de US$300.
+    const rules = await this.pricing.rulesForOffer(tenantId, VERTICAL, currency);
+    const waterfall = applyCascade(netMinor, rules);
     return {
       netMinor: waterfall.netMinor,
       finalMinor: waterfall.finalMinor,
@@ -723,13 +728,16 @@ export class CarsService {
     offers: T[],
     tenantId: string,
   ): Promise<(T & { pricing?: CarPricing })[]> {
-    const rules = await this.pricing.getApplicableRules(tenantId, VERTICAL);
-    if (rules.length === 0) return offers;
+    const byCurrency = new Map<string, ApplicableRule[]>();
+    for (const currency of new Set(offers.map((o) => o.rateAmount.currency))) {
+      byCurrency.set(currency, await this.pricing.rulesForOffer(tenantId, VERTICAL, currency));
+    }
+    if ([...byCurrency.values()].every((rules) => rules.length === 0)) return offers;
     return offers.map((o) => {
       return {
         ...o,
         pricing: toTenantView(
-          applyCascade(o.rateAmount.amountMinor, rules),
+          applyCascade(o.rateAmount.amountMinor, byCurrency.get(o.rateAmount.currency) ?? []),
           tenantId,
           o.rateAmount.currency,
         ),

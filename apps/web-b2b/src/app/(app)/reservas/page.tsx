@@ -92,6 +92,7 @@ import {
 import { carOrderPrice, type CarOrderPriceInput } from './car-order-price';
 import { EXPIRED_ORDER_STATUS, isExpiredFlightOrder } from './expired-flight-order';
 import { legLabel } from '../../../lib/flight-legs';
+import { formatMoney as formatExactMoney } from '../../../lib/flight-format';
 
 /** Lo que se pagó al reservar y lo que se paga en el mostrador, como lo vio el vendedor. */
 function CarOrderPriceView({ order }: { order: CarOrderPriceInput }) {
@@ -463,7 +464,7 @@ export default function ReservasPage() {
           orderId: order.id,
           type: 'reshop',
           success: true,
-          message: `${sign}: ${formatMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
+          message: `${sign}: ${formatExactMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
         });
       } else {
         setActionResult({
@@ -508,6 +509,7 @@ export default function ReservasPage() {
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
             <input
+              aria-label="Buscar reservas"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar por #, código, pasajero o ruta"
@@ -537,8 +539,9 @@ export default function ReservasPage() {
             <FilterChip active={statusF === 'pending'} onClick={() => setStatusF('pending')}>
               Pendientes
             </FilterChip>
+            {/* Junta las canceladas y las que nunca se reservaron: el nombre lo dice (CAMP-36). */}
             <FilterChip active={statusF === 'cancelled'} onClick={() => setStatusF('cancelled')}>
-              Canceladas
+              Canceladas o fallidas
             </FilterChip>
             {dueSoonIds.size > 0 || dueSoonF ? (
               <>
@@ -965,12 +968,12 @@ export default function ReservasPage() {
               </div>
             ) : (
               <div className="max-h-96 overflow-y-auto">
+                {/* Sin tramo ni pasajero: llegan como ids del proveedor («PAX1», «FLT2») y la orden
+                    no trae con qué traducirlos a una ruta o un nombre. */}
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[var(--color-border)] text-left">
                       <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Servicio</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Tramo</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Pasajero(s)</th>
                       <th className="pb-2 text-right font-medium text-[var(--color-fg-muted)]">
                         Precio
                       </th>
@@ -985,14 +988,8 @@ export default function ReservasPage() {
                         <td className="py-2.5 font-medium text-[var(--color-fg)]">
                           {svc.description}
                         </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.journeyRefId ?? '—'}
-                        </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.paxRefIds.join(', ')}
-                        </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-[var(--color-fg)]">
-                          {formatMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
+                          {formatExactMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
                         </td>
                       </tr>
                     ))}

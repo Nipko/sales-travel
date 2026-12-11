@@ -154,7 +154,7 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
       await guardar.click();
       await expect(
         page.getByText(
-          'Identidad corporativa guardada. Recargue la página para aplicar los cambios.',
+          'Identidad corporativa guardada. Recarga la página para aplicar los cambios.',
         ),
       ).toBeVisible();
 

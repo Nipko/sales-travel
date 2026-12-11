@@ -62,8 +62,10 @@ function setup() {
   };
   const factory = { forTenant: vi.fn(() => Promise.resolve(adapter)) };
   const pricing = {
-    computeWaterfall: vi.fn((_t: string, _v: string, net: number) =>
-      Promise.resolve({ finalMinor: net + 650, netMinor: net, totalMarkupMinor: 650 }),
+    rulesForOffer: vi.fn(() =>
+      Promise.resolve([
+        { tenantId: 'cons', tenantName: 'Cons', level: 0, ruleType: 'fixed', valueMinor: 650 },
+      ]),
     ),
     pricingForTenant: vi.fn(() => Promise.resolve(null)),
   };

@@ -124,8 +124,8 @@ describe('HotelResultCard', () => {
 
   it('precio por noche grande, el total de la estadía y la zona en vez del ID técnico', () => {
     const html = card(SOLO_NR, false);
-    expect(html).toMatch(/230\.000(,00)?\s*COP/);
-    expect(html).toMatch(/Total 3 noches:.*690\.000(,00)?\s*COP/);
+    expect(html).toMatch(/\$\s*230\.000/);
+    expect(html).toMatch(/Total 3 noches:.*\$\s*690\.000/);
     expect(html).toContain('Calle 10 # 5-72, La Candelaria');
     expect(html).not.toContain('ID 1');
     // El botón despliega habitaciones, y debajo dice cuántos tipos y cuántas tarifas hay.
@@ -292,7 +292,7 @@ describe('HotelResultRates — Reservar desde la tarjeta', () => {
     expect(buttons.some((b) => b.includes('disabled'))).toBe(false);
     // Con el hotel: en la página hay varios «Reservar» de varios hoteles.
     expect(buttons[0]).toMatch(
-      /: Solo alojamiento, Doble estándar, 690\.000(,00)?\s*COP, en Hotel Plaza TBO<\/span>/,
+      /: Solo alojamiento, Doble estándar, \$\s*690\.000, en Hotel Plaza TBO<\/span>/,
     );
     expect(html).toContain(
       'Las condiciones de cancelación exactas y el precio final se confirman al revisar la tarifa, antes de cargar los huéspedes.',
@@ -484,8 +484,8 @@ describe('HotelResultRates — habitaciones por tipo', () => {
   it('el tipo dice camas y ocupación, su «desde» por noche y el total de la estadía', () => {
     const html = rates(CINCO_TIPOS, { nights: 3, rooms: 1 });
     expect(html).toContain('1 cama king · 2 adultos');
-    expect(html).toMatch(/desde <span[^>]*>200\.000(,00)?\s*COP<\/span> por noche/);
-    expect(html).toMatch(/Total 3 noches: <span[^>]*>600\.000(,00)?\s*COP<\/span>/);
+    expect(html).toMatch(/desde <span[^>]*>\$\s*200\.000<\/span> por noche/);
+    expect(html).toMatch(/Total 3 noches: <span[^>]*>\$\s*600\.000<\/span>/);
   });
 
   it('tres planes por tipo con su «Reservar»; el resto, detrás de «Ver 1 tarifa más»', () => {
@@ -500,11 +500,11 @@ describe('HotelResultRates — habitaciones por tipo', () => {
       /<button type="button" aria-expanded="false" aria-controls="[^"]+"[^>]*>Ver 1 tarifa más de esta habitación<svg/,
     );
     expect(buttons[0]).toMatch(
-      /: Solo alojamiento, Estándar, 600\.000(,00)?\s*COP, en Hotel Plaza TBO<\/span>/,
+      /: Solo alojamiento, Estándar, \$\s*600\.000, en Hotel Plaza TBO<\/span>/,
     );
     // Cada plan con su precio por noche y su total.
     expect(estandar).toMatch(
-      />200\.000(,00)?\s*COP<\/p><p[^>]*>por noche<\/p><p[^>]*>Total 600\.000(,00)?\s*COP<\/p>/,
+      />\$\s*200\.000<\/p><p[^>]*>por noche<\/p><p[^>]*>Total \$\s*600\.000<\/p>/,
     );
   });
 
@@ -534,7 +534,7 @@ describe('HotelResultRates — habitaciones por tipo', () => {
     expect(groupHeadings(html)).toEqual(['h4:2 × Doble']);
     expect(html).toContain('Habitación 1: Doble · 2 adultos');
     expect(html).toContain('Habitación 2: Doble · 1 adulto, 1 niño (5 años)');
-    expect(html).toMatch(/Total 3 noches · 2 habitaciones: <span[^>]*>1\.200\.000(,00)?\s*COP/);
+    expect(html).toMatch(/Total 3 noches · 2 habitaciones: <span[^>]*>\$\s*1\.200\.000/);
     expect(bookButtons(html)).toHaveLength(2);
   });
 
@@ -613,7 +613,7 @@ describe('cuenta de prueba — la etiqueta «Prueba» en cada plan', () => {
     expect(items).toHaveLength(2);
     expect(items.filter((li) => li.includes('>Prueba</span>'))).toHaveLength(1);
     // La de TBO es la de 690.000 por la estadía; la de Despegar, la de 700.000.
-    expect(items.find((li) => li.includes('>Prueba</span>'))).toMatch(/Total 690\.000/);
+    expect(items.find((li) => li.includes('>Prueba</span>'))).toMatch(/Total \$\s*690\.000/);
   });
 
   it('con la divulgación encendida va junto a la pastilla de TBO Holidays', () => {

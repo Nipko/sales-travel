@@ -1,3 +1,4 @@
+import { formatMoney as formatMoneyMinor } from '../../../../lib/flight-format';
 import type { HotelCancellation, HotelFee, HotelRoompack, Money } from '../actions';
 
 const BOARD_LABELS: Record<string, string> = {
@@ -23,15 +24,10 @@ export function rateBoardLabel(pack: Pick<HotelRoompack, 'board' | 'boardLabel'>
 
 export function formatMoney(m: Money | undefined): string {
   if (!m) return '—';
-  const value = m.amountMinor / 100;
   try {
-    return new Intl.NumberFormat('es', {
-      style: 'currency',
-      currency: m.currency,
-      maximumFractionDigits: 2,
-    }).format(value);
+    return formatMoneyMinor(m.amountMinor, m.currency);
   } catch {
-    return `${value.toFixed(2)} ${m.currency}`;
+    return `${(m.amountMinor / 100).toFixed(2)} ${m.currency}`;
   }
 }
 

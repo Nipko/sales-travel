@@ -106,12 +106,22 @@ export function rulesForCurrency<R extends { ruleType: string }>(
  * compone sobre el running total; 'percentage' suma running*(value/10000), 'fixed' suma value.
  * Se usa para precios en batch (cada oferta de una búsqueda) tras traer las reglas una vez.
  */
+/**
+ * `round(running * value / 10000)` como lo hace Postgres sobre `numeric`: exacto y con la mitad
+ * lejos de cero. En coma flotante, 100 × 14,50 % daba 14 (14,4999…) y la base 15; la búsqueda de
+ * autos mostraba un precio y la orden y la retención guardaban otro.
+ */
+export function percentOf(running: number, basisPoints: number): number {
+  const scaled = running * basisPoints;
+  const magnitude = Math.floor((Math.abs(scaled) + 5000) / 10000);
+  return scaled < 0 ? -magnitude : magnitude;
+}
+
 export function applyCascade(netMinor: number, rules: ApplicableRule[]): WaterfallResult {
   let running = netMinor;
   const breakdown: WaterfallStep[] = [];
   for (const r of rules) {
-    const add =
-      r.ruleType === 'percentage' ? Math.round(running * (r.valueMinor / 10000)) : r.valueMinor;
+    const add = r.ruleType === 'percentage' ? percentOf(running, r.valueMinor) : r.valueMinor;
     running += add;
     breakdown.push({
       tenantId: r.tenantId,
@@ -246,6 +256,36 @@ export class PricingService {
         .executeTakeFirst();
       return Number(res.numDeletedRows ?? 0) > 0;
     });
+  }
+
+  /**
+   * Las reglas aplicables a una oferta en `currency`: sin el markup fijo si la tarifa no está en
+   * la moneda de la agencia ({@link rulesForCurrency}).
+   */
+  async rulesForOffer(
+    tenantId: string,
+    vertical: string,
+    currency: string,
+  ): Promise<ApplicableRule[]> {
+    const rules = await this.getApplicableRules(tenantId, vertical);
+    if (rules.every((r) => r.ruleType === 'percentage')) return rules;
+    return rulesForCurrency(
+      rules,
+      currency.trim().toUpperCase(),
+      await this.homeCurrencyOf(tenantId),
+    );
+  }
+
+  private async homeCurrencyOf(tenantId: string): Promise<string | undefined> {
+    const row = await this.db.db
+      .selectFrom('tenants')
+      .select('default_currency')
+      .where('id', '=', tenantId)
+      .executeTakeFirst();
+    const raw = row?.default_currency;
+    if (typeof raw !== 'string') return undefined;
+    const code = raw.trim().toUpperCase();
+    return /^[A-Z]{3}$/.test(code) ? code : undefined;
   }
 
   async computeWaterfall(

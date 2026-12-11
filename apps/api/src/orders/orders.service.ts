@@ -151,13 +151,22 @@ const CAMPO_LEGIBLE: ReadonlyArray<readonly [RegExp, string]> = [
 const DECLINED_EXPLANATIONS: Readonly<Record<string, string>> = {
   UNABLE_TO_ADD_TRAVELER_PASSENGER_TYPE_NOT_ENABLED:
     'La oficina de Sabre no tiene activado «Store Passenger Type In PNR». Es configuración de la cuenta en Sabre: pídele a Sabre que la active.',
+  'TP-PRICE-CHANGED': 'El precio cambió al confirmar.',
+  'TP-SCHEDULE-CHANGED': 'El horario cambió al confirmar.',
+  'TP-NOT-COMMITTED': 'Travelport no confirmó la reserva.',
 };
+
+/** Códigos con los que reintentar la misma cotización vuelve a fallar: hay que cotizar de nuevo. */
+const REQUOTE_CODES = new Set(['TP-PRICE-CHANGED', 'TP-SCHEDULE-CHANGED']);
 
 export function declinedMessage(codes: readonly string[]): string {
   const known = codes.map((c) => DECLINED_EXPLANATIONS[c]).filter((m): m is string => Boolean(m));
   const detail =
     known.length > 0 ? known.join(' ') : codes.length > 0 ? `Motivo: ${codes.join(', ')}.` : '';
-  return `El proveedor rechazó la reserva y no se creó nada. ${detail} La cotización sigue disponible.`
+  const next = codes.some((c) => REQUOTE_CODES.has(c))
+    ? 'Vuelve a cotizar para ver el precio y el horario vigentes.'
+    : 'La cotización sigue disponible.';
+  return `El proveedor rechazó la reserva y no se creó nada. ${detail} ${next}`
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -170,6 +179,9 @@ export function notSentMessage(detail: string): string {
   }
   if (/contactInfo\.phones/.test(detail)) partes.add('teléfono de contacto');
   if (/contactInfo\.emails/.test(detail)) partes.add('email de contacto');
+  if (partes.size === 0 && /selecci[oó]n de asientos/i.test(detail)) {
+    return 'La reserva no se envió a la aerolínea: con este proveedor todavía no se pueden elegir asientos al reservar. Quita la selección de asientos y vuelve a intentar.';
+  }
   if (partes.size === 0) {
     return 'La reserva no se envió a la aerolínea: los datos de esta oferta no alcanzan para reservar. Revalida el precio y vuelve a intentar.';
   }
@@ -900,6 +912,32 @@ export class OrdersService {
       throw new BadRequestException(
         'La oferta de vuelo no contiene un itinerario reservable que se pueda contrastar con la búsqueda.',
       );
+    }
+
+    // Un documento que vence antes de terminar el viaje se reservaba y emitía igual, y la
+    // aerolínea niega el embarque. Se compara con el último día del itinerario (fecha local).
+    const lastTravelDay = itineraries
+      .flatMap((itinerary) => itinerary.segments)
+      .map((segment) => (segment.arrivalAt ?? segment.departureAt).slice(0, 10))
+      .reduce<string | undefined>(
+        (max, day) => (max === undefined || day > max ? day : max),
+        undefined,
+      );
+    if (lastTravelDay !== undefined) {
+      dto.passengers.forEach((passenger, index) => {
+        const expiry = passenger.identityDoc.expiryDate;
+        if (expiry !== undefined && expiry < lastTravelDay) {
+          throw new BadRequestException({
+            message: `El documento del pasajero ${index + 1} vence antes de terminar el viaje (${lastTravelDay}). Usa un documento vigente para todo el viaje.`,
+            fields: [
+              {
+                field: `passengers.${index}.identityDoc.expiryDate`,
+                message: 'vence antes de terminar el viaje',
+              },
+            ],
+          });
+        }
+      });
     }
 
     const itineraryMatches = (

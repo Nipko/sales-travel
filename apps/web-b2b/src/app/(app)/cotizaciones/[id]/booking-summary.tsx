@@ -265,7 +265,14 @@ export function ShareQuoteMenu({
           </DropdownMenu.Item>
           <DropdownMenu.Item className={ITEM} onSelect={onCopyLink}>
             <Copy aria-hidden="true" className="size-4 text-[var(--color-fg-muted)]" />
-            Copiar enlace
+            {/* Es la dirección del panel: sólo abre con sesión de la agencia. Al cliente se le manda
+                el PDF, el correo o el WhatsApp (CAMP-35). */}
+            <span>
+              Copiar enlace para tu equipo
+              <span className="block text-[11px] font-normal text-[var(--color-fg-subtle)]">
+                Abre la cotización en el panel; no sirve para el cliente
+              </span>
+            </span>
           </DropdownMenu.Item>
           <DropdownMenu.Item className={ITEM} asChild>
             <a href={pdfHref} target="_blank" rel="noopener noreferrer">

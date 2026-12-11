@@ -11,26 +11,8 @@ import {
   releaseReservationAction,
   type CarReservation,
 } from '../actions';
+import { isCancelled, isOnHold, statusLabel } from './car-status';
 import { VoucherDetails } from './voucher-details';
-
-/** Detecta una reserva en estado ON HOLD a partir de su `status` textual del proveedor. */
-function isOnHold(status: string): boolean {
-  const s = status.toLowerCase();
-  return s === 'on_hold' || s.includes('hold');
-}
-
-function isCancelled(status: string): boolean {
-  return /cancel/i.test(status);
-}
-
-/** El estado del proveedor ("Active", "On Hold", "cancelled"…) dicho en español. */
-function statusLabel(status: string): string {
-  if (isCancelled(status)) return 'Cancelada';
-  if (isOnHold(status)) return 'En espera';
-  if (/request/i.test(status)) return 'A confirmar';
-  if (/activ|confirm/i.test(status)) return 'Confirmada';
-  return status || 'Sin estado';
-}
 
 interface Props {
   /** Prefill opcional (al venir desde una reserva recién confirmada). */

@@ -316,16 +316,34 @@ function expiryOf(
   source: string,
 ): { at: string; source: 'provider' | 'platform-policy' } {
   const terms = option.termsRef === undefined ? undefined : refs.terms.get(option.termsRef);
-  const declared = str(terms?.['ExpiryDate']);
-  const declaredMs = declared === undefined ? NaN : Date.parse(declared);
-  if (Number.isFinite(declaredMs) && declaredMs > now.getTime()) {
+  return catalogExpiry(str(terms?.['ExpiryDate']), now, source);
+}
+
+/** Travelport manda fechas locales sin zona (`2026-12-02T14:00:00`); son UTC. */
+export function parseTravelportInstant(value: string | undefined): number {
+  if (value === undefined) return NaN;
+  return Date.parse(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+}
+
+/**
+ * Vigencia de una oferta de Travelport.
+ *
+ * `TermsAndConditions.ExpiryDate` es el plazo de EMISIÓN (≈24 h), no la vida del catálogo: la
+ * oferta se puede cotizar o reservar por referencia sólo mientras dure la caché de Travelport
+ * (12 min GDS / 34 NDC). Se toma lo que venza primero; usar sólo la de emisión mostraba vigente
+ * por un día una tarifa que a los 12 minutos devolvía 1G/9016 (CAMP-32).
+ */
+export function catalogExpiry(
+  declared: string | undefined,
+  now: Date,
+  source: string,
+): { at: string; source: 'provider' | 'platform-policy' } {
+  const cacheMs = now.getTime() + ((SEARCH_CACHE_MINUTES[source] ?? 12) - 1) * 60_000;
+  const declaredMs = parseTravelportInstant(declared);
+  if (Number.isFinite(declaredMs) && declaredMs > now.getTime() && declaredMs < cacheMs) {
     return { at: new Date(declaredMs).toISOString(), source: 'provider' };
   }
-  const minutes = (SEARCH_CACHE_MINUTES[source] ?? 12) - 1;
-  return {
-    at: new Date(now.getTime() + minutes * 60_000).toISOString(),
-    source: 'platform-policy',
-  };
+  return { at: new Date(cacheMs).toISOString(), source: 'platform-policy' };
 }
 
 /**

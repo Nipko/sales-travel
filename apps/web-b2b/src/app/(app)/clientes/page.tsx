@@ -11,11 +11,14 @@ export default async function ClientesPage() {
 
   const initialCustomers = customersRes?.ok ? customersRes.data.customers : [];
   const initialOpportunities = opportunitiesRes?.ok ? opportunitiesRes.data.opportunities : [];
+  // Sin este aviso, un fallo del API se veía igual que una agencia sin clientes.
+  const loadError = !customersRes?.ok || !opportunitiesRes?.ok;
 
   return (
     <ClientesClient
       initialCustomers={initialCustomers}
       initialOpportunities={initialOpportunities}
+      loadError={loadError}
     />
   );
 }

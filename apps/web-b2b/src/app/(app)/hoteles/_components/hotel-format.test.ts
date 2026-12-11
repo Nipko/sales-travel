@@ -4,6 +4,7 @@ import {
   cancellationView,
   formatFee,
   formatHotelLocalDateTime,
+  formatMoney,
   rateBoardLabel,
 } from './hotel-format';
 
@@ -98,5 +99,22 @@ describe('cancellationView — la política según su origen (D-TBO-19 A)', () =
       label: 'Parcialmente reembolsable',
       refundable: true,
     });
+  });
+});
+
+describe('formatMoney — mismo formato que vuelos', () => {
+  it('agrupa los miles también con cuatro cifras', () => {
+    expect(formatMoney({ amountMinor: 1_250_00, currency: 'USD' }).replace(/\s/g, ' ')).toMatch(
+      /1\.250,00/,
+    );
+  });
+
+  it('COP sin centavos', () => {
+    expect(formatMoney({ amountMinor: 2_500_000_00, currency: 'COP' })).not.toMatch(/,\d{2}$/);
+  });
+
+  it('sin importe, una raya; con una moneda que Intl no conoce, el número y el código', () => {
+    expect(formatMoney(undefined)).toBe('—');
+    expect(formatMoney({ amountMinor: 1_000, currency: 'XX1' })).toBe('10.00 XX1');
   });
 });

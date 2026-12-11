@@ -103,6 +103,15 @@ describe('classifyCancelThrownFailure', () => {
     ).toBe('UNVERIFIED');
   });
 
+  it('Travelport: un timeout en la anulación en lote o el commit no autoriza otro intento', () => {
+    // `documents/void` no coincide con la ruta de cancelación: sin el error tipado del ACL un
+    // timeout caía en `pre-write-transient` y el vendedor leía «No se anuló nada».
+    const policy = classifyCancelThrownFailure(
+      typedError('TravelportCancelOutcomeUnknownError', { path: 'documents/void' }),
+    );
+    expect(policy).toMatchObject({ outcome: 'UNVERIFIED', retryable: false });
+  });
+
   it('no adivina con un error desconocido: exige conciliación', () => {
     expect(classifyCancelThrownFailure(new Error('falló'))).toMatchObject({
       outcome: 'UNVERIFIED',

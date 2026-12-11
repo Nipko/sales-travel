@@ -445,3 +445,32 @@ describe('OrdersService.createOrder — edad de los niños contra la búsqueda',
     expect(b.adapter.createOrder).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('OrdersService.createOrder — vigencia del documento contra el viaje', () => {
+  const conPasaporte = (expiryDate: string): CreateOrderDto => ({
+    ...dto(),
+    passengers: [
+      {
+        ...PASSENGER,
+        identityDoc: { type: 'P', number: 'AB123456', issuingCountryCode: 'CO', expiryDate },
+      },
+    ],
+  });
+
+  it('un pasaporte que vence antes de terminar el viaje se rechaza sin llamar al proveedor', async () => {
+    const b = bank();
+
+    await expect(
+      b.service.createOrder(TENANT, USER, conPasaporte('2026-09-09'), KEY_A),
+    ).rejects.toThrow(/vence antes de terminar el viaje/);
+    expect(b.adapter.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('vigente el último día del viaje, sigue', async () => {
+    const b = bank();
+
+    await b.service.createOrder(TENANT, USER, conPasaporte('2026-09-10'), KEY_A);
+
+    expect(b.adapter.createOrder).toHaveBeenCalledTimes(1);
+  });
+});

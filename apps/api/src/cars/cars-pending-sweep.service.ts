@@ -1,8 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { sql } from 'kysely';
+import { sql, type ExpressionBuilder } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
-import type { OrderStatus } from '../database/database.types.js';
+import type { DB, OrderStatus } from '../database/database.types.js';
 import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { ORDER_EVENTS } from '../orders/order-events.js';
 import { BookingHoldLedger } from '../portfolios/booking-hold.ledger.js';
@@ -54,6 +54,26 @@ interface PendingCarOrder {
   provider_order_id: string | null;
   passengers: unknown;
   search_criteria: unknown;
+}
+
+/**
+ * Una cancelación en curso también deja la orden en `pending` (el claim la mueve ahí y el trigger
+ * de 0060 devuelve la retención a `held`). El barrido no la toca: si leía «Confirmada» mientras
+ * AgentCars procesaba la cancelación, la volvía a `confirmed` y el cierre de la cancelación ya no
+ * encontraba la fila (409) con el auto cancelado en el proveedor y el saldo cobrado en la red.
+ * Lo mismo que hace el barrido de vuelos (`FlightOrderLifecycleStore`).
+ */
+function noCancelInFlight(eb: ExpressionBuilder<DB, 'orders'>, tenantId: string) {
+  return eb.not(
+    eb.exists(
+      eb
+        .selectFrom('order_operations as op')
+        .select(sql<number>`1`.as('one'))
+        .whereRef('op.order_id', '=', 'orders.id')
+        .where('op.tenant_id', '=', tenantId)
+        .where((w) => w.or([w('op.status', '=', 'pending'), w('op.type', '=', 'cancel')])),
+    ),
+  );
 }
 
 /**
@@ -120,6 +140,7 @@ export class CarsPendingSweepService {
         .where('provider', '=', PROVIDER)
         .where('status', '=', 'pending')
         .where(sql<Date>`created_at`, '>=', since)
+        .where((eb) => noCancelInFlight(eb, tenantId))
         .orderBy('created_at', 'asc')
         .limit(CAR_PENDING_PER_TENANT_LIMIT)
         .execute(),
@@ -164,6 +185,7 @@ export class CarsPendingSweepService {
           .set({ status: next })
           .where('id', '=', order.id)
           .where('status', '=', 'pending')
+          .where((eb) => noCancelInFlight(eb, tenantId))
           .returning('id')
           .executeTakeFirst(),
       );

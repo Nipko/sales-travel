@@ -17,6 +17,10 @@ describe('operationTypeLabel', () => {
     expect(operationTypeLabel('retrieve')).toBe('Consulta de estado');
   });
 
+  it('el enlace de pago tiene nombre, no su código', () => {
+    expect(operationTypeLabel('payment-link')).toBe('Enlace de pago');
+  });
+
   it('un tipo desconocido sale por su código', () => {
     expect(operationTypeLabel('algo-nuevo')).toBe('algo-nuevo');
   });

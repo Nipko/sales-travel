@@ -101,7 +101,7 @@ test.describe('lista de reservas', { tag: '@desktop' }, () => {
     );
     await expect(filas).toHaveCount(2);
 
-    await page.getByRole('button', { name: 'Canceladas', exact: true }).click();
+    await page.getByRole('button', { name: 'Canceladas o fallidas', exact: true }).click();
     await expect(page.getByText(`#${cancelada.orderNumber}`, { exact: false })).toBeVisible();
     await expect(page.getByText(`#${confirmada.orderNumber} `, { exact: false })).toHaveCount(0);
     await page.getByRole('button', { name: 'Confirmadas', exact: true }).click();
@@ -143,7 +143,7 @@ test.describe('diálogos de Clientes', { tag: '@desktop' }, () => {
     await page.keyboard.press('Escape');
     await expect(viajero).toHaveCount(0);
 
-    await page.getByRole('button', { name: 'Pipeline Kanban' }).click();
+    await page.getByRole('button', { name: 'Embudo' }).click();
     await page.getByRole('button', { name: 'Nueva Oportunidad' }).click();
     const oportunidad = page.getByRole('dialog', { name: 'Crear Oportunidad de Viaje' });
     await expect(oportunidad).toBeVisible();

@@ -1,4 +1,9 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import type { Money } from '@sales-travel/canonical';
 import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
@@ -417,7 +422,10 @@ export class PortfoliosService {
           );
         }
       } catch (error) {
-        if (error instanceof BadRequestException) throw error;
+        // Un 409 de `cancelOrder` (cancelación anterior sin verificar, otra en curso, cuenta del
+        // proveedor inactiva) se corta ANTES de llamar al proveedor y trae el motivo real: se pasa
+        // tal cual. Convertirlo en 502 decía «no pudimos confirmar» sobre algo que ni salió.
+        if (error instanceof HttpException) throw error;
         // Sin respuesta (timeout, 5xx): la cancelación pudo quedar hecha del lado del proveedor. No
         // es un «no se canceló» cierto: un 502 hace que el panel pida revisar la reserva antes de
         // reintentar (QA-H-74).

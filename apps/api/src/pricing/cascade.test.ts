@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyCascade, type ApplicableRule } from './pricing.service.js';
+import { applyCascade, percentOf, type ApplicableRule } from './pricing.service.js';
 
 /** Paridad con el test SQL de compute_price_waterfall (0016): misma semántica de cascada. */
 describe('applyCascade (JS waterfall, paridad con compute_price_waterfall)', () => {
@@ -24,5 +24,19 @@ describe('applyCascade (JS waterfall, paridad con compute_price_waterfall)', () 
     expect(w.finalMinor).toBe(50000);
     expect(w.totalMarkupMinor).toBe(0);
     expect(w.breakdown).toHaveLength(0);
+  });
+});
+
+describe('percentOf: el mismo redondeo que compute_price_waterfall', () => {
+  it('redondea la mitad lejos de cero sobre el valor exacto, no sobre la coma flotante', () => {
+    // 100 × 14,50 % = 14,5 → 15 en Postgres; en coma flotante daba 14,4999… → 14.
+    expect(percentOf(100, 1450)).toBe(15);
+    expect(
+      applyCascade(100, [
+        { tenantId: 't', tenantName: 'T', level: 0, ruleType: 'percentage', valueMinor: 1450 },
+      ]).finalMinor,
+    ).toBe(115);
+    expect(percentOf(-100, 1450)).toBe(-15);
+    expect(percentOf(30_000, 1000)).toBe(3_000);
   });
 });

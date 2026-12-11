@@ -66,9 +66,11 @@ import {
 import {
   TravelportApiError,
   TravelportBusinessError,
+  TravelportCancelOutcomeUnknownError,
   TravelportCredentialsMissingError,
   TravelportOperationNotSupportedError,
   TravelportResponseShapeError,
+  isExplicitRejection,
   type TravelportIssue,
 } from './errors';
 import {
@@ -371,7 +373,19 @@ export class TravelportFlightAdapter
   ): Promise<TravelportCancelAudit> {
     const idempotencyKey = `travelport:cancel:${orderId}`;
     if (scope?.itemIds !== undefined && scope.itemIds.length > 0) {
-      throw new TravelportOperationNotSupportedError('cancel-selected-items');
+      // Travelport no cancela ofertas sueltas de un PNR. Si lo pedido cubre todas las ofertas
+      // (la compensación de una reserva recién creada), cancelar todo es exactamente eso; si no,
+      // no se finge: la saga escala.
+      if (!(await this.coversAllOffers(orderId, scope.itemIds, ctx))) {
+        throw new TravelportOperationNotSupportedError('cancel-selected-items');
+      }
+      const result = await this.cancelOrder(orderId, ctx);
+      return {
+        result,
+        audit: { operation: 'cancel', ticketOperation: 'none' },
+        idempotencyKey,
+        verified: result.success,
+      };
     }
     if (scope?.ticketOperation !== 'VOID') {
       const result = await this.cancelOrder(orderId, ctx);
@@ -395,14 +409,19 @@ export class TravelportFlightAdapter
     ) {
       throw new TravelportOperationNotSupportedError('void-ndc');
     }
-    const voidRes = await this.http.sendOk({
-      method: 'POST',
-      path: BATCH_VOID_PATH,
-      body: buildBatchVoidRequest(orderId, {
-        withEmd: documentsOf(reservation).some((d) => d.kind === 'EMD'),
-      }),
-      ...trace(ctx),
-    });
+    const voidRes = await this.http
+      .sendOk({
+        method: 'POST',
+        path: BATCH_VOID_PATH,
+        body: buildBatchVoidRequest(orderId, {
+          withEmd: documentsOf(reservation).some((d) => d.kind === 'EMD'),
+        }),
+        ...trace(ctx),
+      })
+      .catch((err: unknown) => {
+        if (isExplicitRejection(err)) throw err;
+        throw new TravelportCancelOutcomeUnknownError(BATCH_VOID_PATH, 'void', err);
+      });
     const statuses = objs(unwrap(voidRes.data, 'DocumentVoidListResponse')?.['documentStatus']);
     const voided = statuses.filter((s) => /VOID/i.test(str(s['status']) ?? '')).length;
     const partial = statuses.length > 0 && voided < statuses.length;
@@ -415,14 +434,41 @@ export class TravelportFlightAdapter
         partial: true,
       };
     }
-    const { workbenchId } = await this.postCommitWorkbench(orderId, ctx);
-    const result = await this.cancelAllAndVerify(workbenchId, orderId, ctx);
+    // Los tiquetes ya están anulados: cualquier fallo de aquí en adelante no es "no pasó nada".
+    let result: OrderCancelResult;
+    try {
+      const { workbenchId } = await this.postCommitWorkbench(orderId, ctx);
+      result = await this.cancelAllAndVerify(workbenchId, orderId, ctx);
+    } catch (err) {
+      throw new TravelportCancelOutcomeUnknownError(
+        POST_COMMIT_WORKBENCH_PATH,
+        'cancel-after-void',
+        err,
+      );
+    }
     return {
       result,
       audit: { operation: 'void+cancel', documents: statuses.length, voided },
       idempotencyKey,
       verified: result.success,
     };
+  }
+
+  private async coversAllOffers(
+    locator: string,
+    itemIds: readonly string[],
+    ctx: SearchContext,
+  ): Promise<boolean> {
+    const res = await this.http.sendOk({
+      method: 'GET',
+      path: reservationPath(locator),
+      ...trace(ctx),
+    });
+    const offerIds = objs(reservationOf(res.data)?.['Offer'])
+      .map((o) => identifierOf(o))
+      .filter((id): id is string => id !== undefined);
+    const wanted = new Set(itemIds);
+    return offerIds.length > 0 && offerIds.every((id) => wanted.has(id));
   }
 
   private async postCommitWorkbench(
@@ -458,12 +504,17 @@ export class TravelportFlightAdapter
       await this.discardWorkbench(workbenchId, ctx);
       throw err;
     }
-    await this.http.sendOk({
-      method: 'POST',
-      path: commitPath(workbenchId),
-      body: buildCommitRequest(),
-      ...trace(ctx),
-    });
+    try {
+      await this.http.sendOk({
+        method: 'POST',
+        path: commitPath(workbenchId),
+        body: buildCommitRequest(),
+        ...trace(ctx),
+      });
+    } catch (err) {
+      if (isExplicitRejection(err)) throw err;
+      throw new TravelportCancelOutcomeUnknownError(commitPath(workbenchId), 'cancel-commit', err);
+    }
     const view = await this.retrieveForDisplay(locator, ctx);
     const cancelled = !view.found || view.status === 'cancelled';
     return cancelled

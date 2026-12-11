@@ -1,3 +1,4 @@
+import { formatMoney as formatMoneyMinor } from '../../../../lib/flight-format';
 import type { CarOffer, Money } from '../actions';
 
 /*
@@ -13,15 +14,10 @@ export function formatMoney(m: Money | undefined): string {
 }
 
 export function formatMinor(amountMinor: number, currency: string): string {
-  const value = amountMinor / 100;
   try {
-    return new Intl.NumberFormat('es', {
-      style: 'currency',
-      currency,
-      maximumFractionDigits: 2,
-    }).format(value);
+    return formatMoneyMinor(amountMinor, currency);
   } catch {
-    return `${value.toFixed(2)} ${currency}`;
+    return `${(amountMinor / 100).toFixed(2)} ${currency}`;
   }
 }
 

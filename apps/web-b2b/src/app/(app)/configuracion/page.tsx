@@ -137,7 +137,7 @@ export default function ConfiguracionPage() {
       });
       if (res.ok) {
         setMessage({
-          text: 'Identidad corporativa guardada. Recargue la página para aplicar los cambios.',
+          text: 'Identidad corporativa guardada. Recarga la página para aplicar los cambios.',
           success: true,
         });
       } else {
@@ -690,25 +690,22 @@ function DomainTab({ config }: { config: TenantConfig }) {
   return (
     <Card className="border border-[var(--color-border)]/50 shadow-[var(--shadow-sm)] rounded-xl overflow-hidden">
       <CardContent className="p-6 space-y-5">
+        {/* No existe el subdominio por agencia (no hay DNS comodín): prometerlo daba una dirección
+            que no abre (CAMP-40). Se dice por dónde se entra hoy y se muestra el identificador. */}
         <SectionHeader
-          title="Dominio personalizado"
-          description="El subdominio con el que tu agencia entra al panel."
+          title="Dominio"
+          description="Tu agencia entra al panel por app.planetour.cloud. El subdominio propio de cada agencia todavía no está habilitado."
         />
 
         <div className="space-y-5 pt-3">
-          <FormField label="Subdominio por defecto">
-            <div className="flex items-center shadow-[var(--shadow-xs)]">
-              <input
-                type="text"
-                value={config.slug}
-                disabled
-                aria-label="Subdominio por defecto"
-                className="form-input rounded-r-none border-r-0 opacity-60 bg-[var(--color-surface-muted)] font-mono text-xs cursor-not-allowed"
-              />
-              <span className="inline-flex items-center rounded-r-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3.5 py-2.5 text-xs font-semibold text-[var(--color-fg-subtle)]">
-                .planetour.cloud
-              </span>
-            </div>
+          <FormField label="Identificador de la agencia">
+            <input
+              type="text"
+              value={config.slug}
+              disabled
+              aria-label="Identificador de la agencia"
+              className="form-input opacity-60 bg-[var(--color-surface-muted)] font-mono text-xs cursor-not-allowed"
+            />
           </FormField>
 
           <div className="border-t border-[var(--color-border)] pt-5">

@@ -185,7 +185,9 @@ test.describe('AGE-01 General de la agencia', { tag: '@desktop' }, () => {
       await expect(page.getByLabel('Idioma Preferido')).toHaveValue('pt');
 
       await page.getByRole('button', { name: 'Dominio' }).click();
-      await expect(page.getByRole('textbox', { name: 'Subdominio por defecto' })).toBeDisabled();
+      await expect(
+        page.getByRole('textbox', { name: 'Identificador de la agencia' }),
+      ).toBeDisabled();
     } finally {
       const r = await panelApi(page, 'PATCH', '/api/tenant/config', {
         name: original.name,
