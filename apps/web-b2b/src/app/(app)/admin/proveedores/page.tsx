@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../../components/ui/button';
 import { Card, CardContent } from '../../../../components/ui/card';
 import { cn } from '../../../../lib/cn';
@@ -171,6 +171,10 @@ export default function ProveedoresPage() {
   );
 
   const activeTenantId = selectedTenant?.id;
+  // La agencia vigente, para descartar respuestas de una que ya se dejó: cambiando rápido A→B→C
+  // la última en llegar pisaba a la elegida, y editar desde esa tarjeta copiaba en B la cuenta de A.
+  const currentTenant = useRef(activeTenantId);
+  currentTenant.current = activeTenantId;
 
   // Cargar cuentas y resolución de orígenes para la agencia seleccionada
   const loadAccounts = useCallback(async () => {
@@ -180,9 +184,10 @@ export default function ProveedoresPage() {
         `/api/provider-accounts?tenantId=${encodeURIComponent(activeTenantId)}`,
       );
       const data = (await res.json()) as { accounts?: ProviderAccount[] };
+      if (currentTenant.current !== activeTenantId) return;
       setAccounts((data.accounts ?? []).filter((a) => a.providerCode !== 'email'));
     } catch {
-      setAccounts([]);
+      if (currentTenant.current === activeTenantId) setAccounts([]);
     }
   }, [activeTenantId]);
 
@@ -202,6 +207,7 @@ export default function ProveedoresPage() {
         }
       }),
     );
+    if (currentTenant.current !== activeTenantId) return;
     setOrigins(new Map(entries));
   }, [activeTenantId]);
 
@@ -213,6 +219,7 @@ export default function ProveedoresPage() {
         `/api/tenant/provider-disclosure?tenantId=${encodeURIComponent(activeTenantId)}`,
       );
       const data = (await res.json()) as { error?: string };
+      if (currentTenant.current !== activeTenantId) return;
       // El proxy contesta 200 con el ajuste oculto y `error` al lado cuando el API falla:
       // la pantalla se pinta igual, pero no puede decir que está oculto por decisión de
       // nadie si en realidad no se pudo leer.
@@ -226,6 +233,10 @@ export default function ProveedoresPage() {
 
   useEffect(() => {
     if (activeTenantId) {
+      // Nada de la agencia anterior mientras carga la nueva.
+      setAccounts([]);
+      setOrigins(null);
+      setDisclosure(DISCLOSURE_HIDDEN);
       void loadAccounts();
       void loadOrigins();
       void loadDisclosure();

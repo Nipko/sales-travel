@@ -361,6 +361,7 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
 
     mailer.sendToTenant.mockClear();
     await resets.request(email('eli'));
+    await resets.lastDelivery;
     // Sale por el correo de su nodo: la membership se lee con su id en el contexto.
     expect(mailer.sendToTenant).toHaveBeenCalledWith(agency, expect.anything());
     await resets.reset(lastMailedToken(), NEW_PASSWORD);
@@ -379,6 +380,7 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
     for (const who of ['reset-mfa', 'reset-sin-mfa']) {
       mailer.sendToTenant.mockClear();
       await resets.request(email(who));
+      await resets.lastDelivery;
       await resets.reset(lastMailedToken(), NEW_PASSWORD);
     }
 
@@ -413,6 +415,7 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
   it('canjear el enlace mientras otro lo fuerza no se traba: la fila del usuario va primero', async () => {
     const juan = await user('juan', 'vendedor');
     await resets.request(email('juan'));
+    await resets.lastDelivery;
     const link = lastMailedToken();
 
     // Lo que hace forzar el cambio (y enviar el enlace desde Equipo): primero toma la fila del
@@ -456,7 +459,10 @@ d('forzar el cambio de contraseña, contra Postgres como app_user', () => {
 
   it('volver a forzarlo con 3 enlaces recientes es 429; la primera vez, nunca', async () => {
     const fede = await user('fede', 'vendedor');
-    for (let i = 0; i < 3; i++) await resets.request(email('fede'));
+    for (let i = 0; i < 3; i++) {
+      await resets.request(email('fede'));
+      await resets.lastDelivery;
+    }
 
     // Tres enlaces pedidos por ella (o por quien conoce su correo) no impiden cortarle el acceso.
     expect(await support.requirePasswordReset(adminId, agency, fede)).toMatchObject({

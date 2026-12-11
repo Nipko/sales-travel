@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import { createHash, randomBytes } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
@@ -73,7 +73,23 @@ export class PasswordResetService {
 
     const { token } = await this.issueToken(this.db.db, user.id, { invalidatePrevious: false });
 
-    const node = await mailNodeOf(this.db, user.id);
+    // El correo sale fuera de la respuesta: esperar el SMTP hacía que una cuenta existente
+    // tardara cientos de ms más que una desconocida, y el tiempo enumeraba cuentas aunque el
+    // texto fuera el mismo.
+    this.lastDelivery = this.deliverSelfReset(user.id, email, token).catch((err: unknown) => {
+      this.logger.warn(
+        `auth.password_reset.delivery_failed user=${user.id} error=${err instanceof Error ? err.name : 'unknown'}`,
+      );
+    });
+    return { sent: true };
+  }
+
+  private readonly logger = new Logger('PasswordReset');
+  /** El último envío en curso (para las pruebas: el pedido ya respondió). */
+  lastDelivery: Promise<void> = Promise.resolve();
+
+  private async deliverSelfReset(userId: string, email: string, token: string): Promise<void> {
+    const node = await mailNodeOf(this.db, userId);
 
     // El resultado del envío no cambia la respuesta (seguiría siendo un oráculo): queda en la
     // auditoría para quien investigue por qué no llegó.
@@ -86,21 +102,19 @@ export class PasswordResetService {
 
     await this.audit.emit({
       eventType: 'auth.password_reset.requested',
-      actorUserId: user.id,
+      actorUserId: userId,
       aggregateType: 'user',
-      aggregateId: user.id,
+      aggregateId: userId,
     });
     if (!sent) {
       await this.audit.emit({
         eventType: 'auth.password_reset.email_failed',
-        actorUserId: user.id,
+        actorUserId: userId,
         aggregateType: 'user',
-        aggregateId: user.id,
-        payload: { targetUserId: user.id, via: 'self' },
+        aggregateId: userId,
+        payload: { targetUserId: userId, via: 'self' },
       });
     }
-
-    return { sent: true };
   }
 
   /**

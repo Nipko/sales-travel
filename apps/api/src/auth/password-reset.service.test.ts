@@ -210,6 +210,7 @@ describe('request: "Olvidé mi contraseña" no enumera cuentas', () => {
     const { service, k, mailer, audit, inserted, withRequestContext } = banco();
 
     const res = await service.request('ana@agencia.co');
+    await service.lastDelivery;
 
     expect(res).toEqual({ sent: true });
     expect(JSON.stringify(res)).not.toMatch(/token|restablecer/);
@@ -241,6 +242,7 @@ describe('request: "Olvidé mi contraseña" no enumera cuentas', () => {
   it('sin nodo activo sale por el correo del sistema', async () => {
     const { service, mailer } = banco({ membership: undefined });
     await service.request('ana@agencia.co');
+    await service.lastDelivery;
     expect(mailer.sendToTenant).toHaveBeenCalledWith(null, expect.anything());
   });
 
@@ -248,6 +250,7 @@ describe('request: "Olvidé mi contraseña" no enumera cuentas', () => {
     const { service, audit } = banco({ mailOk: false });
 
     expect(await service.request('ana@agencia.co')).toEqual({ sent: true });
+    await service.lastDelivery;
     expect(audit.emit).toHaveBeenCalledWith(
       expect.objectContaining({
         eventType: 'auth.password_reset.email_failed',
@@ -570,6 +573,7 @@ describe('reset y change: la persona se entera por su correo de que la contrase�
   it('pedir el enlace o recordarlo al ingresar no es un cambio: sin aviso', async () => {
     const pedir = banco();
     await pedir.service.request('ana@agencia.co');
+    await pedir.service.lastDelivery;
     expect(pedir.notices.notify).not.toHaveBeenCalled();
 
     const recordar = banco();
