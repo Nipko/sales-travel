@@ -57,7 +57,7 @@ d('listNetwork: un nodo suspendido no da red', () => {
 
   async function user(label: string): Promise<string> {
     const { rows } = await pool.query<{ id: string }>(
-      `INSERT INTO users (email, name, password_hash) VALUES ($1, $1, 'x') RETURNING id`,
+      `INSERT INTO users (email, name, password_hash) VALUES ($1::text, $1::text, 'x') RETURNING id`,
       [`netlist-${label}-${sfx}@test.local`],
     );
     return rows[0]!.id;
