@@ -52,6 +52,7 @@ import {
   hotelChoices,
   hotelItem,
   hotelSnapshot,
+  hotelStayFor,
   manualItem,
   nightsBetween,
   packageCurrency,
@@ -161,6 +162,9 @@ export function PackageBuilder() {
     flights?: Record<string, string>;
     hotels?: Record<string, string>;
   }>({});
+
+  const [hotelStay, setHotelStay] = useState<{ checkin: string; checkout: string }>();
+  const hotelRun = useRef(0);
 
   const [flightPick, setFlightPick] = useState<string>();
   const [hotelPick, setHotelPick] = useState<{ hotelId: string; packId: string }>();
@@ -300,31 +304,50 @@ export function PackageBuilder() {
     );
   }, []);
 
+  const runHotels = useCallback(async (form: Record<string, string>) => {
+    const run = ++hotelRun.current;
+    setHotels({ status: 'loading' });
+    setHotelPick(undefined);
+    setHotelStay({ checkin: form.checkinDate ?? '', checkout: form.checkoutDate ?? '' });
+    const res = await searchHotels(form);
+    // Si el vuelo corrigió las fechas, la búsqueda vieja no pisa a la nueva.
+    if (run !== hotelRun.current) return;
+    setHotels(laneOf(res, res.hotels.length, 'No hay hoteles disponibles para esas fechas.'));
+  }, []);
+
   const runFlights = useCallback(
     async (
       form: Record<string, string>,
       carBase?: Omit<Parameters<typeof carSearchFor>[0], 'flight'>,
+      hotelForm?: Record<string, string>,
     ) => {
       setFlights({ status: 'loading' });
       setFlightPick(undefined);
       const res = await searchFlights(form);
       setFlights(laneOf(res, res.offers.length, 'No hay vuelos para esa ruta y fechas.'));
-      if (carBase) {
-        const cur =
-          res.saleCurrency ?? (res.offers[0] ? flightSale(res.offers[0]).currency : undefined);
-        const best = cur ? recommendFlight(res.offers, cur) : undefined;
-        await runCars(carSearchFor({ ...carBase, flight: best }));
+      const cur =
+        res.saleCurrency ?? (res.offers[0] ? flightSale(res.offers[0]).currency : undefined);
+      const best = cur ? recommendFlight(res.offers, cur) : undefined;
+      const followUps: Promise<void>[] = [];
+      if (carBase) followUps.push(runCars(carSearchFor({ ...carBase, flight: best })));
+      // El hotel se buscó en paralelo con las fechas del viaje; si el vuelo aterriza otro día, se
+      // vuelve a buscar con las noches reales para no cotizar una noche que se pasa en el avión.
+      if (hotelForm?.checkinDate && hotelForm.checkoutDate && best) {
+        const stay = hotelStayFor({
+          departureDate: hotelForm.checkinDate,
+          returnDate: hotelForm.checkoutDate,
+          flight: best,
+        });
+        if (stay.checkin !== hotelForm.checkinDate || stay.checkout !== hotelForm.checkoutDate) {
+          const fixed = { ...hotelForm, checkinDate: stay.checkin, checkoutDate: stay.checkout };
+          setLastForms((prev) => ({ ...prev, hotels: fixed }));
+          followUps.push(runHotels(fixed));
+        }
       }
+      await Promise.all(followUps);
     },
-    [runCars],
+    [runCars, runHotels],
   );
-
-  const runHotels = useCallback(async (form: Record<string, string>) => {
-    setHotels({ status: 'loading' });
-    setHotelPick(undefined);
-    const res = await searchHotels(form);
-    setHotels(laneOf(res, res.hotels.length, 'No hay hoteles disponibles para esas fechas.'));
-  }, []);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -430,7 +453,8 @@ export function PackageBuilder() {
           }
         : undefined;
 
-    if (includes.flights) void runFlights(flightForm, carBase);
+    if (includes.flights)
+      void runFlights(flightForm, carBase, includes.hotels ? hotelForm : undefined);
     else setFlights(OFF);
     if (includes.hotels) void runHotels(hotelForm);
     else setHotels(OFF);
@@ -464,12 +488,13 @@ export function PackageBuilder() {
                   ? { ...selectedHotel.hotel, mainImage: { url: known.url } }
                   : selectedHotel.hotel,
               pack: selectedHotel.pack,
-              checkin: criteria.departureDate,
-              checkout: criteria.returnDate,
+              checkin: hotelStay?.checkin || criteria.departureDate,
+              checkout: hotelStay?.checkout || criteria.returnDate,
               images: gallery.images,
               description: gallery.description,
               hotelKey,
               test: testAccount === true,
+              searchedAtMs: hotels.result?.receivedAt,
             }),
           ),
         );

@@ -11,6 +11,7 @@ import {
   flightItem,
   hotelItem,
   hotelSnapshot,
+  hotelStayFor,
   packageCurrency,
   packageTitle,
   paxFromRooms,
@@ -214,6 +215,98 @@ describe('carSearchFor', () => {
     });
     expect(v.pickUpHour).toBe('1000');
     expect(v.dropOffDate).toBe('2026-12-15');
+  });
+});
+
+describe('hotelStayFor', () => {
+  function overnight(): Offer {
+    const o = offer('n', 1, 0, 600);
+    const out = o.itineraries![0]!;
+    o.itineraries![0] = {
+      ...out,
+      segments: [
+        {
+          ...out.segments[0]!,
+          departureAt: '2026-12-10T22:30:00-05:00',
+          // Llega al día siguiente en la hora local del destino.
+          arrivalAt: '2026-12-11T06:10:00+01:00',
+        },
+      ],
+    };
+    return o;
+  }
+
+  it('entra el día local en que aterriza la ida y sale el día en que despega el regreso', () => {
+    expect(
+      hotelStayFor({ departureDate: '2026-12-10', returnDate: '2026-12-15', flight: overnight() }),
+    ).toEqual({ checkin: '2026-12-11', checkout: '2026-12-15' });
+  });
+
+  it('con un vuelo del mismo día, las fechas del viaje', () => {
+    expect(
+      hotelStayFor({
+        departureDate: '2026-12-10',
+        returnDate: '2026-12-15',
+        flight: offer('a', 1, 0, 90),
+      }),
+    ).toEqual({ checkin: '2026-12-10', checkout: '2026-12-15' });
+  });
+
+  it('sin vuelo o con fechas que no cierran, las del viaje', () => {
+    expect(hotelStayFor({ departureDate: '2026-12-10', returnDate: '2026-12-15' })).toEqual({
+      checkin: '2026-12-10',
+      checkout: '2026-12-15',
+    });
+    const o = overnight();
+    o.itineraries![1]!.segments[0]!.departureAt = '2026-12-11T05:00:00-05:00';
+    expect(
+      hotelStayFor({ departureDate: '2026-12-10', returnDate: '2026-12-15', flight: o }),
+    ).toEqual({ checkin: '2026-12-10', checkout: '2026-12-15' });
+  });
+});
+
+describe('hotelSnapshot: cancelación', () => {
+  const base = { checkin: '2026-12-10', checkout: '2026-12-15', images: [] };
+
+  it('guarda la lectura de rateRefundability, no lo declarado', () => {
+    const p = pack('p', 1, 'COP', {
+      cancellation: {
+        refundable: true,
+        status: 'fully_refundable',
+        rules: [],
+        freeCancellationUntilLocal: '2026-12-08T18:00:00',
+        policySource: 'search-indicative',
+      },
+    });
+    const snap = hotelSnapshot({ ...base, hotel: hotel('1', 4, [p]), pack: p });
+    expect(snap).toMatchObject({
+      refundable: true,
+      refundKind: 'free_cancellation',
+      freeCancellationUntilLocal: '2026-12-08T18:00:00',
+      cancellationIndicative: true,
+    });
+  });
+
+  it('una reembolsable con el 100 % ya vigente a la hora de la búsqueda se guarda no reembolsable', () => {
+    const p = pack('p', 1_000, 'COP', {
+      cancellation: {
+        refundable: true,
+        status: 'partially_refundable',
+        rules: [
+          { type: 'penalty', fromLocalDateTime: '2026-12-01T00:00:00', penaltyPercentage: 100 },
+        ],
+        policySource: 'prebook-final',
+      },
+    });
+    const snap = hotelSnapshot({
+      ...base,
+      hotel: hotel('1', 4, [p]),
+      pack: p,
+      searchedAtMs: Date.parse('2026-12-05T12:00:00Z'),
+    });
+    expect(snap.refundable).toBe(false);
+    expect(snap.refundKind).toBe('non_refundable');
+    expect(snap.cancellationIndicative).toBeUndefined();
   });
 });
 

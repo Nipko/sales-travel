@@ -1,12 +1,22 @@
 'use client';
 
-import { ArrowLeft, Check, Copy, FileDown, Loader2, MessageCircle, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  FileDown,
+  Loader2,
+  MessageCircle,
+  Printer,
+  RotateCcw,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '../../../../components/ui/button';
 import { cn } from '../../../../lib/cn';
 import { updatePackageAction } from '../actions';
+import { canTransition, reopenPatch } from './package-status';
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Borrador',
@@ -25,7 +35,7 @@ export function QuoteActions({
 }: {
   packageId: string;
   status: string;
-  /** El estado a mostrar (vencida incluida); `status` es el guardado y decide las acciones. */
+  /** El estado a mostrar (vencida incluida); decide qué transiciones se ofrecen. */
   shownStatus: string;
   showBreakdown: boolean;
   whatsappText: string;
@@ -46,7 +56,7 @@ export function QuoteActions({
 
   function sendWhatsapp() {
     window.open(`https://wa.me/?text=${encodeURIComponent(whatsappText)}`, '_blank', 'noopener');
-    if (status === 'draft') patch({ status: 'sent' });
+    if (status === 'draft' && canTransition(shownStatus, 'sent')) patch({ status: 'sent' });
   }
 
   async function copy() {
@@ -80,7 +90,18 @@ export function QuoteActions({
           >
             {STATUS_LABEL[shownStatus] ?? shownStatus}
           </span>
-          {status !== 'accepted' ? (
+          {canTransition(shownStatus, 'draft') ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() => patch(reopenPatch(shownStatus, Date.now()))}
+            >
+              <RotateCcw /> Volver a borrador
+            </Button>
+          ) : null}
+          {canTransition(shownStatus, 'accepted') ? (
             <Button
               type="button"
               variant="secondary"

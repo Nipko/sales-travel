@@ -1,3 +1,4 @@
+import { supervisionStub } from '../__fixtures__/supervision-stub.js';
 import { createHash } from 'node:crypto';
 import { BadRequestException, UnauthorizedException } from '@nestjs/common';
 import { describe, expect, it, vi } from 'vitest';
@@ -197,6 +198,7 @@ describe('POST /invitations/join', () => {
     const c = new InvitationsController(
       invitations as unknown as InvitationsService,
       {} as NetworkService,
+      supervisionStub(),
     );
     return { c, invitations };
   }

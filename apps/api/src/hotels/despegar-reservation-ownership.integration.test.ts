@@ -77,6 +77,12 @@ d('propiedad de una reserva de Despegar (QA-H-30)', () => {
     expect(await ownership.isOwned(agenciaB, `ORD-${sfx}`)).toBe(false);
   });
 
+  it('orderOf: la orden de la agencia, y nada para otra agencia o un Book directo', async () => {
+    expect(await ownership.orderOf(agenciaA, `ORD-${sfx}`)).toEqual(expect.any(String));
+    expect(await ownership.orderOf(agenciaB, `ORD-${sfx}`)).toBeUndefined();
+    expect(await ownership.orderOf(agenciaA, `NADA-${sfx}`)).toBeUndefined();
+  });
+
   it('la del Book directo queda anotada a nombre de quien la hizo', async () => {
     const id = `DIR-${sfx}`;
     expect(await ownership.isOwned(agenciaA, id)).toBe(false);

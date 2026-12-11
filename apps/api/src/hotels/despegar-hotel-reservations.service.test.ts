@@ -28,6 +28,7 @@ import type { DespegarReservationOwnership } from './despegar-reservation-owners
 const propias = (): DespegarReservationOwnership =>
   ({
     isOwned: vi.fn(() => Promise.resolve(true)),
+    orderOf: vi.fn(() => Promise.resolve(undefined)),
     record: vi.fn(() => Promise.resolve()),
   }) as unknown as DespegarReservationOwnership;
 
@@ -419,11 +420,12 @@ describe('DespegarHotelReservationsService — pedidos especiales', () => {
 });
 
 describe('propiedad de la reserva (QA-H-30)', () => {
-  function conDueño(isOwned: boolean) {
+  function conDueño(isOwned: boolean, orderId?: string) {
     const adapter = new FakeDespegarHotelsAdapter();
     const { factory } = fakeDespegarFactory(adapter);
     const ownership = {
       isOwned: vi.fn(() => Promise.resolve(isOwned)),
+      orderOf: vi.fn(() => Promise.resolve(orderId)),
       record: vi.fn(() => Promise.resolve()),
     };
     const service = new DespegarHotelReservationsService(
@@ -448,6 +450,14 @@ describe('propiedad de la reserva (QA-H-30)', () => {
       expect(mock(adapter)).not.toHaveBeenCalled();
     },
   );
+
+  it('la reserva de una orden no se cancela por aquí: 409 y ninguna llamada a Despegar', async () => {
+    const { service, adapter } = conDueño(true, 'order-1');
+    await expect(service.cancelReservation(TENANT, CANCEL)).rejects.toMatchObject({
+      status: 409,
+    });
+    expect(adapter.cancelReservation).not.toHaveBeenCalled();
+  });
 
   it('el Book directo anota la reserva a nombre del tenant', async () => {
     const { service, ownership } = conDueño(true);

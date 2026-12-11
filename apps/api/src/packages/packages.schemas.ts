@@ -24,6 +24,24 @@ export type PackageVertical = (typeof PACKAGE_VERTICALS)[number];
 export const MANUAL_PROVIDER = 'manual';
 
 export const PACKAGE_STATUSES = ['draft', 'sent', 'accepted', 'expired'] as const;
+export type PackageStatus = (typeof PACKAGE_STATUSES)[number];
+
+/**
+ * Pasos permitidos. Antes el PATCH aceptaba cualquiera (aceptada → borrador, vencida → aceptada)
+ * y los servicios se podían cambiar con la cotización ya aceptada: el total que aceptó el cliente
+ * dejaba de ser el guardado.
+ */
+export const PACKAGE_TRANSITIONS: Readonly<Record<PackageStatus, readonly PackageStatus[]>> = {
+  draft: ['sent', 'accepted'],
+  sent: ['accepted', 'draft', 'expired'],
+  accepted: [],
+  expired: ['draft'],
+};
+
+export function canMovePackage(from: string, to: PackageStatus): boolean {
+  if (from === to) return true;
+  return (PACKAGE_TRANSITIONS[from as PackageStatus] ?? []).includes(to);
+}
 
 /** Tope del snapshot de presentación de un ítem: alcanza para un itinerario y unas fotos. */
 const MAX_RAW_DETAILS_BYTES = 64 * 1024;

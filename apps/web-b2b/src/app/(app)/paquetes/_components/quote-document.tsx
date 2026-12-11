@@ -22,9 +22,11 @@ import {
   excludedList,
   formatLongDate,
   formatShortDate,
+  hotelCancellationText,
   includedList,
   placeName,
   travelersText,
+  validUntilDay,
   type QuoteModel,
 } from './package-quote';
 
@@ -166,10 +168,13 @@ export function QuoteDocument({
   model,
   branding,
   quoteRef,
+  now,
 }: {
   model: QuoteModel;
   branding: AgencyBranding;
   quoteRef: string;
+  /** La hora de la vista: decide si el plazo de cancelación sin cargo todavía se muestra. */
+  now: number;
 }) {
   const hotel = model.hotel?.snapshot.kind === 'hotel' ? model.hotel.snapshot : undefined;
   const flight = model.flight?.snapshot.kind === 'flight' ? model.flight.snapshot : undefined;
@@ -347,16 +352,7 @@ export function QuoteDocument({
                   value={hotel.roomName}
                 />
               ) : null}
-              <Fact
-                label="Cancelación"
-                value={
-                  hotel.refundable
-                    ? hotel.freeCancellationUntilLocal
-                      ? `Sin cargo hasta el ${formatShortDate(hotel.freeCancellationUntilLocal)}`
-                      : 'Reembolsable'
-                    : 'No reembolsable'
-                }
-              />
+              <Fact label="Cancelación" value={hotelCancellationText(hotel, now)} />
             </dl>
             {hotel.description ? (
               <p className="mt-4 text-sm leading-relaxed text-[var(--color-fg-muted)]">
@@ -518,7 +514,8 @@ export function QuoteDocument({
               </p>
             </div>
             <p className="flex items-center gap-1.5 text-xs text-[var(--color-fg-muted)]">
-              <Clock className="size-3.5" /> Válida hasta el {formatLongDate(model.expiresAt)}
+              <Clock className="size-3.5" /> Válida hasta el{' '}
+              {formatLongDate(validUntilDay(model.expiresAt))}
             </p>
           </div>
           {model.showBreakdown ? (

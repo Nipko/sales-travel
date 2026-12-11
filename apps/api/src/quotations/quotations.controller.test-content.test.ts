@@ -46,8 +46,9 @@ function enviar(row: QuotationRow) {
     (_tenantId: string, _mail: { to: string; subject: string; html: string; text: string }) =>
       Promise.resolve(true),
   );
+  const updateStatus = vi.fn(() => Promise.resolve(row));
   const controller = new QuotationsController(
-    { findById: () => Promise.resolve(row) } as unknown as QuotationsService,
+    { findById: () => Promise.resolve(row), updateStatus } as unknown as QuotationsService,
     {} as unknown as DatabaseService,
     { sendToTenant } as unknown as MailerService,
     {
@@ -55,7 +56,7 @@ function enviar(row: QuotationRow) {
     } as unknown as BrandingService,
     { resolve: () => Promise.resolve(TENANT) } as unknown as ActiveTenantService,
   );
-  return { send: () => controller.sendEmail(USER, row.id), sendToTenant };
+  return { send: () => controller.sendEmail(USER, row.id), sendToTenant, updateStatus };
 }
 
 describe('POST /quotations/:id/send-email con una tarifa de pruebas', () => {
@@ -67,6 +68,14 @@ describe('POST /quotations/:id/send-email con una tarifa de pruebas', () => {
     const mail = b.sendToTenant.mock.calls[0]?.[1];
     expect(mail?.subject.startsWith('[PRUEBA] ')).toBe(true);
     expect(mail?.html).toContain(TEST_QUOTE_NOTICE);
+  });
+
+  it('una cotización en borrador enviada al cliente pasa a «enviada»', async () => {
+    const b = enviar(fila(undefined));
+
+    await b.send();
+
+    expect(b.updateStatus).toHaveBeenCalledWith(TENANT, 'q1', 'sent');
   });
 
   it.each([

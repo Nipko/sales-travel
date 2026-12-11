@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
-import { AGENCY_ADMIN_ROLES, highestRole } from '../auth/roles.js';
+import { AGENCY_ADMIN_ROLES, highestRole, isPlatformRole } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, Role } from '../database/database.types.js';
 
@@ -162,6 +162,23 @@ export class NetworkService {
         .executeTakeFirst();
       return Boolean(row);
     });
+  }
+
+  /**
+   * En el nodo `platform` sólo hay roles de plataforma. Un rol de nodo ahí (consolidator_admin,
+   * admin…) administraba toda la red sin pasar por Plataforma → Superadmins, sin 2FA reciente ni
+   * aprobación: `platform` es ancestro de todos y `canManageTenant` le da alcance sobre cada nodo.
+   */
+  async assertNodeRoleAllowed(userId: string, tenantId: string, role: Role): Promise<void> {
+    if (isPlatformRole(role)) return;
+    const row = await this.db.withRequestContext({ userId }, (trx) =>
+      trx.selectFrom('tenants').select('tenant_type').where('id', '=', tenantId).executeTakeFirst(),
+    );
+    if (row?.tenant_type === 'platform') {
+      throw new ForbiddenException(
+        'En el nodo de la plataforma sólo hay superadmins: se dan desde Plataforma → Superadmins.',
+      );
+    }
   }
 
   /**

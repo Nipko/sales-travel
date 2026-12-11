@@ -14,6 +14,7 @@ import {
   FullSuperadminRequiredError,
   NotRequesterError,
   OwnChangeRequestError,
+  SupervisedAdminChangeError,
 } from './platform-admins.errors.js';
 
 /** Qué es quien pide en la plataforma: superadmin pleno, supervisado o ninguno. */
@@ -151,6 +152,11 @@ export class SupervisionService {
 
   async standing(userId: string): Promise<PlatformStanding> {
     return this.db.withRequestContext({ userId }, async (trx) => standingWithin(trx, userId));
+  }
+
+  /** 403 si es un supervisado y el cambio toca un rol de administración. */
+  async assertMayManageAdmins(userId: string): Promise<void> {
+    if ((await this.standing(userId)) === 'supervised') throw new SupervisedAdminChangeError();
   }
 
   /** 403 si no es un superadmin pleno. */
