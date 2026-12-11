@@ -176,7 +176,7 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
       ).toBeVisible();
       await page.reload();
       await page.getByRole('button', { name: 'Marca' }).click();
-      await expect(page.getByText('Arrastra o selecciona tu logotipo')).toBeVisible();
+      await expect(page.getByText('Todavía no hay logotipo')).toBeVisible();
       await expect(page.getByText('Logo actual activo')).toHaveCount(0);
     } finally {
       const r = await panelApi(page, 'PATCH', '/api/tenant/branding', devolver);

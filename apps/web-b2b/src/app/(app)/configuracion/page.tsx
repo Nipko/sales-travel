@@ -6,7 +6,7 @@ import {
   Loader2,
   Palette,
   Save,
-  Upload,
+  ImageIcon,
   Users,
   Shield,
   AlertCircle,
@@ -104,17 +104,22 @@ export default function ConfiguracionPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; success: boolean } | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
+    // Sin `r.ok`, un fallo de lectura dejaba el formulario vacío y «Guardar» escribía ese vacío:
+    // borraba logo, colores y sitio de la agencia. Si algo no carga, no se ofrece guardar.
+    const read = <T,>(url: string) =>
+      fetch(url)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+        .catch(() => null);
     void Promise.all([
-      fetch('/api/tenant/branding')
-        .then((r) => r.json() as Promise<Branding>)
-        .catch(() => null),
-      fetch('/api/tenant/config')
-        .then((r) => r.json() as Promise<TenantConfig>)
-        .catch(() => null),
+      read<Branding>('/api/tenant/branding'),
+      read<TenantConfig>('/api/tenant/config'),
     ]).then(([b, c]) => {
       if (b) setBranding(b);
       if (c) setConfig(c);
+      setLoadFailed(!b || !c || !c.slug);
       setLoading(false);
     });
   }, []);
@@ -202,6 +207,30 @@ export default function ConfiguracionPage() {
           <div className="h-8 w-48 rounded bg-slate-200" />
           <div className="h-10 w-full rounded-xl bg-slate-200" />
           <div className="h-64 rounded-2xl bg-[var(--color-surface-muted)]" />
+        </div>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-8">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-fg)]"
+        >
+          <p className="font-semibold">No pudimos cargar la configuración de tu agencia.</p>
+          <p className="mt-1 text-[var(--color-fg-muted)]">
+            Para no guardar datos vacíos encima de los tuyos, el formulario no se muestra hasta que
+            cargue.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold"
+          >
+            Reintentar
+          </button>
         </div>
       </div>
     );
@@ -465,12 +494,16 @@ function BrandingTab({
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]/30 px-6 py-10 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/[0.02]">
-                <Upload className="mb-3 size-8 text-[var(--color-fg-subtle)]" />
+                <ImageIcon
+                  aria-hidden="true"
+                  className="mb-3 size-8 text-[var(--color-fg-subtle)]"
+                />
                 <p className="text-xs font-bold text-[var(--color-fg-muted)]">
-                  Arrastra o selecciona tu logotipo
+                  Todavía no hay logotipo
                 </p>
                 <p className="mt-1 text-[10px] text-[var(--color-fg-subtle)]">
-                  Formatos recomendados: PNG, SVG de fondo transparente (200x200px)
+                  Pega abajo la dirección https de la imagen. Recomendado: PNG o SVG con fondo
+                  transparente (200x200px).
                 </p>
               </div>
             )}

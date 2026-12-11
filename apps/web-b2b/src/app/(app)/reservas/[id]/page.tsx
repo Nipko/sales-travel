@@ -89,7 +89,7 @@ import {
   type ReservationAction,
 } from '../reservation-detail-view';
 import { useIssueTracker, type IssueSettlement } from '../use-issue-tracker';
-import { walletReleaseNote } from '../wallet-hold-view';
+import { cancelConfirmMessage, walletReleaseNote } from '../wallet-hold-view';
 import { AddServicesSheet } from '../_components/add-services-sheet';
 import { ConfirmDialog } from '../_components/confirm-dialog';
 import { EditTravelersSheet } from '../_components/edit-travelers-sheet';
@@ -1022,9 +1022,7 @@ export default function ReservationDetailPage() {
       {confirmCancel ? (
         <ConfirmDialog
           title={`Cancelar reserva #${current.orderNumber}`}
-          message={`¿Seguro que quieres cancelar esta reserva${
-            current.pnr ? ` (PNR ${current.pnr})` : ''
-          }? Esta acción no se puede deshacer.`}
+          message={cancelConfirmMessage(current)}
           note={walletReleaseNote(current)}
           confirmLabel="Sí, cancelar reserva"
           danger

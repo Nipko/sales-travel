@@ -3,6 +3,7 @@
 import { api } from '../../../lib/api';
 import { earliestTodayIso } from '../../../lib/earliest-today';
 import { isUncertainBookStatus, UNCERTAIN_BOOKING } from '../../../lib/car-book-outcome';
+import { isDriverEmail } from './_components/driver-email';
 
 // ─────────────────────────── Tipos (espejo del contrato /cars) ───────────────────────────
 
@@ -336,6 +337,8 @@ export interface BookResult {
   error?: string;
   /** El motivo máquina del 409 de cartera (`PORTFOLIO_CURRENCY_NOT_ENABLED`…), si vino. */
   reason?: string;
+  /** No se sabe si AgentCars reservó (se cortó la respuesta o la confirmación quedó en duda). */
+  uncertain?: boolean;
 }
 
 /** Extras y opciones de la reserva (todos opcionales). */
@@ -350,6 +353,9 @@ export interface BookOptions {
   /** Cargos de mostrador que informó la arrendadora: la reserva los guarda para su detalle. */
   counterCharges?: readonly { name: string; amount: Money }[];
 }
+
+/** El 502 del API cuando AgentCars no contestó la confirmación: pudo reservar igual. */
+const UNCERTAIN_CONFIRMATION_REASON = 'CAR_CONFIRMATION_UNCERTAIN';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -368,7 +374,7 @@ export async function bookCarAction(
   if (!driver.firstName.trim() || !driver.lastName.trim()) {
     return { ok: false, error: 'Nombre y apellido del conductor son requeridos.' };
   }
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(driver.email)) {
+  if (!isDriverEmail(driver.email)) {
     return { ok: false, error: 'Escribe un correo válido.' };
   }
 
@@ -424,10 +430,12 @@ export async function bookCarAction(
       : {}),
   });
   if (!res.ok) {
+    const lost = isUncertainBookStatus(res.error.status);
     return {
       ok: false,
-      error: isUncertainBookStatus(res.error.status) ? UNCERTAIN_BOOKING : res.error.message,
+      error: lost ? UNCERTAIN_BOOKING : res.error.message,
       ...(res.error.reason ? { reason: res.error.reason } : {}),
+      ...(lost || res.error.reason === UNCERTAIN_CONFIRMATION_REASON ? { uncertain: true } : {}),
     };
   }
   return { ok: true, result: res.data };

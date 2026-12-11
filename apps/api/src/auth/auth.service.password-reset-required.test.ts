@@ -78,7 +78,10 @@ function build(): AuthService {
   return new AuthService(
     db,
     jwt,
-    { verify: vi.fn(() => Promise.resolve(passwordOk)) } as unknown as PasswordService,
+    {
+      verify: vi.fn(() => Promise.resolve(passwordOk)),
+      hash: vi.fn(() => Promise.resolve('hash-de-relleno')),
+    } as unknown as PasswordService,
     {
       emit: vi.fn((e: AuditEvent) => {
         events.push(e);
@@ -239,7 +242,7 @@ describe('AuthService.login con el cambio de contraseña pendiente', () => {
     expect(remindRequiredReset).not.toHaveBeenCalled();
   });
 
-  it('bloqueada por intentos: el 401 de siempre, sin mirar la contraseña ni la marca', async () => {
+  it('bloqueada por intentos: el 401 de siempre, sin mirar la marca', async () => {
     user.locked_until = new Date(Date.now() + 600_000);
 
     expect(await rejection(login())).toBeInstanceOf(UnauthorizedException);

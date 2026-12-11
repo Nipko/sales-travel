@@ -180,6 +180,7 @@ export function NewAccountStep({
             type="password"
             required
             minLength={12}
+            maxLength={128}
             autoComplete="new-password"
             aria-describedby="password-hint"
             className={INPUT_CLASS}
@@ -199,6 +200,7 @@ export function NewAccountStep({
             type="password"
             required
             minLength={12}
+            maxLength={128}
             autoComplete="new-password"
             className={INPUT_CLASS}
           />

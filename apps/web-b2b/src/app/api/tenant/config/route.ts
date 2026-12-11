@@ -13,10 +13,8 @@ export async function GET() {
 
   const res = await api<unknown>(`/tenants/${tenantId}/config`);
   if (!res.ok) {
-    return NextResponse.json(
-      { name: '', slug: '', countryCode: '', defaultCurrency: '', defaultLanguage: 'es' },
-      { status: 200 },
-    );
+    // Con el status real: un 200 vacío se leía como «la agencia no tiene datos».
+    return NextResponse.json({ error: res.error.message }, { status: res.error.status });
   }
 
   return NextResponse.json(res.data);

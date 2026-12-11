@@ -51,6 +51,7 @@ import {
   type TenantPricingView,
 } from '../pricing/pricing.service.js';
 import { CarSelectionStore, sameMoney, type StoredCarSelection } from './car-selection.store.js';
+import { driverSurname, sameSurname } from './driver-surname.js';
 import type {
   CarSearchInput,
   CarSelectionInput,
@@ -669,6 +670,15 @@ export class CarsService {
    */
   async cancel(tenantId: string, userId: string, q: CancelQuery): Promise<CancelResult> {
     const order = await this.ownedOrder(tenantId, q.confirmationCode);
+    // La orden no pasa por AgentCars, que es quien valida el apellido: sin esto, con el código
+    // de una reserva y cualquier apellido se cancelaba. Una orden sin apellido guardado (anterior
+    // al intent) queda como estaba.
+    const stored = driverSurname(order.passengers);
+    if (stored !== undefined && !sameSurname(q.lastName, stored)) {
+      throw new NotFoundException(
+        'No encontramos una reserva con ese apellido y ese código. Revisa los dos datos.',
+      );
+    }
     const providerOrderId = order.provider_order_id ?? q.confirmationCode;
     const { result } = await this.orders.cancelOrder(tenantId, order.id, providerOrderId, userId);
     return {
