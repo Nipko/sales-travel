@@ -30,6 +30,11 @@ export function canRetryCancelOperation(operation: OrderOperationView): boolean 
  * conduce al historial o a conciliación en vez de ofrecer otro botón de cancelación.
  */
 export function directCancellationBlock(operations: readonly OrderOperationView[]): string | null {
+  // Una emisión en duda pudo dejar tiquetes vivos: la API no deja cancelar hasta conciliarla.
+  const lastIssue = operations.find((operation) => operation.type === 'issue');
+  if (lastIssue?.status === 'failed' && lastIssue.reconciliationRequired) {
+    return 'La última emisión quedó sin confirmar: puede haber tiquetes emitidos. Hay que conciliarla antes de cancelar; pídeselo a soporte.';
+  }
   const latest = operations.find((operation) => operation.type === 'cancel');
   if (!latest || latest.status === 'success' || latest.outcome === 'SUCCEEDED') return null;
   if (latest.reconciliationRequired || latest.outcome === 'UNVERIFIED') {

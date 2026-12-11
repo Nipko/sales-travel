@@ -76,3 +76,15 @@ describe('una anulación de tiquetes en el historial (SAB-09)', () => {
     ).toMatch(/conciliar/i);
   });
 });
+
+describe('directCancellationBlock con una emisión en duda', () => {
+  it('no deja cancelar hasta conciliar la emisión', () => {
+    const issue = operation({ type: 'issue', reconciliationRequired: true });
+    expect(directCancellationBlock([issue])).toMatch(/emisión quedó sin confirmar/);
+  });
+
+  it('una emisión rechazada (sin duda) no bloquea', () => {
+    const issue = operation({ type: 'issue', reconciliationRequired: false });
+    expect(directCancellationBlock([issue])).toBeNull();
+  });
+});

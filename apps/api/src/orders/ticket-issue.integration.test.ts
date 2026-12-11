@@ -480,6 +480,28 @@ d('emisión de tiquetes (0083) contra Postgres', () => {
       ]);
     });
 
+    it('tampoco corre con la última emisión en duda: pudo dejar tiquetes vivos', async () => {
+      const s = servicio();
+      const o = await orden(agenciaA);
+      const fila = await s.orders.findById(agenciaA, o);
+      if (fila === undefined || fila.provider_order_id === null) throw new Error('sin orden');
+      await comoApp(
+        agenciaA,
+        `INSERT INTO order_operations (tenant_id, order_id, type, status, result)
+         VALUES ($1, $2, 'issue', 'failed', $3::jsonb)`,
+        [
+          agenciaA,
+          o,
+          JSON.stringify({ ...pedido(), stage: 'settled', reconciliationRequired: true }),
+        ],
+      );
+
+      await expect(
+        s.orders.cancelOrder(agenciaA, o, fila.provider_order_id, usuario),
+      ).rejects.toThrow(/quedó sin confirmar/);
+      expect(await estadoDeOrden(o)).toBe('confirmed');
+    });
+
     it('y una emisión no se pide con una cancelación en curso', async () => {
       const s = servicio();
       const o = await orden(agenciaA);
