@@ -7,6 +7,8 @@ import {
   offerRefString,
   toProviderRaw,
   type TravelportOfferRef,
+  catalogExpiry,
+  parseTravelportInstant,
 } from '../shop/search.response.mapper';
 import { PRICE_PATH } from './price.request.builder';
 
@@ -57,8 +59,9 @@ export function mapPriceResponse(
     if (offers.length === 1) breakdown.push(...price.breakdown);
     for (const t of objs(o['TermsAndConditionsFull'])) {
       const exp = str(t['ExpiryDate']);
-      if (exp !== undefined && Number.isFinite(Date.parse(exp))) {
-        if (expiresAt === undefined || Date.parse(exp) < Date.parse(expiresAt)) expiresAt = exp;
+      const expMs = parseTravelportInstant(exp);
+      if (exp !== undefined && Number.isFinite(expMs)) {
+        if (expiresAt === undefined || expMs < parseTravelportInstant(expiresAt)) expiresAt = exp;
       }
     }
   }
@@ -78,18 +81,9 @@ export function mapPriceResponse(
   const priceChanged = offer.total.currency !== currency || offer.total.amountMinor !== totalMinor;
   if (offer.total.currency !== currency) warnings.push({ code: 'currency-changed' });
 
-  const expiry =
-    expiresAt !== undefined && Date.parse(expiresAt) > now.getTime()
-      ? {
-          expiresAt: new Date(Date.parse(expiresAt)).toISOString(),
-          expiresAtSource: 'provider' as const,
-        }
-      : {
-          expiresAt: offer.expiresAt,
-          ...(offer.expiresAtSource === undefined
-            ? {}
-            : { expiresAtSource: offer.expiresAtSource }),
-        };
+  // El catálogo tarifado vive lo mismo que el de la búsqueda: se reserva por referencia a él.
+  const catalog = catalogExpiry(expiresAt, now, ref.contentSource.toUpperCase());
+  const expiry = { expiresAt: catalog.at, expiresAtSource: catalog.source };
 
   const { fareBreakdown: _old, fees: _oldFees, ...rest } = offer;
   const repriced: Offer = {

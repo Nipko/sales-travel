@@ -98,3 +98,25 @@ export class TravelportResponseShapeError extends Error {
     this.name = 'TravelportResponseShapeError';
   }
 }
+
+/**
+ * Una escritura de cancelación o anulación (anulación en lote, commit de la cancelación) salió y
+ * no sabemos si Travelport la aplicó: timeout, 5xx o un fallo después de que la anulación ya
+ * entró. El nombre lo reconoce la política de cancelación de la API como desenlace desconocido:
+ * se bloquea otro intento y se escala a conciliación en vez de decirle al vendedor que no pasó nada.
+ */
+export class TravelportCancelOutcomeUnknownError extends Error {
+  constructor(
+    readonly path: string,
+    readonly step: 'void' | 'cancel-commit' | 'cancel-after-void',
+    readonly underlying?: unknown,
+  ) {
+    super(`desenlace desconocido de Travelport en ${step} (${path})`);
+    this.name = 'TravelportCancelOutcomeUnknownError';
+  }
+}
+
+/** Sólo un "no" explícito del proveedor demuestra que la escritura no se aplicó. */
+export function isExplicitRejection(err: unknown): boolean {
+  return err instanceof TravelportBusinessError;
+}
