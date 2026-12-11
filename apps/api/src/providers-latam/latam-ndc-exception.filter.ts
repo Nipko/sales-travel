@@ -10,6 +10,21 @@ import type { Response } from 'express';
 import { humanizeLatamError } from './latam-ndc-errors.js';
 
 /**
+ * LATAM recibió la escritura y no se sabe si la aplicó (`…OutcomeUnknownError` del ACL). El texto
+ * genérico de un 5xx («Prueba de nuevo») invitaba a pagar o reservar otra vez sobre algo que quizá
+ * ya se hizo. Se reconoce por nombre, el mismo contrato que lee `cancel-retry-policy`.
+ */
+const OUTCOME_UNKNOWN_ERROR = /OutcomeUnknownError$/;
+
+function outcomeUnknownMessage(err: LatamApiError): string | undefined {
+  if (!OUTCOME_UNKNOWN_ERROR.test(err.name)) return undefined;
+  if (/Pay/.test(err.name)) {
+    return 'No sabemos si LATAM aplicó el pago. Antes de intentar de nuevo, consulta el estado de la reserva.';
+  }
+  return 'No sabemos si LATAM completó la operación. Antes de intentar de nuevo, consulta el estado de la reserva.';
+}
+
+/**
  * Convierte un error LANZADO por LATAM NDC (red/timeout/auth/token/config/no-parseable) en un 502
  * con mensaje claro en español, en vez de un 500 genérico. El detalle (sin PII) queda en el log.
  * Espejo de AgentCarsExceptionFilter / DespegarHotelsExceptionFilter.
@@ -29,7 +44,7 @@ export class LatamNdcExceptionFilter implements ExceptionFilter {
     res.status(status).json({
       statusCode: status,
       error: business ? 'Unprocessable Entity' : 'Bad Gateway',
-      message: humanizeLatamError(err.status, err.body, err.path),
+      message: outcomeUnknownMessage(err) ?? humanizeLatamError(err.status, err.body, err.path),
     });
   }
 }

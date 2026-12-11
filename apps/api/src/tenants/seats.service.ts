@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
+import { canGrantRole, highestRole, PLATFORM_ROLES } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
-import type { DB } from '../database/database.types.js';
+import type { DB, Role } from '../database/database.types.js';
 import { TenantHierarchyNotFoundError } from '../database/tenant-hierarchy-errors.js';
 import { NetworkService } from '../network/network.service.js';
 import { currentContext } from '../request-context/request-context.js';
@@ -15,7 +16,7 @@ import {
   type PoolSessionRow,
   type SeatsView,
 } from './seats.policy.js';
-import { TenantNotManagedError } from './tenant-admin.policy.js';
+import { RoleNotGrantableError, TenantNotManagedError } from './tenant-admin.policy.js';
 
 /** Motivo con que queda revocada la sesión que un admin desconecta desde Equipo (SESSION_RELEASED). */
 export const ADMIN_RELEASED_REASON = 'admin_released';
@@ -74,7 +75,10 @@ export class SeatsService {
    *
    * Sólo sesiones que ocupan un puesto del cupo de `tenantId` y cuelgan de su subárbol, las mismas
    * que muestra la vista: un admin no desconecta a una agencia hermana aunque compartan cupo. El
-   * actor tiene que administrar el nodo de ESA sesión y no puede ser la suya.
+   * actor tiene que administrar el nodo de ESA sesión, no puede ser la suya y tiene que superar en
+   * rango a la persona en ese nodo (G-06, como cambiarle el rol o cerrarle una sesión desde su
+   * ficha): sin eso, el `admin` de menor rango sacaba una y otra vez al tenant_admin que lo
+   * administra.
    */
   async release(actorUserId: string, tenantId: string, sessionId: string): Promise<{ ok: true }> {
     await this.assertCanManage(actorUserId, tenantId);
@@ -91,8 +95,17 @@ export class SeatsService {
     if (target === undefined) throw new SeatSessionNotFoundError();
     if (target.userId === actorUserId) throw new SeatReleaseSelfError();
     // Implícito si administra `tenantId` y la sesión cuelga de él; se mira igual porque es la regla
-    // que se promete (administrar el nodo de ESA sesión) y no cuesta nada.
-    await this.assertCanManage(actorUserId, target.tenantId);
+    // que se promete (administrar el nodo de ESA sesión), y el rango se mide sobre ese nodo.
+    const actorRole = await this.network.roleOver(actorUserId, target.tenantId);
+    if (actorRole === undefined) throw new TenantNotManagedError();
+    if (actorRole !== 'superadmin') {
+      const targetRole = await this.roleOn(target.userId, target.tenantId);
+      if (targetRole !== undefined && !canGrantRole(actorRole, targetRole)) {
+        throw new RoleNotGrantableError(
+          'No puedes desconectar a alguien de rango igual o superior al tuyo en ese nodo.',
+        );
+      }
+    }
 
     const released = await this.db.withRequestContext({ userId: actorUserId }, async (trx) => {
       const res = await sql<{ released: boolean }>`
@@ -214,6 +227,35 @@ export class SeatsService {
     if (!(await this.network.canManageTenant(actorUserId, tenantId))) {
       throw new TenantNotManagedError();
     }
+  }
+
+  /**
+   * El rol con que la persona opera sobre `tenantId`: el de más rango entre sus memberships ACTIVAS
+   * en ese nodo o en un ancestro y sus roles de plataforma. La misma lectura que
+   * `MemberDetailService.roleOn` al cerrar una sesión desde la ficha, para que las dos puertas
+   * midan el rango igual.
+   *
+   * Con la PERSONA en `app.current_user_id` (policy memberships_self): con el actor, la RLS sólo
+   * mostraría las de su subárbol, y un consolidator_admin que opera en una agencia parecería no
+   * tener rol ahí. Sólo lee.
+   */
+  private async roleOn(targetUserId: string, tenantId: string): Promise<Role | undefined> {
+    const rows = await this.db.withRequestContext({ userId: targetUserId }, (trx) =>
+      trx
+        .selectFrom('memberships as m')
+        .innerJoin('tenants as mt', 'mt.id', 'm.tenant_id')
+        .select('m.role')
+        .where('m.user_id', '=', targetUserId)
+        .where('m.status', '=', 'active')
+        .where((eb) =>
+          eb.or([
+            eb('m.role', 'in', [...PLATFORM_ROLES]),
+            sql<boolean>`mt.path OPERATOR(public.@>) (SELECT st.path FROM tenants st WHERE st.id = ${tenantId}::uuid)`,
+          ]),
+        )
+        .execute(),
+    );
+    return highestRole(rows.map((r) => r.role));
   }
 
   private async readView(trx: Transaction<DB>, tenantId: string): Promise<SeatsView> {

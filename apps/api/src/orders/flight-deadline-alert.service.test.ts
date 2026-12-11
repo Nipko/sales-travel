@@ -67,7 +67,8 @@ function banco(
     /** `false`: otra corrida lo tiene; un número: los correos de ese aviso que ya fallaron. */
     claim?: (orderId: string) => boolean | number | Error;
     recipient?: DeadlineAlertRecipient | Error;
-    send?: boolean | Error;
+    /** `'unknown'`: el SMTP no confirmó a tiempo con el mensaje ya en camino. */
+    send?: boolean | 'unknown' | Error;
     release?: Error;
     settle?: Error;
   } = {},
@@ -124,13 +125,14 @@ function banco(
   const sendToTenant = vi.fn((_tenantId: string | null, msg: MailMessage) => {
     const outcome = opts.send ?? true;
     if (outcome instanceof Error) return Promise.reject(outcome);
+    if (outcome === 'unknown') return Promise.resolve('unknown');
     if (outcome) mails.push(msg);
-    return Promise.resolve(outcome);
+    return Promise.resolve(outcome ? 'sent' : 'failed');
   });
   const service = new FlightDeadlineAlertService(
     store as unknown as FlightDeadlineAlertStore,
     audit.asService(),
-    { sendToTenant } as unknown as MailerService,
+    { sendToTenantOutcome: sendToTenant } as unknown as MailerService,
     { resolve: () => Promise.resolve(null) } as unknown as BrandingService,
   );
   return { service, audit, claims, released, settled, mails, store, sendToTenant };
@@ -334,6 +336,18 @@ describe('FlightDeadlineAlertService.sweepTenant', () => {
       expect(b.store.settle, JSON.stringify(opts)).not.toHaveBeenCalled();
       expect(b.audit.events, JSON.stringify(opts)).toEqual([]);
     }
+  });
+
+  it('un correo sin confirmar (el SMTP no contestó con el mensaje en camino) se cierra sin reintento', async () => {
+    const b = banco([orden()], { send: 'unknown' });
+    const report = await b.service.sweepTenant(TENANT, AHORA);
+    expect(report).toMatchObject({ claimed: 1, mailed: 1, unmailed: 0, retrying: 0 });
+    expect(b.released).toEqual([]);
+    expect(b.settled.map((s) => s.failed)).toEqual([false]);
+    expect(b.audit.first(ORDER_EVENTS.ticketingDeadlineApproaching)?.payload).toMatchObject({
+      outcome: 'mail-unconfirmed',
+      attempts: 1,
+    });
   });
 
   it('el último intento fallido cierra el aviso sin correo, con su evento', async () => {

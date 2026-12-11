@@ -378,7 +378,12 @@ export class NetworkService {
     );
   }
 
-  /** Subárbol de tenants que el usuario administra (su red). Superadmin ve todos. */
+  /**
+   * Subárbol de tenants que el usuario administra (su red). Superadmin ve todos.
+   *
+   * Como canManageTenant y roleOver, una membership en un nodo suspendido (o bajo uno suspendido)
+   * no da red: el listado no puede mostrar nodos que después cada acción le niega.
+   */
   async listNetwork(userId: string): Promise<NetworkTenant[]> {
     const superadmin = await this.isSuperadmin(userId);
     return this.db.withRequestContext({ userId }, async (trx) => {
@@ -397,6 +402,11 @@ export class NetworkService {
                               AND m.role = ANY(${[...AGENCY_ADMIN_ROLES]}::text[])
             JOIN tenants admin_t ON admin_t.id = m.tenant_id
             WHERE admin_t.path OPERATOR(public.@>) t.path
+              AND NOT EXISTS (
+                SELECT 1 FROM tenants anc
+                WHERE anc.path OPERATOR(public.@>) admin_t.path
+                  AND anc.status <> 'active'
+              )
             ORDER BY depth, t.name
           `.execute(trx);
 

@@ -2766,22 +2766,37 @@ export class OrdersService {
 
     // La reserva del proveedor manda sobre lo que creíamos: si la relectura dice que no existe,
     // dejarla en `confirmed` es sostener una reserva que no está.
+    // Sólo sobre la `confirmed` que se leyó y sin una operación en curso: mientras el proveedor
+    // contestaba, el vendedor pudo cancelar (por eso «no existe») o emitir, y bajarla a `pending`
+    // revivía una cancelada o devolvía a `held` la retención de una emitida.
     if (!view.found && order.status === 'confirmed') {
-      await this.audit.emit({
-        eventType: ORDER_EVENTS.escalated,
-        tenantId,
-        actorUserId,
-        aggregateType: 'order',
-        aggregateId: orderId,
-        payload: { provider: order.provider, reason: 'verified-not-found' },
-      });
-      await this.db.withTenant(tenantId, async (trx) => {
-        await trx
+      const moved = await this.db.withTenant(tenantId, async (trx) => {
+        const inFlight = await trx
+          .selectFrom('order_operations')
+          .select('id')
+          .where('order_id', '=', orderId)
+          .where('status', '=', 'pending')
+          .executeTakeFirst();
+        if (inFlight) return false;
+        const row = await trx
           .updateTable('orders')
           .set({ status: 'pending' as OrderStatus })
           .where('id', '=', orderId)
-          .execute();
+          .where('status', '=', 'confirmed')
+          .returning('id')
+          .executeTakeFirst();
+        return row !== undefined;
       });
+      if (moved) {
+        await this.audit.emit({
+          eventType: ORDER_EVENTS.escalated,
+          tenantId,
+          actorUserId,
+          aggregateType: 'order',
+          aggregateId: orderId,
+          payload: { provider: order.provider, reason: 'verified-not-found' },
+        });
+      }
     }
   }
 
@@ -3140,6 +3155,18 @@ export class OrdersService {
     return result;
   }
 
+  /**
+   * Paga una reserva aérea ya hecha (LATAM: efectivo, GOV o tarjeta).
+   *
+   * El monto y la moneda los pone el servidor, nunca el navegador: es el total del PROVEEDOR que la
+   * orden guardó (`selected_offer.total`), en unidades mayores. El panel mandaba `total_amount`
+   * —en centavos y con los márgenes de la red— y LATAM recibía 100 veces el precio de venta.
+   *
+   * Un pago que no contesta (timeout, 5xx) puede haberse cobrado: queda registrado `UNVERIFIED` y
+   * bloquea otro intento por PAY_IN_DOUBT_MINUTES, igual que un pago que LATAM deja «en proceso».
+   * El `pending` dura sólo lo que dura la llamada: los barridos leen `pending` como operación en
+   * curso, y un pago dudoso no debe frenar la relectura que justamente dice si se cobró.
+   */
   async payOrder(
     tenantId: string,
     id: string,
@@ -3152,33 +3179,52 @@ export class OrdersService {
       phone: '',
     };
     const passengers = (row.passengers as { paxId: string; paxType: string }[]) ?? [];
+    const due = providerAmountDue(row.selected_offer);
+    if (!due) {
+      throw new BadRequestException(
+        'La reserva no guarda el precio del proveedor, así que no se puede pagar desde aquí. Actualiza la reserva o págala con el enlace de pago.',
+      );
+    }
 
     const { adapter } = await this.flightProviderForOrder(tenantId, row);
+    const operationId = await this.claimPayment(tenantId, id, actorUserId);
     let result: OrderPayResult;
     try {
       result = await adapter.payOrder(
-        { orderId: row.provider_order_id!, payment, contactInfo, passengers },
+        {
+          orderId: row.provider_order_id!,
+          payment: { ...payment, amount: due.amount, currency: due.currency },
+          contactInfo,
+          passengers,
+        },
         { tenantId },
       );
     } catch (err) {
-      await this.logOperation(tenantId, id, 'pay', 'failed', (err as Error).message, actorUserId);
-      throw err;
+      const sent = (err as { sentToProvider?: unknown }).sentToProvider !== false;
+      await this.settlePayment(
+        tenantId,
+        operationId,
+        'failed',
+        (err as Error).message,
+        sent ? 'UNVERIFIED' : 'NOT_SENT',
+      );
+      if (!sent) throw err;
+      throw new ConflictException(PAY_IN_DOUBT_MESSAGE);
     }
-    await this.logOperation(
+
+    const inProcess = result.success && !PAY_RESULT_STATUSES.includes(result.status as OrderStatus);
+    await this.settlePayment(
       tenantId,
-      id,
-      'pay',
+      operationId,
       result.success ? 'success' : 'failed',
       result.success ? null : (result.error ?? 'pago rechazado'),
-      actorUserId,
+      !result.success ? 'REJECTED' : inProcess ? 'IN_PROCESS' : 'PAID',
     );
 
-    if (result.success) {
+    if (result.success && !inProcess) {
       // Sólo un estado de la plataforma entra en `orders.status`. El de LATAM llegaba tal cual
       // (`CLOSED`) y una orden emitida quedaba, para todo lo demás, «sin emitir».
-      const status: OrderStatus = PAY_RESULT_STATUSES.includes(result.status as OrderStatus)
-        ? (result.status as OrderStatus)
-        : 'confirmed';
+      const status = result.status as OrderStatus;
       await this.db.withTenant(tenantId, async (trx) => {
         // Sólo sobre la confirmada que se pagó: nunca revive una cancelada ni baja una emitida.
         await trx
@@ -3192,4 +3238,125 @@ export class OrdersService {
 
     return result;
   }
+
+  /**
+   * Reserva el intento de pago: un `pending` que nadie más puede abrir. Uno reciente sin confirmar
+   * (o «en proceso») bloquea: otro clic, u otra pestaña, cobraría dos veces. Uno viejo se da por
+   * vencido para que la reserva no quede sin poder pagarse para siempre.
+   */
+  private async claimPayment(
+    tenantId: string,
+    orderId: string,
+    actorUserId?: string,
+  ): Promise<string> {
+    return this.db.withTenant(tenantId, async (trx) => {
+      const previous = await trx
+        .selectFrom('order_operations')
+        .select(['id', 'status', 'result', 'created_at'])
+        .where('order_id', '=', orderId)
+        .where('type', '=', 'pay')
+        .orderBy('created_at', 'desc')
+        .limit(1)
+        .executeTakeFirst();
+      if (previous) {
+        const ageMs = Date.now() - new Date(previous.created_at as unknown as Date).getTime();
+        const recent = ageMs < PAY_IN_DOUBT_MINUTES * 60_000;
+        const outcome = payOutcomeOf(previous.result);
+        if (recent && (previous.status === 'pending' || PAY_IN_DOUBT.has(outcome))) {
+          throw new ConflictException(PAY_IN_DOUBT_MESSAGE);
+        }
+        if (previous.status === 'pending') {
+          // Un intento que murió a mitad de la llamada (el proceso se reinició): no bloquea para
+          // siempre ni frena los barridos que leen `pending` como «operación en curso».
+          await trx
+            .updateTable('order_operations')
+            .set({
+              status: 'failed',
+              last_error: 'pago sin respuesta, vencido',
+              result: JSON.stringify({ status: 'failed', outcome: 'UNVERIFIED' }),
+            })
+            .where('id', '=', previous.id)
+            .where('status', '=', 'pending')
+            .execute();
+        }
+      }
+      try {
+        const op = await trx
+          .insertInto('order_operations')
+          .values({
+            tenant_id: tenantId,
+            order_id: orderId,
+            type: 'pay',
+            status: 'pending',
+            last_error: null,
+            result: JSON.stringify({ status: 'pending' }),
+            actor_user_id: actorUserId ?? null,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow();
+        return op.id;
+      } catch (error) {
+        if ((error as { code?: string }).code === '23505') {
+          throw new ConflictException(PAY_IN_DOUBT_MESSAGE);
+        }
+        throw error;
+      }
+    });
+  }
+
+  private async settlePayment(
+    tenantId: string,
+    operationId: string,
+    status: OrderOperationStatus,
+    lastError: string | null,
+    outcome: 'PAID' | 'IN_PROCESS' | 'REJECTED' | 'UNVERIFIED' | 'NOT_SENT',
+  ): Promise<void> {
+    await this.db.withTenant(tenantId, async (trx) => {
+      await trx
+        .updateTable('order_operations')
+        .set({ status, last_error: lastError, result: JSON.stringify({ status, outcome }) })
+        .where('id', '=', operationId)
+        .execute();
+    });
+  }
+}
+
+/** Resultados de un pago que pudo cobrarse o se está cobrando: bloquean otro intento un rato. */
+const PAY_IN_DOUBT: ReadonlySet<string> = new Set(['UNVERIFIED', 'IN_PROCESS']);
+
+function payOutcomeOf(result: unknown): string {
+  const parsed: unknown =
+    typeof result === 'string'
+      ? (() => {
+          try {
+            return JSON.parse(result) as unknown;
+          } catch {
+            return null;
+          }
+        })()
+      : result;
+  const outcome = (parsed as { outcome?: unknown } | null)?.outcome;
+  return typeof outcome === 'string' ? outcome : '';
+}
+
+/** Cuánto bloquea un pago sin confirmar antes de dejar intentar otra vez. */
+export const PAY_IN_DOUBT_MINUTES = 15;
+
+export const PAY_IN_DOUBT_MESSAGE =
+  'Hay un pago de esta reserva que el proveedor todavía no confirma y puede haberse cobrado. Actualiza la reserva en unos minutos para ver si quedó pagada antes de intentar otra vez.';
+
+/**
+ * El total que cobra el proveedor, en unidades mayores como lo pide LATAM (`1160400.00`). Los ACL
+ * guardan centavos (`amountMinor`) para toda moneda, también COP.
+ */
+export function providerAmountDue(
+  selectedOffer: unknown,
+): { amount: number; currency: string } | null {
+  const total = (selectedOffer as { total?: { amountMinor?: unknown; currency?: unknown } } | null)
+    ?.total;
+  const minor = total?.amountMinor;
+  const currency = total?.currency;
+  if (typeof minor !== 'number' || !Number.isInteger(minor) || minor <= 0) return null;
+  if (typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) return null;
+  return { amount: Number((minor / 100).toFixed(2)), currency };
 }

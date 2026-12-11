@@ -92,7 +92,12 @@ describe('deliverMail: plazos acotados', () => {
 
     const { value, ms } = await timed(() => deliverMail(specFor(port), message, timeouts));
 
-    expect(value).toEqual({ ok: false, reason: 'Greeting never received', timedOut: true });
+    expect(value).toEqual({
+      ok: false,
+      reason: 'Greeting never received',
+      timedOut: true,
+      outcome: 'failed',
+    });
     expect(ms).toBeGreaterThanOrEqual(250);
     expect(ms).toBeLessThan(timeouts.sendTimeoutMs);
   });
@@ -109,7 +114,12 @@ describe('deliverMail: plazos acotados', () => {
 
     const { value, ms } = await timed(() => deliverMail(specFor(port), message, timeouts));
 
-    expect(value).toEqual({ ok: false, reason: 'sin respuesta en 600 ms', timedOut: true });
+    expect(value).toEqual({
+      ok: false,
+      reason: 'sin respuesta en 600 ms',
+      timedOut: true,
+      outcome: 'unknown',
+    });
     expect(ms).toBeGreaterThanOrEqual(550);
     expect(ms).toBeLessThan(1_500);
   });
@@ -127,6 +137,7 @@ describe('deliverMail: plazos acotados', () => {
 
     expect(value.ok).toBe(false);
     expect(value.ok === false && value.timedOut).toBe(false);
+    expect(value.ok === false && value.outcome).toBe('failed');
   });
 });
 
@@ -167,7 +178,7 @@ describe('MailerService con un SMTP colgado', () => {
     expect(error).not.toHaveBeenCalled();
     const lines = warn.mock.calls.map((call) => String(call[0]));
     expect(lines).toEqual([
-      'mail.send.timed_out tenant=t-1 error="Greeting never received" budgetMs=2000',
+      'mail.send.timed_out tenant=t-1 error="Greeting never received" budgetMs=2000 outcome=failed',
     ]);
     expect(lines.join('\n')).not.toContain(RECIPIENT);
   });
@@ -181,6 +192,26 @@ describe('MailerService con un SMTP colgado', () => {
 
     expect(value).toBe(false);
     expect(ms).toBeLessThan(1_500);
+  });
+
+  it('sendToTenantOutcome distingue el corte con el envío en curso del fallo seguro', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    const colgado = await server(dripAfterGreeting);
+    vi.stubEnv('MAIL_SEND_TIMEOUT_MS', '500');
+    expect(await mailer({ port: colgado.port }).sendToTenantOutcome('t-2', message)).toBe(
+      'unknown',
+    );
+
+    const mudo = await server();
+    vi.stubEnv('MAIL_GREETING_TIMEOUT_MS', '300');
+    vi.stubEnv('MAIL_SEND_TIMEOUT_MS', '2000');
+    expect(await mailer({ port: mudo.port }).sendToTenantOutcome('t-2', message)).toBe('failed');
+  });
+
+  it('sendToTenantOutcome sin ningún correo configurado dice no-transport', async () => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    for (const k of ['MAIL_HOST', 'MAIL_USER', 'MAIL_PASS']) vi.stubEnv(k, '');
+    expect(await mailer().sendToTenantOutcome('t-3', message)).toBe('no-transport');
   });
 
   it('la prueba de correo dice que el servidor no respondió a tiempo', async () => {

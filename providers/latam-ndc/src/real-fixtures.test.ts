@@ -58,7 +58,7 @@ describe('LATAM NDC con respuestas reales del sandbox (LAT-08)', () => {
   });
 
   it('OrderCreate: reserva confirmada con localizador, sin incidencias', () => {
-    const created = mapOrderCreateResponse(leer('03-order-create-200.xml'));
+    const created = mapOrderCreateResponse(leer('03-order-create-200.xml'), 200);
     expect(created.outcome).toBe('CONFIRMED');
     expect(created.orderId).toBeTruthy();
     // `pnr` lleva el OrderID a propósito (la llave de la postventa); el localizador de 6 letras
@@ -68,7 +68,7 @@ describe('LATAM NDC con respuestas reales del sandbox (LAT-08)', () => {
   });
 
   it('OrderRetrieve: la misma orden, confirmada', () => {
-    const created = mapOrderCreateResponse(leer('03-order-create-200.xml'));
+    const created = mapOrderCreateResponse(leer('03-order-create-200.xml'), 200);
     const view = mapOrderRetrieveResponse(leer('04-order-retrieve-200.xml'));
     expect(view.found).toBe(true);
     expect(view.status).toBe('confirmed');
@@ -79,11 +79,17 @@ describe('LATAM NDC con respuestas reales del sandbox (LAT-08)', () => {
   });
 
   it('cancelación BNPL: éxito', () => {
-    expect(mapOrderCancelResponse(leer('05-order-cancel-bnpl-200.xml')).success).toBe(true);
+    expect(
+      mapOrderCancelResponse(
+        leer('05-order-cancel-bnpl-200.xml'),
+        200,
+        '/ndc/v192/order/cancel/bnpl',
+      ).success,
+    ).toBe(true);
   });
 
   it('un rechazo real de la creación (400112020) sale como FAILED con su código', () => {
-    const r = mapOrderCreateResponse(leer('90-order-create-400-pax-id.xml'));
+    const r = mapOrderCreateResponse(leer('90-order-create-400-pax-id.xml'), 400);
     expect(r.outcome).toBe('FAILED');
     expect(r.issues.map((i) => i.type)).toContain('400112020');
   });

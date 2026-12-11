@@ -171,8 +171,8 @@ describe('PostSaleQueueService — lo que recibe BullMQ', () => {
     ).resolves.toBe(true);
 
     expect(cola.llamadas[0]?.opts?.delay).toBe(120_000);
-    // La lectura de cierre no lleva jobId: BullMQ asigna uno por job.
-    expect(cola.llamadas[0]?.opts).not.toHaveProperty('jobId');
+    // Una lectura de cierre por orden: encolarla otra vez es el mismo job.
+    expect(cola.llamadas[0]?.opts?.jobId).toBe(`verify-creation:${ORDEN}:creation`);
   });
 
   it('sin `delayMs` no manda `delay`: el job corre en cuanto haya worker', async () => {

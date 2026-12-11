@@ -338,6 +338,14 @@ d('Reportes de ventas (orders como app_user)', () => {
       expect(other.deadlines.within24h).toBe(1);
       expect(other.pendingOrders.count).toBe(0);
       expect(other.quotationsExpiring.count).toBe(0);
+
+      // Muchos vencidos viejos no esconden el próximo plazo ni recortan los contadores.
+      for (let i = 1; i <= 8; i += 1)
+        await flight(agencyD, otra, 'confirmed', `-${String(i)} days`);
+      const crowded = await service.getOperations(agencyD);
+      expect(crowded.deadlines).toMatchObject({ overdue: 8, within24h: 1, later: 0 });
+      expect(crowded.deadlines.items).toHaveLength(5);
+      expect(crowded.deadlines.items.some((d) => !d.overdue)).toBe(true);
     } finally {
       await admin.query('DELETE FROM quotations WHERE tenant_id = ANY($1::uuid[])', [
         [agencyC, agencyD],

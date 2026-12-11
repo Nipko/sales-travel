@@ -66,13 +66,15 @@ export async function assertCrmReferences(
 }
 
 /**
- * Un vendedor sólo se asigna a sí mismo o deja la oportunidad en la cola: la RLS de 0031 rechaza el
- * resto, y sin esta comprobación el rechazo salía como 500. Asignar a otro es de un admin del nodo.
+ * Un vendedor sólo se asigna a sí mismo o deja la oportunidad (o la tarea) en la cola: la RLS de
+ * 0031 y 0034 rechaza el resto, y sin esta comprobación el rechazo salía como 500. Asignar a otro
+ * es de un admin del nodo.
  */
 export async function assertCanAssign(
   trx: Transaction<DB>,
   actorUserId: string | undefined,
   assignedUserId: string | null | undefined,
+  subject: 'oportunidades' | 'tareas' = 'oportunidades',
 ): Promise<void> {
   if (!assignedUserId || assignedUserId === actorUserId) return;
   const { rows } = await sql<{ admin: boolean }>`
@@ -81,7 +83,7 @@ export async function assertCanAssign(
   if (rows[0]?.admin === true) return;
   throw new ForbiddenException({
     error: 'Forbidden',
-    message: 'Sólo un administrador de la agencia asigna oportunidades a otra persona.',
+    message: `Sólo un administrador de la agencia asigna ${subject} a otra persona.`,
     reason: 'CRM_ASSIGN_REQUIRES_ADMIN',
   });
 }

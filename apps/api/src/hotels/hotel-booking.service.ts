@@ -23,7 +23,7 @@ import {
 import { ORDER_EVENTS } from '../orders/order-events.js';
 import type { OrderRow } from '../orders/orders.service.js';
 import { PortfoliosService } from '../portfolios/portfolios.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PricingService, rulesForCurrency } from '../pricing/pricing.service.js';
 import { withProviderPayloadScope } from '../provider-payloads/provider-payload-scope.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
 import {
@@ -700,7 +700,13 @@ export class HotelBookingService {
       throw err;
     }
 
-    const rules = await this.pricing.getApplicableRules(tenantId, 'hotels');
+    // Un fijo sólo se suma en su propia moneda (0111): el de un consolidador en COP no cae en
+    // una tarifa en PEN.
+    const rules = rulesForCurrency(
+      await this.pricing.getApplicableRules(tenantId, 'hotels'),
+      found.result.roompack.price.total.currency,
+      undefined,
+    );
     const priced = priceRoompack(found.result.roompack, rules, tenantId);
     const rate: RevalidatedRate = {
       found,

@@ -623,9 +623,9 @@ d('aviso del plazo de emisión (0084) contra Postgres', () => {
         store,
         new AuditService(database),
         {
-          sendToTenant: (_t: string | null, msg: MailMessage) => {
+          sendToTenantOutcome: (_t: string | null, msg: MailMessage) => {
             mails.push(msg);
-            return Promise.resolve(true);
+            return Promise.resolve('sent');
           },
         } as unknown as MailerService,
         { resolve: () => Promise.resolve(null) } as unknown as BrandingService,
@@ -684,11 +684,11 @@ d('aviso del plazo de emisión (0084) contra Postgres', () => {
       store,
       new AuditService(database),
       {
-        sendToTenant: (_t: string | null, msg: MailMessage) => {
+        sendToTenantOutcome: (_t: string | null, msg: MailMessage) => {
           smtp.intentos += 1;
-          if (!smtp.arriba) return Promise.resolve(false);
+          if (!smtp.arriba) return Promise.resolve('failed');
           mails.push(msg);
-          return Promise.resolve(true);
+          return Promise.resolve('sent');
         },
       } as unknown as MailerService,
       { resolve: () => Promise.resolve(null) } as unknown as BrandingService,

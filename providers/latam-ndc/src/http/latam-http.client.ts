@@ -17,6 +17,12 @@ export interface LatamRequestOptions {
 export interface LatamResponse<T> {
   data: T;
   trackId: string;
+  /**
+   * Status HTTP real. Los mappers de escrituras lo necesitan: un `<Error>` en un 4xx es LATAM
+   * diciendo que no, y el mismo `<Error>` en un 5xx puede venir de un motor que falló DESPUÉS de
+   * escribir.
+   */
+  status: number;
 }
 
 const xmlParser = new XMLParser({
@@ -41,8 +47,15 @@ export const LATAM_DEFAULT_TIMEOUT_MS = 30_000;
  */
 export const LATAM_ORDER_CREATE_TIMEOUT_MS = 75_000;
 
+/**
+ * El pago (`/order/change/payment`) recibe el mismo margen que la creación: también es una
+ * escritura cuya respuesta tardía deja el desenlace en duda, y cortarlo a los 30 s convertía un
+ * pago lento en «no sabemos si se cobró».
+ */
+const LONG_WRITE_PATH = /\/order\/(?:create|change\/payment)$/;
+
 export function timeoutFor(path: string): number {
-  return /\/order\/create$/.test(path) ? LATAM_ORDER_CREATE_TIMEOUT_MS : LATAM_DEFAULT_TIMEOUT_MS;
+  return LONG_WRITE_PATH.test(path) ? LATAM_ORDER_CREATE_TIMEOUT_MS : LATAM_DEFAULT_TIMEOUT_MS;
 }
 
 export function parseLatamXml<T = unknown>(xml: string): T {
@@ -84,7 +97,10 @@ export class LatamHttpClient {
     opts: LatamRequestOptions = {},
   ): Promise<LatamResponse<T>> {
     if (!this.cfg.apiKey || !this.cfg.country || !this.cfg.agencyName) {
-      throw new LatamApiError(401, 'apiKey, country, agencyName required', path);
+      // Nada salió todavía: la marca evita que OrderCreate deje la orden por conciliar.
+      throw new LatamApiError(401, 'apiKey, country, agencyName required', path, {
+        sentToProvider: false,
+      });
     }
 
     const token = await this.tokens.getToken();
@@ -160,6 +176,6 @@ export class LatamHttpClient {
     if (!res.ok && !hasNdcRoot(data)) {
       throw new LatamApiError(res.status, 'respuesta sin mensaje NDC', path);
     }
-    return { data, trackId };
+    return { data, trackId, status: res.status };
   }
 }

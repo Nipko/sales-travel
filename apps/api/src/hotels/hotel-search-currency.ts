@@ -113,12 +113,22 @@ export function resolveHotelSearchCurrency(
  * @throws HotelSearchCurrencyMarkupError si hay un fijo y la moneda no es la de la agencia.
  */
 export function assertRulesPriceIn(
-  rules: readonly Pick<ApplicableRule, 'ruleType' | 'valueMinor'>[],
+  rules: readonly Pick<ApplicableRule, 'ruleType' | 'valueMinor' | 'currency'>[],
   currency: string,
   tenantCurrency: string,
 ): void {
   if (currency === tenantCurrency) return;
-  if (rules.some((r) => r.ruleType !== 'percentage' && r.valueMinor !== 0)) {
+  // Se mira la lista SIN filtrar: un fijo en la moneda de la agencia no se suma a otra, y
+  // descartarlo en silencio dejaría a la agencia sin su margen. El de un ancestro en una tercera
+  // moneda (0111) no bloquea: se deja fuera del precio, como en vuelos. Sin moneda, es de la agencia.
+  if (
+    rules.some(
+      (r) =>
+        r.ruleType !== 'percentage' &&
+        r.valueMinor !== 0 &&
+        (r.currency ?? tenantCurrency) === tenantCurrency,
+    )
+  ) {
     throw new HotelSearchCurrencyMarkupError(currency, tenantCurrency);
   }
 }
