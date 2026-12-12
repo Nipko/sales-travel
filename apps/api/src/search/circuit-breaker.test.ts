@@ -130,6 +130,45 @@ describe('CircuitBreakerService', () => {
       );
       expect(run).not.toHaveBeenCalled();
     });
+
+    it('con la sonda en vuelo, las llamadas concurrentes se rechazan sin salir al proveedor', async () => {
+      await abrirCircuito(breaker, 'prov-a');
+      vi.advanceTimersByTime(OPEN_MS);
+
+      let soltar!: (v: string) => void;
+      const sonda = breaker.execute(
+        'prov-a',
+        () => new Promise<string>((resolve) => (soltar = resolve)),
+      );
+      const otra = vi.fn(() => Promise.resolve('ok'));
+      const rechazo = await breaker.execute('prov-a', otra).catch((e: unknown) => e);
+      expect(rechazo).toBeInstanceOf(BreakerRejectionError);
+      expect((rechazo as BreakerRejectionError).reason).toBe('provider-circuit');
+      // Tampoco una pasiva: mientras la sonda no vuelve, el proveedor sigue en duda.
+      await expect(breaker.execute('prov-a', otra, { passive: true })).rejects.toBeInstanceOf(
+        BreakerRejectionError,
+      );
+      expect(otra).not.toHaveBeenCalled();
+
+      soltar('vivo');
+      await expect(sonda).resolves.toBe('vivo');
+      await expect(breaker.execute('prov-a', otra)).resolves.toBe('ok');
+    });
+
+    it('una sonda cuyo fallo no cuenta libera el paso a la siguiente sonda', async () => {
+      await abrirCircuito(breaker, 'prov-a');
+      vi.advanceTimersByTime(OPEN_MS);
+
+      const negocio = Object.assign(new Error('fecha pasada'), {
+        failure: { circuit: 'IGNORE', kind: 'business' },
+      });
+      await expect(breaker.execute('prov-a', () => Promise.reject(negocio))).rejects.toBe(negocio);
+      expect(breaker.snapshot()['prov-a']?.state).toBe('half-open');
+
+      const siguiente = vi.fn(() => Promise.resolve('ok'));
+      await expect(breaker.execute('prov-a', siguiente)).resolves.toBe('ok');
+      expect(breaker.snapshot()['prov-a']?.state).toBe('closed');
+    });
   });
 
   describe('kill-switch PROVIDERS_DISABLED', () => {

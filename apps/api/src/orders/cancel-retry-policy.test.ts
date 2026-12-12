@@ -1,4 +1,8 @@
 import { Logger } from '@nestjs/common';
+import {
+  DespegarCancelNotAllowedError,
+  DespegarReservationNotFoundError,
+} from '@sales-travel/despegar-hotels';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BreakerRejectionError, CircuitBreakerService } from '../search/circuit-breaker.service.js';
 import {
@@ -110,6 +114,81 @@ describe('classifyCancelThrownFailure', () => {
       typedError('TravelportCancelOutcomeUnknownError', { path: 'documents/void' }),
     );
     expect(policy).toMatchObject({ outcome: 'UNVERIFIED', retryable: false });
+  });
+
+  it('Despegar: un 5xx o timeout del POST /reservations/{id}/cancels queda UNVERIFIED', () => {
+    // Con `cancel(?:booking)?` el plural no coincidía: el 5xx pasaba por `pre-write-transient` y la
+    // orden volvía a confirmada aunque Despegar pudo haber cancelado.
+    for (const status of [0, 502, 504]) {
+      expect(
+        classifyCancelThrownFailure(
+          typedError('DespegarApiError', { path: '/reservations/PRD-123/cancels', status }),
+        ),
+      ).toEqual({
+        outcome: 'UNVERIFIED',
+        retryable: false,
+        reconciliationRequired: true,
+        reason: 'write-unverified',
+      });
+    }
+    expect(
+      classifyCancelThrownFailure(
+        typedError('DespegarApiError', { path: '/reservations/PRD-123/cancels?x=1', status: 503 }),
+      ).outcome,
+    ).toBe('UNVERIFIED');
+  });
+
+  it('Despegar: los pasos 1 y 2 (allowance, quote) son lecturas previas y sí se reintentan', () => {
+    for (const path of ['/reservations/PRD-123/cancels/allowance', '/reservations/cancels/quote']) {
+      expect(
+        classifyCancelThrownFailure(typedError('DespegarApiError', { path, status: 503 })),
+      ).toEqual({
+        outcome: 'FAILED',
+        retryable: true,
+        reconciliationRequired: false,
+        reason: 'pre-write-transient',
+      });
+    }
+  });
+
+  it('las rutas de write de los demás proveedores siguen coincidiendo', () => {
+    for (const path of [
+      '/v1/trip/orders/cancelBooking',
+      '/Cancel',
+      '/cancel',
+      'cancel',
+      '/booking/cancel/bnpl',
+      '/cancel?id=1',
+    ]) {
+      expect(
+        classifyCancelThrownFailure(typedError('ProvApiError', { path, status: 503 })).outcome,
+      ).toBe('UNVERIFIED');
+    }
+  });
+
+  it('Despegar: el «no se puede cancelar» del paso 1 y la reserva sin producto no se concilian', () => {
+    // Fallan antes del write: antes caían al final (UNVERIFIED) y escalaban una cancelación que
+    // nunca salió.
+    expect(
+      classifyCancelThrownFailure(
+        new DespegarCancelNotAllowedError({
+          productId: 'p-1',
+          allowance: 'DISALLOWED',
+          disallowedReason: 'INVALID_MINIMUM_HOURS',
+        }),
+      ),
+    ).toEqual({
+      outcome: 'FAILED',
+      retryable: false,
+      reconciliationRequired: false,
+      reason: 'provider-rejected',
+    });
+    expect(classifyCancelThrownFailure(new DespegarReservationNotFoundError())).toEqual({
+      outcome: 'FAILED',
+      retryable: false,
+      reconciliationRequired: false,
+      reason: 'deterministic',
+    });
   });
 
   it('no adivina con un error desconocido: exige conciliación', () => {

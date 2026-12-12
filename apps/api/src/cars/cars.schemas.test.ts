@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CancelBodySchema,
   CarSearchInputSchema,
@@ -38,7 +38,7 @@ const validConfirm = {
   dropOffHour: '1200',
   firstName: 'Ada',
   lastName: 'Lovelace',
-  age: 1 as const,
+  age: 30 as const,
   email: 'ada@example.com',
   realBase: 118.0,
   realTax: 20.0,
@@ -406,6 +406,13 @@ describe('RateDetailQuerySchema', () => {
 // ───────────────────────── ConfirmInputSchema ─────────────────────────
 
 describe('ConfirmInputSchema', () => {
+  // Las fechas del fixture son de julio de 2026: el reloj se fija antes para que sigan en el futuro.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-06-01T12:00:00Z'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('aplica defaults pickUpAddress="NA" y dropOffAddress="NA"', () => {
     const parsed = ConfirmInputSchema.parse(validConfirm);
     expect(parsed.pickUpAddress).toBe('NA');
@@ -455,7 +462,7 @@ describe('ConfirmInputSchema', () => {
     expect(ConfirmInputSchema.safeParse({ ...validConfirm, total: 'abc' }).success).toBe(false);
   });
 
-  // age = edad LITERAL del conductor (1..99); el API real espera la edad real, no un código.
+  // age = edad LITERAL del conductor (18..99, el mínimo del panel); no un código 1/2/3.
   it.each([18, 27, 30, 99])('acepta edad literal %s', (age) => {
     expect(ConfirmInputSchema.parse({ ...validConfirm, age }).age).toBe(age);
   });
@@ -464,7 +471,7 @@ describe('ConfirmInputSchema', () => {
     expect(ConfirmInputSchema.parse({ ...validConfirm, age: '27' }).age).toBe(27);
   });
 
-  it.each([0, -1, 100, 'abc'])('rechaza age inválida: %s', (age) => {
+  it.each([0, -1, 1, 3, 17, 100, 'abc'])('rechaza age inválida: %s', (age) => {
     expect(ConfirmInputSchema.safeParse({ ...validConfirm, age }).success).toBe(false);
   });
 
@@ -535,6 +542,43 @@ describe('ConfirmInputSchema', () => {
 
   it('acepta onHold booleano opcional', () => {
     expect(ConfirmInputSchema.parse({ ...validConfirm, onHold: true }).onHold).toBe(true);
+  });
+
+  const issuesOf = (input: unknown) => {
+    const r = ConfirmInputSchema.safeParse(input);
+    return r.success ? [] : r.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
+  };
+
+  it('la devolución tiene que ser después de la recogida', () => {
+    expect(issuesOf({ ...validConfirm, dropOffDate: '2026-06-30' })).toContain(
+      'dropOffDate: La devolución tiene que ser después de la recogida.',
+    );
+    expect(issuesOf({ ...validConfirm, dropOffDate: '2026-07-01', dropOffHour: '1200' })).toContain(
+      'dropOffDate: La devolución tiene que ser después de la recogida.',
+    );
+    expect(issuesOf({ ...validConfirm, dropOffDate: '2026-07-01', dropOffHour: '1300' })).toEqual(
+      [],
+    );
+  });
+
+  it('la recogida no puede haber pasado en ningún huso', () => {
+    expect(issuesOf({ ...validConfirm, pickUpDate: '2026-05-30' })).toContain(
+      'pickUpDate: La recogida no puede ser anterior a hoy.',
+    );
+    // A las 12:00 UTC del 1 de junio en UTC−12 todavía es el 1 de junio: vale.
+    expect(
+      issuesOf({ ...validConfirm, pickUpDate: '2026-06-01', dropOffDate: '2026-06-03' }),
+    ).toEqual([]);
+  });
+
+  it('una reserva en espera pide más de 48 h hasta el retiro', () => {
+    const hold = { ...validConfirm, onHold: true, dropOffDate: '2026-06-10' };
+    expect(issuesOf({ ...hold, pickUpDate: '2026-06-02', pickUpHour: '1200' })).toContain(
+      'onHold: Una reserva en espera necesita más de 48 horas hasta el retiro. Confírmala al momento.',
+    );
+    expect(issuesOf({ ...hold, pickUpDate: '2026-06-04', pickUpHour: '1200' })).toEqual([]);
+    // Al momento sí se puede con poco margen.
+    expect(issuesOf({ ...hold, onHold: false, pickUpDate: '2026-06-02' })).toEqual([]);
   });
 
   it('rechaza campos requeridos faltantes (firstName)', () => {

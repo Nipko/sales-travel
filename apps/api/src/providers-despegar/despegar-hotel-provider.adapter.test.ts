@@ -14,6 +14,7 @@ import {
 } from '@sales-travel/despegar-hotels';
 import type { HotelBookRequest, SearchContext } from '@sales-travel/domain';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { classifyCancelThrownFailure } from '../orders/cancel-retry-policy.js';
 import {
   supportsHotelBookingByClientReference,
   supportsHotelBookingsByDate,
@@ -337,6 +338,74 @@ describe('DespegarHotelProviderAdapter — tarifas de un hotel', () => {
     const { roompacks } = await pareja().neutral.getHotelRates(consulta, CTX);
 
     expect(roompacks.map((p) => p.provider.raw)).toEqual([undefined, undefined]);
+  });
+});
+
+describe('DespegarHotelProviderAdapter — lo que se paga en el hotel', () => {
+  const consulta = {
+    hotelId: '7',
+    checkinDate: '2026-07-01',
+    checkoutDate: '2026-07-03',
+    currency: 'USD',
+    rooms: [{ adults: 2, childrenAges: [] }],
+  };
+
+  function conPrecio(price: Record<string, unknown>) {
+    return {
+      ...DETALLE,
+      roompacks: [
+        { ...DETALLE.roompacks[0], price_detail: { currency: 'USD', total: 120, ...price } },
+      ],
+    };
+  }
+
+  it('con desglose, el total en destino no queda también en el precio: el panel lo listaba dos veces', async () => {
+    stubFetch(
+      conPrecio({
+        charge_at_destination: 8,
+        charge_at_destination_detail: [{ code: 'TT', amount: 8 }],
+      }),
+    );
+    const [pack] = (await pareja().neutral.getHotelRates(consulta, CTX)).roompacks;
+    expect(pack?.price.chargeAtDestination).toBeUndefined();
+    expect(pack?.atPropertyCharges).toEqual([
+      {
+        description: 'Cargo en destino (TT)',
+        descriptionRaw: 'TT',
+        amount: { amountMinor: 800, currency: 'USD' },
+      },
+    ]);
+  });
+
+  it('sin desglose, el total en destino es UN cargo (y los impuestos en destino ya van dentro)', async () => {
+    stubFetch(conPrecio({ charge_at_destination: 8, taxes_at_destination: 3 }));
+    const [pack] = (await pareja().neutral.getHotelRates(consulta, CTX)).roompacks;
+    expect(pack?.price.chargeAtDestination).toBeUndefined();
+    expect(pack?.atPropertyCharges).toEqual([
+      { description: 'Cargo en destino', amount: { amountMinor: 800, currency: 'USD' } },
+    ]);
+  });
+
+  it('sólo impuestos en destino: un cargo de impuestos; un total en cero no es cargo', async () => {
+    stubFetch(conPrecio({ charge_at_destination: 0, taxes_at_destination: 3 }));
+    const [pack] = (await pareja().neutral.getHotelRates(consulta, CTX)).roompacks;
+    expect(pack?.atPropertyCharges).toEqual([
+      {
+        description: 'Impuestos a pagar en el hotel',
+        amount: { amountMinor: 300, currency: 'USD' },
+      },
+    ]);
+  });
+
+  it('el listado de quien no reserva desde él conserva el total en destino, sin desglose', async () => {
+    stubFetch({ items: [conPrecio({ charge_at_destination: 8 })] });
+    const [hotel] = await pareja().neutral.searchAvailability(
+      { ...consulta, hotelIds: ['7'] },
+      CTX,
+    );
+    const pack = hotel?.roompacks[0];
+    expect(pack?.price.chargeAtDestination).toEqual({ amountMinor: 800, currency: 'USD' });
+    expect(pack?.atPropertyCharges).toBeUndefined();
   });
 });
 
@@ -732,6 +801,8 @@ describe('DespegarHotelProviderAdapter — book', () => {
     [{ status: 'SUCCESS', products: [] }, 'UNCERTAIN'],
     [{ status: 'PROCESSING', products: [] }, 'UNCERTAIN'],
     [{ status: 'ERROR', products: [] }, 'FAILED'],
+    [{}, 'UNCERTAIN'],
+    [{ reservationId: 'r-4', status: 'ON_HOLD', products: [] }, 'UNCERTAIN'],
   ])('%j → %s', async (respuesta, outcome) => {
     stubFetch(respuesta);
     const r = await pareja().neutral.book(pedidoNeutral, CTX);
@@ -831,6 +902,7 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
   it.each([
     ['PROCESSING', 'PENDING'],
     ['ERROR', 'FAILED'],
+    ['ON_HOLD', 'UNKNOWN'],
   ])('una reserva en %s se lee como %s, con su sub-estado', async (status, esperado) => {
     stubFetch({ status, sub_status: 'PRICE_JUMP' });
 
@@ -928,6 +1000,44 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
       warnings: ['cancel-manual-resolution'],
     });
     expect(r).not.toHaveProperty('refundAmount');
+  });
+
+  it('si Despegar no permite cancelar, devuelve el rechazo con el motivo legible y no cancela', async () => {
+    const { calls } = stubFetchSequence([
+      {
+        items: [
+          { id: 'i', product: { product_id: 'p-1', transaction_id: 't-1', status: 'ISSUED' } },
+        ],
+      },
+      {
+        product_allowance: { allowance: 'DISALLOWED', disallowed_reason: 'INVALID_MINIMUM_HOURS' },
+      },
+    ]);
+
+    const r = await pareja().neutral.cancelBooking({ providerBookingId: 'r-1' }, CTX);
+
+    expect(calls).toHaveLength(2);
+    expect(r).toEqual({
+      success: false,
+      error:
+        'Ya no se puede cancelar por la API: pasó el plazo mínimo antes del check-in. Contacta a Despegar.',
+      warnings: [],
+    });
+  });
+
+  it('sin el producto en /reservations la cancelación lanza un error determinista', async () => {
+    stubFetchSequence([{ items: [] }]);
+
+    const err = await pareja()
+      .neutral.cancelBooking({ providerBookingId: 'r-1' }, CTX)
+      .catch((e: unknown) => e);
+
+    expect(classifyCancelThrownFailure(err)).toEqual({
+      outcome: 'FAILED',
+      retryable: false,
+      reconciliationRequired: false,
+      reason: 'deterministic',
+    });
   });
 
   it('un motivo de cancelación fuera del vocabulario de Despegar no sale', async () => {

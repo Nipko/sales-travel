@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   humanizeAgentCarsError,
   isMissingRoute,
+  isUncertainConfirmation,
+  UNCERTAIN_CONFIRMATION,
   summarizeAgentCarsBody,
 } from './agent-cars-errors.js';
 
@@ -284,10 +286,15 @@ describe('humanizeAgentCarsError — guía v2.0 (revisada el 2026-09-30)', () =>
     expect(msg).not.toContain('no devolvió autos');
   });
 
-  it('confirmación: INCOMPLETE_REQUEST y una respuesta sin código', () => {
+  it('confirmación: INCOMPLETE_REQUEST con 4xx es un rechazo; con 2xx y sin código, una duda', () => {
     expect(
-      humanizeAgentCarsError(200, '{"error":"INCOMPLETE_REQUEST"}', '/confirmation'),
+      humanizeAgentCarsError(400, '{"error":"INCOMPLETE_REQUEST"}', '/confirmation'),
     ).toContain('datos incompletos');
+    // Un 2xx con cuerpo de error: el Book deja la orden pendiente con la retención, así que el
+    // panel no puede ofrecer reintentar.
+    expect(humanizeAgentCarsError(200, '{"error":"INCOMPLETE_REQUEST"}', '/confirmation')).toBe(
+      UNCERTAIN_CONFIRMATION,
+    );
     const msg = humanizeAgentCarsError(
       200,
       'respuesta sin código de confirmación',
@@ -295,5 +302,40 @@ describe('humanizeAgentCarsError — guía v2.0 (revisada el 2026-09-30)', () =>
     );
     expect(msg).toContain('pudo quedar hecha');
     expect(msg).toContain('antes de intentar de nuevo');
+  });
+});
+
+describe('isUncertainConfirmation', () => {
+  it('es lo que el Book no da por rechazado: 0, 2xx, 408 y 5xx de /confirmation', () => {
+    for (const status of [0, 200, 201, 408, 500, 502, 504]) {
+      expect(isUncertainConfirmation(status, '/confirmation'), String(status)).toBe(true);
+    }
+    for (const status of [400, 404, 409, 412, 422]) {
+      expect(isUncertainConfirmation(status, '/confirmation'), String(status)).toBe(false);
+    }
+    expect(isUncertainConfirmation(200, '/get-selection')).toBe(false);
+    expect(isUncertainConfirmation(500, '/get-matrix')).toBe(false);
+  });
+});
+
+describe('selección sin la tarifa pedida o incompleta', () => {
+  it('dice qué modo de pago falta, o que vino sin precio', () => {
+    expect(
+      humanizeAgentCarsError(
+        200,
+        'selección inválida: sin tarifa de pago en destino (pod)',
+        '/get-selection',
+      ),
+    ).toBe('Ese auto no tiene tarifa con pago en destino. Elige otro auto o busca con prepago.');
+    expect(
+      humanizeAgentCarsError(
+        200,
+        'selección inválida: sin tarifa de prepago (ppd)',
+        '/get-selection',
+      ),
+    ).toContain('no tiene tarifa prepagada');
+    expect(
+      humanizeAgentCarsError(200, 'selección inválida: sin monto total positivo', '/get-selection'),
+    ).toContain('incompleta');
   });
 });

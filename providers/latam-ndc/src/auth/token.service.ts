@@ -82,7 +82,13 @@ export class LatamTokenService {
 
     const text = await res.text();
     if (!res.ok) {
-      throw new LatamApiError(res.status, text.slice(0, 400), path, NOT_SENT);
+      // Un 4xx del endpoint OAuth (400 `invalid_client` incluido) es la credencial de la cuenta, no
+      // LATAM caído. 408 y 429 sí son del proveedor.
+      const rechazo = res.status >= 400 && res.status < 500 && ![408, 429].includes(res.status);
+      throw new LatamApiError(res.status, text.slice(0, 400), path, {
+        ...NOT_SENT,
+        ...(rechazo ? { credentialsRejected: true as const } : {}),
+      });
     }
 
     let data: TokenResponse;

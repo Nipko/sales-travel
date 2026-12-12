@@ -50,7 +50,12 @@ import {
   type ApplicableRule,
   type TenantPricingView,
 } from '../pricing/pricing.service.js';
-import { CarSelectionStore, sameMoney, type StoredCarSelection } from './car-selection.store.js';
+import {
+  CarSelectionStore,
+  sameMoney,
+  tripMismatches,
+  type StoredCarSelection,
+} from './car-selection.store.js';
 import { driverSurname, sameSurname } from './driver-surname.js';
 import type {
   CarSearchInput,
@@ -144,6 +149,7 @@ export class CarsService {
   }
 
   async findOffices(tenantId: string, input: FindOfficesInput): Promise<CarOffice[]> {
+    await this.assertCarsEnabled(tenantId);
     const adapter = await this.factory.forTenant(tenantId);
     const source = await this.resolveSource(tenantId, input.source);
     const q: FindOfficesQuery = { distance: input.distance };
@@ -156,6 +162,7 @@ export class CarsService {
   }
 
   async getRates(tenantId: string, input: RatesInput): Promise<RateType[]> {
+    await this.assertCarsEnabled(tenantId);
     const adapter = await this.factory.forTenant(tenantId);
     const source = await this.resolveSource(tenantId, input.source);
     const q: RatesQuery = { country: input.country };
@@ -185,7 +192,7 @@ export class CarsService {
     if (input.coupon) q.coupon = input.coupon;
     if (input.tp) q.tp = input.tp;
     const selection = await adapter.getSelection(q);
-    await this.selections.remember(tenantId, selection);
+    await this.selections.remember(tenantId, selection, q);
     const [priced] = await this.withPricing([selection], tenantId);
     const funding = await this.fundingOf(tenantId, selection.rateAmount);
     return { ...(priced ?? selection), ...(funding === undefined ? {} : { funding }) };
@@ -211,6 +218,7 @@ export class CarsService {
   }
 
   async getRateDetail(tenantId: string, q: RateDetailQuery): Promise<CarRateDetail> {
+    await this.assertCarsEnabled(tenantId);
     const adapter = await this.factory.forTenant(tenantId);
     return adapter.getRateDetail(q);
   }
@@ -467,6 +475,25 @@ export class CarsService {
         reason: 'CAR_SELECTION_MISMATCH',
       });
     }
+    const differs = tripMismatches(quoted, input);
+    if (differs.includes('paymentType')) {
+      throw new ConflictException({
+        error: 'Conflict',
+        message:
+          'El modo de pago no coincide con el de la tarifa que elegiste (prepago o pago en destino). Vuelve a elegir el auto.',
+        reason: 'CAR_PAYMENT_TYPE_MISMATCH',
+        quoted: { paymentType: quoted.paymentType },
+      });
+    }
+    if (differs.length > 0) {
+      throw new ConflictException({
+        error: 'Conflict',
+        message:
+          'La reserva no corresponde a la búsqueda con la que elegiste el auto (lugares, fechas, horas o tarifa). Vuelve a elegirlo.',
+        reason: 'CAR_SELECTION_MISMATCH',
+        fields: differs,
+      });
+    }
     const sent = {
       base: Money.fromMajor(input.realBase, input.currency),
       tax: Money.fromMajor(input.realTax, input.currency),
@@ -688,7 +715,13 @@ export class CarsService {
     };
   }
 
+  /**
+   * Activar una reserva en espera la vuelve una venta firme: pasa por el mismo gobierno que el Book.
+   * Consultar (`myReservation`), cancelar y el reporte diario no lo miran a propósito: con el
+   * proveedor apagado la agencia tiene que poder ver el voucher y deshacer lo que ya vendió.
+   */
   async release(tenantId: string, q: ReleaseQuery): Promise<ReleaseResult> {
+    await this.assertCarsEnabled(tenantId);
     await this.ownedOrder(tenantId, q.referenceCode);
     const adapter = await this.factory.forTenant(tenantId);
     return adapter.release(q);

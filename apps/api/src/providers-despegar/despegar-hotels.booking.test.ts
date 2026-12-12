@@ -6,6 +6,7 @@ import {
   buildRecoveryBody,
   DespegarCancelNotAllowedError,
   DespegarHotelsAdapter,
+  DespegarMissingCurrencyError,
   DespegarReservationNotFoundError,
   type DespegarExchange,
   mapBookResult,
@@ -54,6 +55,17 @@ describe('prebook', () => {
         minAmount: { amountMinor: 1500, currency: 'USD' },
       },
     });
+  });
+});
+
+describe('prebook sin moneda', () => {
+  it('mapPrebook rechaza un prebook sin moneda en vez de asumir USD', () => {
+    expect(() => mapPrebook({ prebook_id: 'pb-1', total: 200 })).toThrow(
+      DespegarMissingCurrencyError,
+    );
+    expect(() => mapPrebook({ prebook_id: 'pb-1', total: 200, currency: '' })).toThrow(
+      DespegarMissingCurrencyError,
+    );
   });
 });
 
@@ -263,8 +275,11 @@ describe('book', () => {
     expect(out.status).toBe('PROCESSING');
   });
 
-  it('mapBookResult: status desconocido cae a ERROR', () => {
-    expect(mapBookResult({ reservationId: 'r', status: 'WAT' }).status).toBe('ERROR');
+  it('mapBookResult: un status desconocido o ausente es UNKNOWN, no ERROR', () => {
+    // Un 2xx vacío o un estado nuevo con reservation_id puede ser una reserva viva: se verifica.
+    expect(mapBookResult({ reservationId: 'r', status: 'WAT' }).status).toBe('UNKNOWN');
+    expect(mapBookResult({}).status).toBe('UNKNOWN');
+    expect(mapBookResult({ status: 'ERROR' }).status).toBe('ERROR');
   });
 });
 

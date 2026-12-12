@@ -27,7 +27,7 @@ import {
   rulesForCurrency,
   toTenantView,
 } from '../pricing/pricing.service.js';
-import { CircuitBreakerService } from './circuit-breaker.service.js';
+import { CircuitBreakerService, type CircuitCallOptions } from './circuit-breaker.service.js';
 import { SearchTelemetryService, type ProviderSearchSlice } from './search-telemetry.service.js';
 import { SEARCH_CACHE } from './search-cache.adapter.js';
 import { foldProviderStatus, type ProviderStatus } from './provider-status.fold.js';
@@ -41,6 +41,44 @@ import { fanOut, type ProviderRun } from './provider-fanout.js';
  * que se paga y casi nunca se vende. Antes eran 90 s en memoria y se perdían en cada deploy.
  */
 const SEARCH_CACHE_TTL_SECONDS = 600;
+
+/**
+ * Margen antes del vencimiento de una oferta: una que vence en segundos no llega a revalidarse, así
+ * que servirla desde la caché sólo le cambia al vendedor un error ahora por uno al elegirla.
+ */
+const OFFER_EXPIRY_MARGIN_MS = 60_000;
+
+/**
+ * Plazo total de una búsqueda de vuelos, por defecto. Vencido, el proveedor que siga sin responder
+ * sale como `error` y se devuelve lo que llegó: sin plazo, la búsqueda duraba el timeout propio del
+ * proveedor más lento (45 s el de Travelport) y el vendedor no llegaba a vender en 2 minutos.
+ */
+export const FLIGHT_SEARCH_BUDGET_MS_DEFAULT = 20_000;
+const FLIGHT_SEARCH_BUDGET_MS_MIN = 1_000;
+const FLIGHT_SEARCH_BUDGET_MS_MAX = 120_000;
+
+/**
+ * `FLIGHT_SEARCH_BUDGET_MS` del entorno, si es un entero razonable; si no, el de por defecto. Un
+ * valor roto no puede dejar la búsqueda sin plazo ni con uno que corte a todos al instante.
+ */
+export function flightSearchBudgetMs(
+  raw: string | undefined = process.env['FLIGHT_SEARCH_BUDGET_MS'],
+): number {
+  if (raw === undefined || raw.trim() === '') return FLIGHT_SEARCH_BUDGET_MS_DEFAULT;
+  const ms = Number(raw.trim());
+  if (
+    !Number.isInteger(ms) ||
+    ms < FLIGHT_SEARCH_BUDGET_MS_MIN ||
+    ms > FLIGHT_SEARCH_BUDGET_MS_MAX
+  ) {
+    return FLIGHT_SEARCH_BUDGET_MS_DEFAULT;
+  }
+  return ms;
+}
+
+function budgetTimeoutReason(budgetMs: number): string {
+  return `No respondió en ${Math.round(budgetMs / 1_000)} s y la búsqueda siguió sin sus vuelos. Busca de nuevo para volver a consultarlo.`;
+}
 
 /** Más tarifas de un vuelo: misma ventana que la búsqueda de la que salen. */
 const MORE_FARES_CACHE_TTL_SECONDS = 600;
@@ -119,9 +157,116 @@ export interface SaleCurrencyPolicy {
   readonly foreignFares: boolean;
 }
 
-function flightsCacheKey(tenantId: string, c: FlightSearchCriteria, codes: string[]): string {
-  const digest = createHash('sha256').update(JSON.stringify(c)).digest('hex').slice(0, 24);
+function flightsCacheKey(
+  tenantId: string,
+  c: FlightSearchCriteria,
+  codes: string[],
+  accounts: readonly string[] = [],
+): string {
+  // Las cuentas van DENTRO del hash: son ids de la bóveda y no hacen falta para barrer por patrón.
+  const digest = createHash('sha256')
+    .update(JSON.stringify({ c, accounts: [...accounts].sort() }))
+    .digest('hex')
+    .slice(0, 24);
   return `search:flights:${tenantId}:${[...codes].sort().join('+')}:${digest}`;
+}
+
+/**
+ * Cuenta con que sale cada proveedor, con su versión. Si la agencia cambia de cuenta o la edita
+ * (otra credencial, otro PCC), lo cacheado con la anterior deja de servirse al instante.
+ */
+function accountsOf(active: readonly ResolvedProvider<FlightProviderAdapter>[]): string[] {
+  return active.map(
+    (p) => `${p.code}=${p.accountId ?? 'plataforma'}@${p.accountUpdatedAt?.getTime() ?? ''}`,
+  );
+}
+
+/**
+ * Huella de la cuenta para el circuito por cuenta del breaker. No es el id del tenant (con la
+ * cuenta heredada no dice qué credencial falló) y cambia con la versión de la cuenta: la agencia
+ * que corrige su credencial sale por un circuito nuevo sin esperar la ventana de suspensión.
+ */
+export function circuitOptionsOf(
+  provider: Pick<ResolvedProvider<FlightProviderAdapter>, 'accountId' | 'accountUpdatedAt'>,
+): CircuitCallOptions {
+  if (provider.accountId === undefined) return {};
+  const accountRef = createHash('sha256')
+    .update(`${provider.accountId}@${provider.accountUpdatedAt?.toISOString() ?? ''}`)
+    .digest('hex')
+    .slice(0, 16);
+  return { accountRef };
+}
+
+/** Criterio reducido para `search_logs`: ruta, fechas y conteos de pax. Nunca datos del pasajero. */
+function criteriaForLog(criteria: FlightSearchCriteria): Record<string, unknown> {
+  return {
+    origin: criteria.origin,
+    destination: criteria.destination,
+    departureDate: criteria.departureDate,
+    returnDate: criteria.returnDate,
+    cabin: criteria.cabin,
+    // Conteos, no datos del pasajero: el calendario compara búsquedas de los mismos pax.
+    adults: criteria.paxCount.adults,
+    children: criteria.paxCount.children,
+    infants: criteria.paxCount.infants,
+    ...(criteria.legs && criteria.legs.length > 0 ? { legs: criteria.legs.length } : {}),
+  };
+}
+
+/** ¿La oferta sigue vendible un rato más? Una fecha ilegible no se sirve: no se puede afirmar. */
+function vigente(offer: Offer, now: number): boolean {
+  const vence = Date.parse(offer.expiresAt);
+  return Number.isFinite(vence) && vence - now > OFFER_EXPIRY_MARGIN_MS;
+}
+
+/**
+ * TTL de una búsqueda en caché: 10 minutos o hasta poco antes de que venza la primera oferta, lo
+ * que llegue antes. `0` = no se cachea (alguna ya está por vencer).
+ */
+export function searchCacheTtlSeconds(offers: readonly Offer[], now: number): number {
+  let ttl = SEARCH_CACHE_TTL_SECONDS;
+  for (const offer of offers) {
+    const vence = Date.parse(offer.expiresAt);
+    if (!Number.isFinite(vence)) return 0;
+    ttl = Math.min(ttl, Math.floor((vence - now - OFFER_EXPIRY_MARGIN_MS) / 1_000));
+  }
+  return Math.max(0, ttl);
+}
+
+/**
+ * Lo cacheado sin las ofertas vencidas o por vencer, con el conteo de cada proveedor ajustado.
+ * `null` = no sirve: a algún proveedor no le queda nada, y mostrarlo como `empty` diría que no hay
+ * vuelos cuando los había.
+ */
+export function freshFromCache(
+  cached: FlightSearchResponse,
+  now: number,
+): FlightSearchResponse | null {
+  const offers = cached.offers.filter((o) => vigente(o, now));
+  if (offers.length === cached.offers.length) return cached;
+  if (offers.length === 0) return null;
+  const vencidas = new Map<string, number>();
+  for (const o of cached.offers) {
+    if (!vigente(o, now)) vencidas.set(o.provider.name, (vencidas.get(o.provider.name) ?? 0) + 1);
+  }
+  const providers: ProviderOutcome[] = [];
+  for (const p of cached.providers) {
+    const menos = vencidas.get(p.code) ?? 0;
+    if (menos === 0 || p.status !== 'ok') {
+      providers.push(p);
+      continue;
+    }
+    if (p.count - menos <= 0) return null;
+    providers.push({ ...p, count: p.count - menos });
+  }
+  return { ...cached, offers, providers };
+}
+
+/** La oferta sin el `pricing` que traiga: el precio de venta lo calcula siempre el servidor. */
+function withoutPricing(offer: Offer): Offer {
+  if (offer.pricing === undefined) return offer;
+  const { pricing: _descartado, ...rest } = offer;
+  return rest;
 }
 
 /**
@@ -282,13 +427,26 @@ export class SearchService {
     // las tarifas cambian; es una ventana de conveniencia, no un almacén.
     // El entorno de cada cuenta entra en la clave: si una cuenta pasa de pruebas a producción (o
     // al revés) dentro del TTL, la caché no puede devolver tarifas con la marca de la otra.
-    const cacheKey = flightsCacheKey(tenantId, criteria, [
-      ...active.map((p) => (p.environment === 'test' ? `${p.code}@test` : p.code)),
-      // Encender o apagar las tarifas en otra moneda cambia la lista: no puede servirse la otra.
-      ...(policy.foreignFares ? ['fx'] : []),
-    ]);
+    const cacheKey = flightsCacheKey(
+      tenantId,
+      criteria,
+      [
+        ...active.map((p) => (p.environment === 'test' ? `${p.code}@test` : p.code)),
+        // Encender o apagar las tarifas en otra moneda cambia la lista: no puede servirse la otra.
+        ...(policy.foreignFares ? ['fx'] : []),
+      ],
+      accountsOf(active),
+    );
     const cached = await this.cache.get<FlightSearchResponse>(cacheKey);
-    if (cached) return cached;
+    const fresco = cached ? freshFromCache(cached, Date.now()) : null;
+    if (fresco) {
+      // El markup se recalcula con las reglas de AHORA: lo que vale de la caché es el neto del
+      // proveedor, y una regla de pricing editada no puede esperar 10 minutos a que venza.
+      return {
+        ...fresco,
+        offers: await this.withPricing(fresco.offers, tenantId, 'flights', policy.home),
+      };
+    }
 
     return this.singleFlight(cacheKey, () =>
       this.searchAndCache(criteria, tenantId, policy, cacheKey, active, skipped, unavailable),
@@ -316,19 +474,7 @@ export class SearchService {
         // una búsqueda (0035) y la latencia y el resultado quedan atribuidos a quien los
         // produjo, que es lo que dice si un proveedor está degradado o no aporta nada.
         providerCodes: active.map((p) => p.code),
-        // Criterio reducido: ruta, fechas y pax. Nunca datos del pasajero.
-        criteria: {
-          origin: criteria.origin,
-          destination: criteria.destination,
-          departureDate: criteria.departureDate,
-          returnDate: criteria.returnDate,
-          cabin: criteria.cabin,
-          // Conteos, no datos del pasajero: el calendario compara búsquedas de los mismos pax.
-          adults: criteria.paxCount.adults,
-          children: criteria.paxCount.children,
-          infants: criteria.paxCount.infants,
-          ...(criteria.legs && criteria.legs.length > 0 ? { legs: criteria.legs.length } : {}),
-        },
+        criteria: criteriaForLog(criteria),
       },
       () => this.runFanOut(criteria, tenantId, active, skipped, unavailable, durations, policy),
       (r) => r.offers.length,
@@ -352,8 +498,11 @@ export class SearchService {
     const degradado = result.providers.some(
       (p) => p.status === 'error' || p.status === 'unavailable',
     );
-    if (!degradado) {
-      await this.cache.set(cacheKey, result, SEARCH_CACHE_TTL_SECONDS);
+    // Y nunca más allá de la primera oferta que vence: servir una vencida desde la caché sólo
+    // cambia el error de ahora por uno al revalidarla.
+    const ttl = searchCacheTtlSeconds(result.offers, Date.now());
+    if (!degradado && ttl > 0) {
+      await this.cache.set(cacheKey, result, ttl);
     }
     return result;
   }
@@ -382,22 +531,44 @@ export class SearchService {
     const olaUno = active.filter((p) => p.callPolicy !== 'fallback');
     const olaDos = active.filter((p) => p.callPolicy === 'fallback');
 
+    // Un solo plazo para toda la búsqueda: la segunda ola usa lo que dejó la primera.
+    const budgetMs = flightSearchBudgetMs();
+    const deadline = Date.now() + budgetMs;
+    const timeoutReason = () => budgetTimeoutReason(budgetMs);
+
     const items: Offer[] = [];
     const primera = await fanOut(
       olaUno.map((p) => this.toRun(p, criteria, tenantId, counts, durations)),
+      undefined,
+      { budgetMs, timeoutReason },
     );
     items.push(...primera.items);
     for (const f of primera.failed) failures.set(f.code, f.reason);
 
     if (olaDos.length > 0) {
       // Sólo cuenta lo que se puede vender: diez tarifas de una cuenta de pruebas no le ahorran
-      // al vendedor el proveedor de respaldo real, porque ninguna emite un tiquete válido.
-      if (items.filter((offer) => !isTestOffer(offer)).length < FALLBACK_MIN_OFFERS) {
-        const segunda = await fanOut(
-          olaDos.map((p) => this.toRun(p, criteria, tenantId, counts, durations)),
-        );
-        items.push(...segunda.items);
-        for (const f of segunda.failed) failures.set(f.code, f.reason);
+      // al vendedor el proveedor de respaldo real, porque ninguna emite un tiquete válido. Y
+      // vendible es también cotizable en la moneda de la agencia y no repetido: diez copias del
+      // mismo vuelo, o diez tarifas en BRL que la puerta de moneda va a descartar, no son cinco
+      // ofertas para el vendedor.
+      const cotizables = policy.foreignFares
+        ? items
+        : items.filter((o) => o.total.currency === criteria.currency);
+      const vendibles = dedupeFlightOffers(cotizables).filter((offer) => !isTestOffer(offer));
+      if (vendibles.length < FALLBACK_MIN_OFFERS) {
+        const restante = deadline - Date.now();
+        if (restante <= 0) {
+          // Sin tiempo no se sale: sería una consulta cobrada cuya respuesta nadie esperaría.
+          for (const p of olaDos) failures.set(p.code, timeoutReason());
+        } else {
+          const segunda = await fanOut(
+            olaDos.map((p) => this.toRun(p, criteria, tenantId, counts, durations)),
+            undefined,
+            { budgetMs: restante, timeoutReason },
+          );
+          items.push(...segunda.items);
+          for (const f of segunda.failed) failures.set(f.code, f.reason);
+        }
       } else {
         for (const p of olaDos) noLlamados.push({ code: p.code, reason: 'fallback-not-needed' });
       }
@@ -503,16 +674,27 @@ export class SearchService {
   ): ProviderRun<Offer> {
     return {
       code: provider.code,
-      run: async () => {
+      run: async (signal?: AbortSignal) => {
         // Se mide acá y no alrededor del fan-out entero: el fan-out es paralelo, así que su
         // duración total es la del más lento y no dice nada de los demás.
         const startedAt = Date.now();
+        // Vencido el plazo, la búsqueda ya respondió sin este proveedor: lo que llegue después no
+        // puede tocar los conteos de una respuesta ya armada. La duración es lo que se esperó.
+        signal?.addEventListener(
+          'abort',
+          () => durations.set(provider.code, Date.now() - startedAt),
+          { once: true },
+        );
         try {
           // A través del circuito: si el proveedor está caído, falla al instante en vez de
-          // esperar el timeout completo en cada búsqueda.
-          const offers = await this.breaker.execute(provider.code, () =>
-            provider.adapter.search(criteria, { tenantId }),
+          // esperar el timeout completo en cada búsqueda. Por cuenta: una credencial BYOC
+          // rechazada suspende a esa agencia, no al proveedor para toda la red.
+          const offers = await this.breaker.execute(
+            provider.code,
+            () => provider.adapter.search(criteria, { tenantId }),
+            circuitOptionsOf(provider),
           );
+          if (signal?.aborted === true) return [];
           counts.set(provider.code, offers.length);
           // El entorno sale de la cuenta que resolvió el registry, no de lo que diga el ACL: una
           // tarifa de una cuenta de pruebas tiene que llegar marcada a la pantalla del vendedor.
@@ -528,7 +710,7 @@ export class SearchService {
         } finally {
           // También en el camino de error: cuánto tardó en fallar es justo el dato que
           // distingue un rechazo inmediato de un timeout.
-          durations.set(provider.code, Date.now() - startedAt);
+          if (signal?.aborted !== true) durations.set(provider.code, Date.now() - startedAt);
         }
       },
     };
@@ -609,11 +791,18 @@ export class SearchService {
     tenantId: string,
     homeCurrency: string = criteria.currency,
   ): Promise<OfferPriceResult> {
+    if (offer.tenantId !== tenantId) {
+      throw new BadRequestException('La oferta no pertenece a la agencia activa.');
+    }
     // Enruta por el proveedor QUE EMITIÓ la oferta. Antes iba siempre al único proveedor
     // inyectado: con dos, revalidar una oferta ajena habría devuelto precios de otro vuelo.
     // Es venta: si la plataforma lo apagó para el tenant, se corta aquí.
     const provider = await this.registry.byCodeForOffer(tenantId, offer.provider.name);
-    const result = await provider.adapter.priceOffer(offer, criteria, { tenantId });
+    // El `pricing` del navegador no llega al proveedor ni vuelve en la respuesta: un ACL que
+    // devuelve la oferta tal cual lo dejaba pasar a la cotización guardada.
+    const result = await provider.adapter.priceOffer(withoutPricing(offer), criteria, {
+      tenantId,
+    });
     // De nuevo desde la cuenta resuelta: la oferta de entrada viene del navegador y el ACL puede
     // devolverla tal cual, con el entorno que le hayan puesto o quitado por el camino.
     const revalidated = stampProviderEnvironment(result.offer, provider.environment);
@@ -651,8 +840,22 @@ export class SearchService {
     if (searchReturns === undefined) return { supported: false, offers: [] };
 
     await this.telemetry.assertWithinQuota(tenantId);
-    const offers = await this.breaker.execute(provider.code, () =>
-      searchReturns(criteria, outbound, { tenantId }),
+    // Con su fila en `search_logs`: sin ella esta consulta, que el proveedor cobra, no contaba
+    // para la cuota que se acaba de comprobar.
+    const offers = await this.telemetry.instrument(
+      {
+        tenantId,
+        vertical: 'flights',
+        providerCodes: [provider.code],
+        criteria: criteriaForLog(criteria),
+      },
+      () =>
+        this.breaker.execute(
+          provider.code,
+          () => searchReturns(criteria, outbound, { tenantId }),
+          circuitOptionsOf(provider),
+        ),
+      (r) => r.length,
     );
     // El entorno sale de la cuenta resuelta, como en la búsqueda: la ida vino del navegador.
     const stamped = offers.map((offer) => stampProviderEnvironment(offer, provider.environment));
@@ -754,8 +957,20 @@ export class SearchService {
 
     return this.singleFlight(key, async () => {
       await this.telemetry.assertWithinQuota(tenantId);
-      const found = await this.breaker.execute(provider.code, () =>
-        searchMoreFares(criteria, request, { tenantId }),
+      const found = await this.telemetry.instrument(
+        {
+          tenantId,
+          vertical: 'flights',
+          providerCodes: [provider.code],
+          criteria: criteriaForLog(criteria),
+        },
+        () =>
+          this.breaker.execute(
+            provider.code,
+            () => searchMoreFares(criteria, request, { tenantId }),
+            circuitOptionsOf(provider),
+          ),
+        (r) => r.length,
       );
       const stamped = found.map((offer) => stampProviderEnvironment(offer, provider.environment));
       const priced = await this.withPricing(stamped, tenantId, 'flights', homeCurrency);
@@ -825,7 +1040,8 @@ export class SearchService {
   /**
    * Adjunta el pricing waterfall del consolidador a cada oferta. `total` (neto del
    * proveedor) NO se muta; `pricing.finalMinor` es el precio de venta. Sin reglas
-   * aplicables, devuelve las ofertas sin tocar (precio = neto).
+   * aplicables, devuelve las ofertas sin `pricing` (precio = neto): nunca deja pasar uno que
+   * no haya calculado (el del navegador o el de una caché con reglas viejas).
    */
   private async withPricing(
     offers: Offer[],
@@ -834,7 +1050,7 @@ export class SearchService {
     homeCurrency?: string,
   ): Promise<Offer[]> {
     const rules = await this.pricing.getApplicableRules(tenantId, vertical);
-    if (rules.length === 0) return offers;
+    if (rules.length === 0) return offers.map(withoutPricing);
     return offers.map((o) => ({
       ...o,
       // Vista acotada al tenant: sin netMinor ni breakdown, que revelarían el margen

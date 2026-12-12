@@ -19,7 +19,14 @@ import { ENCENDIDO, apagadoPara } from '../providers/__fixtures__/provider-flags
 import { CircuitBreakerService } from './circuit-breaker.service.js';
 import { MemoryCacheAdapter } from './memory-cache.adapter.js';
 import type { SearchTelemetryService } from './search-telemetry.service.js';
-import { SearchService } from './search.service.js';
+import {
+  FLIGHT_SEARCH_BUDGET_MS_DEFAULT,
+  SearchService,
+  circuitOptionsOf,
+  flightSearchBudgetMs,
+  freshFromCache,
+  searchCacheTtlSeconds,
+} from './search.service.js';
 
 /**
  * Red de seguridad de `SearchService`.
@@ -57,7 +64,7 @@ function offer(overrides: Partial<Offer> = {}): Offer {
     baseFare: { amountMinor: 80_000, currency: 'USD' },
     taxes: { amountMinor: 20_000, currency: 'USD' },
     fetchedAt: '2026-08-26T12:00:00.000Z',
-    expiresAt: '2026-08-26T12:30:00.000Z',
+    expiresAt: '2099-08-26T12:30:00.000Z',
     ...overrides,
   };
 }
@@ -694,7 +701,7 @@ describe('SearchService.searchFlights', () => {
           baseFare: { amountMinor: 80_000, currency: 'USD' },
           taxes: { amountMinor: 20_000, currency: 'USD' },
           fetchedAt: '2026-08-26T12:00:00.000Z',
-          expiresAt: '2026-08-26T12:30:00.000Z',
+          expiresAt: '2099-08-26T12:30:00.000Z',
           pricing: {
             costMinor: 100_000,
             finalMinor: 110_000,
@@ -1037,5 +1044,337 @@ describe('SearchService.searchReturns', () => {
     await expect(b.service.searchReturns(offer(), criteria(), TENANT)).rejects.toBeInstanceOf(
       BadRequestException,
     );
+  });
+});
+
+describe('SearchService: circuito por cuenta (BYOC)', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const rechazada = () =>
+    Object.assign(new Error('401'), {
+      failure: { circuit: 'OPEN_ACCOUNT', kind: 'CREDENTIALS_INVALID' },
+    });
+
+  it('la credencial rechazada de una agencia no abre el circuito del proveedor para la red', async () => {
+    const b = banco({
+      providers: [
+        {
+          code: PRINCIPAL,
+          accountId: 'cuenta-mala',
+          searchImpl: () => Promise.reject(rechazada()),
+        },
+      ],
+    });
+
+    for (const dia of ['10', '11', '12', '13', '14', '15']) {
+      await b.service
+        .searchFlights(criteria({ departureDate: `2026-11-${dia}` }), TENANT)
+        .catch(() => undefined);
+    }
+    // La cuenta quedó suspendida tras el primer rechazo: las demás ni salieron al proveedor.
+    expect(b.llamadas()).toBe(1);
+
+    const breaker = (b.service as unknown as { breaker: CircuitBreakerService }).breaker;
+    expect(breaker.snapshot()[PRINCIPAL]).toEqual({ state: 'closed', failures: 0 });
+    expect(breaker.adminSnapshot()[PRINCIPAL]?.suspendedAccounts).toBe(1);
+  });
+
+  it('la huella cambia con la versión de la cuenta y nunca es el id de la cuenta en claro', () => {
+    const a = circuitOptionsOf({ accountId: 'acc-1', accountUpdatedAt: new Date(1) });
+    const b2 = circuitOptionsOf({ accountId: 'acc-1', accountUpdatedAt: new Date(2) });
+    expect(a.accountRef).toMatch(/^[0-9a-f]{16}$/);
+    expect(a.accountRef).not.toBe(b2.accountRef);
+    expect(circuitOptionsOf({})).toEqual({});
+  });
+});
+
+describe('SearchService: plazo total de la búsqueda', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it('el plazo se lee del entorno sólo si es un entero razonable', () => {
+    expect(flightSearchBudgetMs(undefined)).toBe(FLIGHT_SEARCH_BUDGET_MS_DEFAULT);
+    expect(FLIGHT_SEARCH_BUDGET_MS_DEFAULT).toBe(20_000);
+    expect(flightSearchBudgetMs('8000')).toBe(8_000);
+    expect(flightSearchBudgetMs(' ')).toBe(20_000);
+    expect(flightSearchBudgetMs('abc')).toBe(20_000);
+    expect(flightSearchBudgetMs('1.5')).toBe(20_000);
+    expect(flightSearchBudgetMs('0')).toBe(20_000);
+    expect(flightSearchBudgetMs('999999999')).toBe(20_000);
+  });
+
+  it('un proveedor colgado sale como error por tiempo y se devuelve lo que llegó', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('FLIGHT_SEARCH_BUDGET_MS', '5000');
+    let soltar!: (o: Offer[]) => void;
+    let fallarTarde!: (e: Error) => void;
+    const b = banco({
+      providers: [
+        { code: PRINCIPAL },
+        { code: 'alfa-air', searchImpl: () => new Promise((resolve) => (soltar = resolve)) },
+        {
+          code: 'beta-air',
+          searchImpl: () => new Promise((_resolve, reject) => (fallarTarde = reject)),
+        },
+      ],
+    });
+    const rechazosSinManejar = vi.fn();
+    process.on('unhandledRejection', rechazosSinManejar);
+
+    const pendiente = b.service.searchFlights(criteria(), TENANT);
+    await vi.advanceTimersByTimeAsync(5_000);
+    const res = await pendiente;
+
+    expect(res.offers.map((o) => o.provider.name)).toEqual([PRINCIPAL]);
+    const alfa = res.providers.find((p) => p.code === 'alfa-air');
+    expect(alfa?.status).toBe('error');
+    expect(alfa?.reason).toContain('No respondió en 5 s');
+    expect(res.providers.find((p) => p.code === 'beta-air')?.status).toBe('error');
+
+    // Lo que llega tarde no cambia una respuesta ya armada ni queda sin manejar.
+    soltar([offerDe('alfa-air')]);
+    fallarTarde(new Error('tarde'));
+    vi.useRealTimers();
+    await new Promise((r) => setTimeout(r, 10));
+    process.off('unhandledRejection', rechazosSinManejar);
+    expect(rechazosSinManejar).not.toHaveBeenCalled();
+    expect(res.providers.find((p) => p.code === 'alfa-air')?.count).toBe(0);
+  });
+
+  it('sin tiempo restante, el de respaldo no se llama', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('FLIGHT_SEARCH_BUDGET_MS', '2000');
+    const b = banco({
+      providers: [
+        {
+          code: PRINCIPAL,
+          searchImpl: () => new Promise((resolve) => setTimeout(() => resolve([offer()]), 2_500)),
+        },
+        { code: 'alfa-air', callPolicy: 'fallback' },
+      ],
+    });
+
+    const pendiente = b.service.searchFlights(criteria(), TENANT);
+    const resultado = pendiente.catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await resultado).toBeInstanceOf(AllFlightProvidersFailedError);
+    expect(b.llamadas('alfa-air')).toBe(0);
+  });
+});
+
+describe('SearchService: respaldo según lo cotizable', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('diez tarifas en otra moneda no ahorran el proveedor de respaldo', async () => {
+    const enBrl = Array.from({ length: 10 }, (_, i) =>
+      offer({
+        id: `4444444${i}-4444-4444-8444-444444444444`,
+        total: { amountMinor: 100_000 + i, currency: 'BRL' },
+      }),
+    );
+    const b = banco({
+      providers: [
+        { code: PRINCIPAL, offers: enBrl },
+        { code: 'alfa-air', callPolicy: 'fallback' },
+      ],
+    });
+
+    const res = await b.service.searchFlights(criteria(), TENANT);
+
+    expect(b.llamadas('alfa-air')).toBe(1);
+    expect(res.offers.map((o) => o.provider.name)).toEqual(['alfa-air']);
+  });
+});
+
+describe('SearchService: la caché no sirve ofertas vencidas', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it('el TTL se acorta hasta poco antes de que venza la primera oferta', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));
+    const b = banco({
+      providers: [{ code: PRINCIPAL, offers: [offer({ expiresAt: '2026-12-01T12:03:00.000Z' })] }],
+    });
+
+    await b.service.searchFlights(criteria(), TENANT);
+    vi.advanceTimersByTime(119_000);
+    await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(1);
+
+    // 3 min de vida menos 1 de margen: a los 120 s ya no se sirve.
+    vi.advanceTimersByTime(1_000);
+    await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(2);
+  });
+
+  it('una oferta por vencer no se cachea', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-01T12:00:00.000Z'));
+    const b = banco({
+      providers: [{ code: PRINCIPAL, offers: [offer({ expiresAt: '2026-12-01T12:00:30.000Z' })] }],
+    });
+    await b.service.searchFlights(criteria(), TENANT);
+    await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(2);
+  });
+
+  it('en un hit se quitan las vencidas y se ajusta el conteo del proveedor', () => {
+    const now = Date.parse('2026-12-01T12:00:00.000Z');
+    const viva = offer({ expiresAt: '2026-12-01T12:30:00.000Z' });
+    const vencida = offer({
+      id: '55555555-5555-4555-8555-555555555555',
+      expiresAt: '2026-12-01T12:00:10.000Z',
+    });
+    const ok = { code: PRINCIPAL, status: 'ok' as const, count: 2, simulated: false as const };
+
+    const fresco = freshFromCache(
+      { offers: [viva, vencida], simulated: false, providers: [ok] },
+      now,
+    );
+    expect(fresco?.offers).toEqual([viva]);
+    expect(fresco?.providers[0]?.count).toBe(1);
+
+    expect(
+      freshFromCache(
+        { offers: [vencida], simulated: false, providers: [{ ...ok, count: 1 }] },
+        now,
+      ),
+    ).toBeNull();
+    expect(
+      freshFromCache(
+        { offers: [viva, vencida], simulated: false, providers: [{ ...ok, count: 1 }] },
+        now,
+      ),
+    ).toBeNull();
+    expect(searchCacheTtlSeconds([], now)).toBe(600);
+    expect(searchCacheTtlSeconds([offer({ expiresAt: 'basura' })], now)).toBe(0);
+  });
+});
+
+describe('SearchService: la clave de caché sigue a la cuenta y al pricing', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('editar la cuenta del proveedor invalida lo cacheado con la anterior', async () => {
+    const b = banco({
+      providers: [{ code: PRINCIPAL, accountId: 'acc-1', accountUpdatedAt: new Date(1) }],
+    });
+    await b.service.searchFlights(criteria(), TENANT);
+    await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(1);
+
+    const opts = (b.factories.get(PRINCIPAL) as unknown as { opts: StubFactoryOptions }).opts;
+    opts.accountUpdatedAt = new Date(2);
+    await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(2);
+  });
+
+  it('un hit aplica las reglas de pricing vigentes, no las del momento de cachear', async () => {
+    const b = banco();
+    await b.service.searchFlights(criteria(), TENANT);
+    b.getApplicableRules.mockImplementation(() => Promise.resolve([regla(1_000)]));
+
+    const hit = await b.service.searchFlights(criteria(), TENANT);
+    expect(b.llamadas()).toBe(1);
+    expect(hit.offers[0]?.pricing?.finalMinor).toBe(110_000);
+
+    b.getApplicableRules.mockImplementation(() => Promise.resolve([]));
+    const sinReglas = await b.service.searchFlights(criteria(), TENANT);
+    expect(sinReglas.offers[0]?.pricing).toBeUndefined();
+  });
+});
+
+describe('SearchService.priceOffer: dueño y pricing del servidor', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const inventado = { costMinor: 1, finalMinor: 1, ownMarkupMinor: 0, currency: 'USD' };
+
+  it('rechaza una oferta de otra agencia sin llamar al proveedor', async () => {
+    const b = banco();
+    await expect(
+      b.service.priceOffer(offer({ tenantId: OTRO_TENANT }), criteria(), TENANT),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(b.adapter().priceOffer).not.toHaveBeenCalled();
+  });
+
+  it('sin reglas, el pricing del navegador no sobrevive a la revalidación', async () => {
+    const b = banco();
+    const res = await b.service.priceOffer(offer({ pricing: inventado }), criteria(), TENANT);
+
+    expect(res.offer.pricing).toBeUndefined();
+    const enviada = b.adapter().priceOffer.mock.calls[0]?.[0];
+    expect(enviada).not.toHaveProperty('pricing');
+  });
+
+  it('con reglas, el pricing es el que calcula el servidor', async () => {
+    const b = banco({ rules: [regla(1_000)] });
+    const res = await b.service.priceOffer(offer({ pricing: inventado }), criteria(), TENANT);
+    expect(res.offer.pricing?.finalMinor).toBe(110_000);
+  });
+});
+
+describe('SearchService: vueltas y más tarifas dejan fila en search_logs', () => {
+  beforeEach(() => {
+    vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(Logger.prototype, 'debug').mockImplementation(() => undefined);
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  it('searchReturns se instrumenta con el proveedor que consultó', async () => {
+    const b = banco();
+    Object.assign(b.adapter(), { searchReturns: vi.fn(() => Promise.resolve([offer()])) });
+
+    await b.service.searchReturns(offer(), criteria({ returnDate: '2026-11-17' }), TENANT);
+
+    expect(b.instrument).toHaveBeenCalledTimes(1);
+    expect(b.instrument.mock.calls[0]?.[0]).toMatchObject({
+      tenantId: TENANT,
+      vertical: 'flights',
+      providerCodes: [PRINCIPAL],
+      criteria: { origin: 'BOG', destination: 'LIM', adults: 1 },
+    });
+  });
+
+  it('searchMoreFares se instrumenta una vez por consulta al proveedor (no en el hit)', async () => {
+    const b = banco();
+    Object.assign(b.adapter(), { searchMoreFares: vi.fn(() => Promise.resolve([offer()])) });
+    const request = { carrier: 'LA', leg: 0, known: [offer()] };
+
+    await b.service.searchMoreFares(criteria(), request, TENANT);
+    await b.service.searchMoreFares(criteria(), request, TENANT);
+
+    expect(b.instrument).toHaveBeenCalledTimes(1);
+    expect(b.instrument.mock.calls[0]?.[0]).toMatchObject({ providerCodes: [PRINCIPAL] });
   });
 });

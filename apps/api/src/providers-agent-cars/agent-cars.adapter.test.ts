@@ -129,7 +129,10 @@ describe('AgentCarsAdapter — requests GET', () => {
   });
 
   it('getSelection() incluye companyCode/sippCode/ccrc', async () => {
-    const { calls } = stubFetch({ uniqid: 'sess-1' });
+    const { calls } = stubFetch({
+      uniqid: 'sess-1',
+      rates: { '7': { ppd: { currency: 'USD', totalAprox: '50' } } },
+    });
     const adapter = new AgentCarsAdapter(cfg);
     await adapter.getSelection({
       pickUpLocation: 'MIA',
@@ -153,6 +156,34 @@ describe('AgentCarsAdapter — requests GET', () => {
     expect(u).toContain('companyCode=ZE');
     expect(u).toContain('sippCode=ECMR');
     expect(u).toContain('ccrc=token-ccrc');
+  });
+
+  it('getSelection() con «pago en destino» toma la tarifa pod aunque venga primero la ppd', async () => {
+    stubFetch({
+      uniqid: 'sess-1',
+      rates: {
+        '7': {
+          ppd: { currency: 'USD', totalAprox: '50' },
+          pod: { currency: 'USD', totalAprox: '61.40' },
+        },
+      },
+    });
+    const selection = await new AgentCarsAdapter(cfg).getSelection({
+      pickUpLocation: 'MIA',
+      dropOffLocation: 'MIA',
+      pickUpDate: '2026-07-01',
+      dropOffDate: '2026-07-05',
+      pickUpHour: '1000',
+      dropOffHour: '1000',
+      rateType: 'best',
+      country: 'US',
+      source: 'CO',
+      companyCode: 'ZE',
+      sippCode: 'ECMR',
+      paymentType: 'pod',
+    });
+    expect(selection.paymentOption).toBe('pod');
+    expect(selection.rateAmount).toEqual({ amountMinor: 6140, currency: 'USD' });
   });
 
   it('findOffices() arma GET con distance/source y lat/lng', async () => {

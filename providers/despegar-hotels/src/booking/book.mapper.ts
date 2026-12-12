@@ -17,8 +17,9 @@ interface RawBookResponse {
   products?: RawBookProduct[];
 }
 
+/** Sólo un `ERROR` explícito es "no reservé"; lo que falta o no conocemos queda por verificar. */
 function mapStatus(s: string | undefined): BookStatus {
-  return s === 'SUCCESS' || s === 'PROCESSING' || s === 'ERROR' ? s : 'ERROR';
+  return s === 'SUCCESS' || s === 'PROCESSING' || s === 'ERROR' ? s : 'UNKNOWN';
 }
 
 function mapMessage(m: string | string[] | undefined): string | undefined {

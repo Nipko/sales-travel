@@ -1,6 +1,8 @@
 import { Money } from '@sales-travel/canonical';
 import type { CarOffer, CarSelection, PaymentType } from '../types.js';
 import { bool, num, str } from '../internal/coerce.js';
+import { AgentCarsApiError } from '../http/agent-cars-http.client.js';
+import { SELECTION_INVALID_MARK } from '../internal/error-body.js';
 
 /**
  * Normaliza la URL de imagen del auto a absoluta. La matriz devuelve paths relativos tipo
@@ -134,24 +136,100 @@ interface RawSelection {
   currency?: string;
 }
 
-export function mapSelection(raw: RawSelection): CarSelection {
-  const carInfo = Object.values(raw.carInfo ?? {})[0];
-  // Toma la primera tarifa; prefiere prepago (ppd) y cae a pago en destino (pod).
-  const rateGroup = Object.values(raw.rates ?? {})[0] ?? {};
-  const isPpd = rateGroup.ppd != null;
-  const rate = rateGroup.ppd ?? rateGroup.pod;
-  const rateId = Object.keys(raw.rates ?? {})[0] ?? str(rate?.rateTypeId);
-  const currency = str(rate?.currency) || str(raw.currency) || 'USD';
-  const convertedCurrency = str(rate?.convertedCurrency);
-  const total = num(rate?.totalAprox ?? rate?.amount);
+/** Lo que pidió la selección: la tarifa se elige con esto, no con el orden de la respuesta. */
+export interface SelectionWanted {
+  paymentType?: PaymentType | undefined;
+  rateType?: string | undefined;
+}
+
+const CURRENCY_RE = /^[A-Z]{3}$/;
+
+/** Un monto que vino y se puede leer; `undefined` si falta o no es un número. */
+function amountOf(v: unknown): number | undefined {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v.replace(/,/g, ''));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}
+
+function currencyOf(...candidates: unknown[]): string | undefined {
+  for (const c of candidates) {
+    const code = str(c).trim().toUpperCase();
+    if (CURRENCY_RE.test(code)) return code;
+  }
+  return undefined;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Una selección que no se puede reservar tal como vino: se corta antes de guardarla. */
+function invalidSelection(reason: string): AgentCarsApiError {
+  return new AgentCarsApiError(200, `${SELECTION_INVALID_MARK}: ${reason}`, '/get-selection');
+}
+
+/**
+ * La tarifa que se pidió. Con `paymentType` sólo vale la de ese modo de pago: antes se tomaba la
+ * primera y se prefería prepago, y un auto buscado «pago en destino» se reservaba prepagado. El
+ * grupo del `rateType` pedido va primero; si no está (la matriz y la selección no siempre usan el
+ * mismo id), el primero que tenga ese modo de pago.
+ */
+function pickRate(
+  rates: Record<string, unknown>,
+  wanted: SelectionWanted,
+): { rateId: string; paymentType: PaymentType; rate: RawSelectionRate } | undefined {
+  const order: PaymentType[] = wanted.paymentType ? [wanted.paymentType] : ['ppd', 'pod'];
+  const ids = Object.keys(rates);
+  const preferred = wanted.rateType && ids.includes(wanted.rateType) ? [wanted.rateType] : [];
+  for (const rateId of [...preferred, ...ids.filter((id) => !preferred.includes(id))]) {
+    const group = rates[rateId];
+    if (!isRecord(group)) continue;
+    for (const paymentType of order) {
+      const rate = group[paymentType];
+      if (isRecord(rate)) return { rateId, paymentType, rate: rate as RawSelectionRate };
+    }
+  }
+  return undefined;
+}
+
+const PAYMENT_LABEL: Readonly<Record<PaymentType, string>> = {
+  ppd: 'prepago (ppd)',
+  pod: 'pago en destino (pod)',
+};
+
+export function mapSelection(raw: RawSelection, wanted: SelectionWanted = {}): CarSelection {
+  const carInfo = Object.values(isRecord(raw.carInfo) ? raw.carInfo : {})[0];
+  const picked = pickRate(isRecord(raw.rates) ? raw.rates : {}, wanted);
+  if (!picked) {
+    throw invalidSelection(
+      wanted.paymentType
+        ? `sin tarifa de ${PAYMENT_LABEL[wanted.paymentType]}`
+        : 'sin tarifas en la respuesta',
+    );
+  }
+  const { rate, rateId, paymentType } = picked;
+  const currency = currencyOf(rate.currency, raw.currency);
+  if (!currency) throw invalidSelection('sin moneda válida');
+  const total = amountOf(rate.totalAprox ?? rate.amount);
+  if (total === undefined || total <= 0) throw invalidSelection('sin monto total positivo');
+  const base = amountOf(rate.baseAprox);
+  const tax = amountOf(rate.taxAprox);
+  if ((base !== undefined && base < 0) || (tax !== undefined && tax < 0)) {
+    throw invalidSelection('con montos negativos');
+  }
+  const convertedCurrency = currencyOf(rate.convertedCurrency);
+  const convertedTotal = amountOf(rate.convertedTotalAprox);
 
   const selection: CarSelection = {
     category: str(carInfo?.categoryName),
-    sippCode: str(carInfo?.sippCode) || str(rate?.sippCode),
-    companyCode: str(carInfo?.companyCode) || str(rate?.companyCode),
+    sippCode: str(carInfo?.sippCode) || str(rate.sippCode),
+    companyCode: str(carInfo?.companyCode) || str(rate.companyCode),
     companyName: str(carInfo?.companyName),
     rateAmount: Money.fromMajor(total, currency),
-    paymentOption: isPpd ? 'ppd' : 'pod',
+    paymentOption: paymentType,
     carModel: str(carInfo?.carModel),
     doors: num(carInfo?.doors),
     passengers: num(carInfo?.passengers),
@@ -159,21 +237,16 @@ export function mapSelection(raw: RawSelection): CarSelection {
     trans: str(carInfo?.transmission),
     air: bool(carInfo?.air_conditioner),
     kmIncluded: str(carInfo?.km_included),
-    base: Money.fromMajor(num(rate?.baseAprox), currency),
-    tax: Money.fromMajor(num(rate?.taxAprox), currency),
+    base: Money.fromMajor(base ?? 0, currency),
+    tax: Money.fromMajor(tax ?? 0, currency),
     uniqid: str(raw.uniqid),
+    rateCode: rateId,
+    rateType: rateId,
   };
-  if (rateId) {
-    selection.rateCode = rateId;
-    selection.rateType = rateId;
-  }
   const img = absImg(str(carInfo?.img));
   if (img) selection.imageUrl = img;
-  if (convertedCurrency && rate?.convertedTotalAprox !== undefined) {
-    selection.convertedRateAmount = Money.fromMajor(
-      num(rate.convertedTotalAprox),
-      convertedCurrency,
-    );
+  if (convertedCurrency && convertedTotal !== undefined && convertedTotal > 0) {
+    selection.convertedRateAmount = Money.fromMajor(convertedTotal, convertedCurrency);
   }
   return selection;
 }

@@ -34,7 +34,7 @@ import {
   MobileFilters,
   type FlightFilterState,
 } from './_components/flight-filters';
-import { activeFilterCount } from './_components/flight-filter-model';
+import { activeFilterCount, bestScores } from './_components/flight-filter-model';
 import { groupByLeg, isRoundTripResult } from './_components/leg-selection';
 import { PaxField } from './_components/pax-field';
 import { ResultsHeader } from './_components/results-header';
@@ -180,6 +180,9 @@ function sortGroups(
 ): FlightGroup[] {
   const sorted = [...groups];
   const currency = mainCurrency(groups, preferred);
+  // «Mejor» se decide con un puntaje por vuelo, no comparando pares: un comparador que no es
+  // transitivo deja el orden librado al algoritmo de `sort`.
+  const scores = sort === 'best' ? bestScores(groups, leg) : undefined;
   sorted.sort((a, b) => {
     // Precios en otra moneda no se comparan con los de la principal: van detrás.
     if (sort === 'price' || sort === 'best') {
@@ -189,28 +192,18 @@ function sortGroups(
     }
     const priceA = groupPrice(a);
     const priceB = groupPrice(b);
-    const durA = groupDuration(a, leg);
-    const durB = groupDuration(b, leg);
-    const itA = a.offers[0]?.itineraries?.[leg ?? 0];
-    const itB = b.offers[0]?.itineraries?.[leg ?? 0];
     switch (sort) {
       case 'price':
         return priceA - priceB;
       case 'duration':
-        return durA - durB;
+        return groupDuration(a, leg) - groupDuration(b, leg);
       case 'departure': {
-        const depA = itA?.segments[0]?.departureAt ?? '';
-        const depB = itB?.segments[0]?.departureAt ?? '';
+        const depA = a.offers[0]?.itineraries?.[leg ?? 0]?.segments[0]?.departureAt ?? '';
+        const depB = b.offers[0]?.itineraries?.[leg ?? 0]?.segments[0]?.departureAt ?? '';
         return depA.localeCompare(depB);
       }
-      case 'best': {
-        const priceScore = (priceA - priceB) / Math.max(priceA, 1);
-        const durScore = (durA - durB) / Math.max(durA, 1);
-        const stopsOf = (g: FlightGroup) =>
-          (g.offers[0]?.itineraries ?? []).reduce((n, it) => n + it.stops, 0);
-        const stopScore = stopsOf(a) - stopsOf(b);
-        return priceScore * 0.5 + durScore * 0.3 + stopScore * 0.2;
-      }
+      case 'best':
+        return (scores?.get(a) ?? 0) - (scores?.get(b) ?? 0) || priceA - priceB;
       default:
         return 0;
     }
@@ -496,8 +489,8 @@ export default function CotizacionesPage() {
     [offers, sort, roundTrip, result.saleCurrency],
   );
   const flightGroups = useMemo(
-    () => applyFlightFilters(allGroups, filters, roundTrip ? 0 : undefined),
-    [allGroups, filters, roundTrip],
+    () => applyFlightFilters(allGroups, filters, roundTrip ? 0 : undefined, result.saleCurrency),
+    [allGroups, filters, roundTrip, result.saleCurrency],
   );
 
   /**

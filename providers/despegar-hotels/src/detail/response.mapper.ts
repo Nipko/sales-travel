@@ -1,4 +1,5 @@
 import {
+  hasPriceCurrency,
   isBookableRoompack,
   mapNotices,
   mapRoompack,
@@ -32,10 +33,12 @@ export function mapHotelDetail(
     hotelId: raw.id === undefined || raw.id === '' ? (requestedHotelId ?? '') : String(raw.id),
     type: raw.hotel_info?.type,
     // El código de régimen crudo sólo en el detalle: es lo que compara el PreBook (C1/C2).
-    roompacks: (raw.roompacks ?? []).filter(isBookableRoompack).map((rp) => {
-      const pack = mapRoompack(rp);
-      return rp.meal_plan?.id ? { ...pack, mealPlanId: rp.meal_plan.id } : pack;
-    }),
+    roompacks: (raw.roompacks ?? [])
+      .filter((rp) => isBookableRoompack(rp) && hasPriceCurrency(rp))
+      .map((rp) => {
+        const pack = mapRoompack(rp);
+        return rp.meal_plan?.id ? { ...pack, mealPlanId: rp.meal_plan.id } : pack;
+      }),
   };
   const notices = mapNotices(raw.categorized_notices);
   if (notices.length > 0) offer.notices = notices;

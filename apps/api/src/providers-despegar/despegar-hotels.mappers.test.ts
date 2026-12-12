@@ -2,6 +2,8 @@ import {
   buildAvailabilityQuery,
   buildDetailQuery,
   buildDistribution,
+  DespegarMissingCurrencyError,
+  hasPriceCurrency,
   mapAvailability,
   mapHotelDetail,
   mapMealPlan,
@@ -230,6 +232,27 @@ describe('mapAvailability', () => {
   it('respuesta vacía → arreglo vacío', () => {
     expect(mapAvailability({})).toEqual([]);
   });
+
+  it('un roompack sin moneda se descarta: nunca USD por defecto', () => {
+    const [hotel] = mapAvailability({
+      items: [
+        {
+          id: 7,
+          roompacks: [
+            { id: 'sin', price_detail: { total: 100 } },
+            { id: 'vacia', price_detail: { currency: ' ', total: 100 } },
+            { id: 'sin-precio' },
+            { id: 'con', price_detail: { currency: 'COP', total: 100 } },
+          ],
+        },
+      ],
+    });
+    expect(hotel?.roompacks.map((p) => p.id)).toEqual(['con']);
+    expect(hotel?.roompacks[0]?.price.total).toEqual({ amountMinor: 10000, currency: 'COP' });
+    expect(hasPriceCurrency({ price_detail: { currency: 'USD' } })).toBe(true);
+    expect(hasPriceCurrency({})).toBe(false);
+    expect(new DespegarMissingCurrencyError('roompack').message).toContain('Vuelve a buscar');
+  });
 });
 
 describe('mapHotelDetail', () => {
@@ -268,6 +291,13 @@ describe('mapHotelDetail', () => {
     expect(pack?.cancellation.refundable).toBe(false);
     expect(pack?.cancellation.status).toBe('non_refundable');
     expect(pack?.price.total).toEqual({ amountMinor: 100000, currency: 'BRL' });
+  });
+
+  it('el detalle descarta el roompack sin moneda', () => {
+    const [pack] = raw.roompacks;
+    const sinMoneda = { ...pack, id: 'rp-x', price_detail: { total: '1000', taxes_detail: [] } };
+    const hotel = mapHotelDetail({ ...raw, roompacks: [sinMoneda, ...raw.roompacks] });
+    expect(hotel.roompacks.map((p) => p.id)).toEqual(['rp-9']);
   });
 
   it('detalle sin roompacks → arreglo vacío', () => {

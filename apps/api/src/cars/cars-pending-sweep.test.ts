@@ -5,7 +5,9 @@ import {
   CAR_PENDING_CALL_GAP_MS,
   CAR_PENDING_MAX_AGE_DAYS,
   CAR_PENDING_PER_TENANT_LIMIT,
+  CAR_PENDING_PICKUP_GRACE_DAYS,
   CarsPendingSweepService,
+  pickupStillAhead,
   type CarPendingSweepReport,
 } from './cars-pending-sweep.service.js';
 
@@ -137,6 +139,28 @@ function setup(opts: {
   return { service, adapter, factory, audit, governance, holds, selects, updates, pause };
 }
 
+/** El SQL y los parámetros de una condición cruda de Kysely. */
+function sqlOf(expr: unknown): string {
+  const node = (expr as { toOperationNode?: () => unknown })?.toOperationNode?.() as
+    | { sqlFragments?: readonly string[]; parameters?: readonly { value?: unknown }[] }
+    | undefined;
+  if (!node?.sqlFragments) return '';
+  return [...node.sqlFragments, ...(node.parameters ?? []).map((p) => String(p.value))].join(' ');
+}
+
+describe('pickupStillAhead', () => {
+  it('compara la fecha de retiro con hoy menos la gracia y sólo usa la antigüedad sin fecha', () => {
+    const text = sqlOf(pickupStillAhead(NOW));
+    const cutoff = new Date(NOW - CAR_PENDING_PICKUP_GRACE_DAYS * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    expect(text).toContain("search_criteria ->> 'pickUpDate'");
+    expect(text).toContain(cutoff);
+    expect(text).toContain('else created_at >=');
+    expect(text).toContain(String(new Date(NOW - CAR_PENDING_MAX_AGE_DAYS * 86_400_000)));
+  });
+});
+
 beforeEach(() => {
   vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -220,7 +244,7 @@ describe('CarsPendingSweepService', () => {
     expect(s.pause).toHaveBeenCalledWith(CAR_PENDING_CALL_GAP_MS);
   });
 
-  it('acota por antigüedad y por tenant, y sólo mira órdenes pending de agent-cars', async () => {
+  it('acota por retiro y por tenant, y sólo mira órdenes pending de agent-cars con código', async () => {
     const s = setup({ rows: { [T1]: [] }, statuses: {} });
     await s.service.sweep(NOW);
     const [sel] = s.selects;
@@ -230,9 +254,15 @@ describe('CarsPendingSweepService', () => {
         ['tenant_id', '=', T1],
         ['provider', '=', 'agent-cars'],
         ['status', '=', 'pending'],
-        [expect.anything(), '>=', new Date(NOW - CAR_PENDING_MAX_AGE_DAYS * 24 * 60 * 60_000)],
+        ['provider_order_id', 'is not', null],
       ]),
     );
+    // El corte por retiro va en la consulta (antes del LIMIT), no después.
+    const raw = sel?.wheres.map((w) => w[0]).find((w) => sqlOf(w).includes('pickUpDate'));
+    expect(raw).toBeDefined();
+    expect(sqlOf(raw)).not.toMatch(/^s*created_ats*>=/);
+    // Ya no hay un corte por antigüedad de la orden: una en espera hecha hace meses se sigue mirando.
+    expect(sel?.wheres.some((w) => w[1] === '>=')).toBe(false);
     // Sin nada que mirar no se resuelve credencial ni se llama al proveedor.
     expect(s.factory.forTenant).not.toHaveBeenCalled();
   });

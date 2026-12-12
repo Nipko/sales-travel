@@ -765,6 +765,19 @@ describe('Book con contexto', () => {
     expect(out.reason).toBe('missing-confirmation-number');
   });
 
+  it('un 2xx sin estado no se toma por ERROR: queda incierto y se verifica leyendo', async () => {
+    stubSequence([{ body: {} }, { body: { reservation_id: 'R-5', status: 'NUEVO' } }]);
+    const a = adapter();
+    const vacio = await a.bookWithContext(request, CTX);
+    expect(vacio).toEqual({
+      result: { outcome: 'UNCERTAIN', providerStatus: 'UNKNOWN', warnings: [] },
+      reason: 'unknown-status',
+    });
+    const nuevo = await a.bookWithContext(request, CTX);
+    expect(nuevo.result).toMatchObject({ outcome: 'UNCERTAIN', providerBookingId: 'R-5' });
+    expect(nuevo.reason).toBe('unknown-status');
+  });
+
   it('un ERROR se lanza: no reservó nada, y si es de saldo es un problema de la cuenta', async () => {
     stubSequence([{ body: { status: 'ERROR', sub_status: 'NOT_ENOUGH_BALANCE' } }]);
     const a = adapter();

@@ -28,10 +28,36 @@ export class TravelportCredentialsMissingError extends Error {
 }
 
 /**
+ * Lo que un error de Travelport le dice al circuit breaker de la búsqueda
+ * (`apps/api/src/search/circuit-breaker.service.ts`, que lo lee por forma).
+ */
+export interface TravelportCircuitFailure {
+  readonly circuit: 'COUNT' | 'IGNORE' | 'OPEN_ACCOUNT';
+  readonly kind: string;
+}
+
+/** Ruta del endpoint OAuth, como la anota `TravelportTokenService` en sus errores. */
+const TOKEN_PATH = '/oauth/token';
+
+/**
+ * ¿El error dice que la credencial de la cuenta no sirve? 401/403 en cualquier ruta, y cualquier
+ * 4xx del endpoint OAuth salvo 408/429 (un `invalid_client` llega como 400).
+ */
+function isCredentialRejection(status: number, path: string): boolean {
+  if (status === 401 || status === 403) return true;
+  return path === TOKEN_PATH && status >= 400 && status < 500 && status !== 408 && status !== 429;
+}
+
+/**
  * Fallo de transporte, autenticación o respuesta ilegible. `status === 0` = red o timeout.
- * El circuit breaker lo cuenta como caída.
+ *
+ * Red, 5xx y cuerpo ilegible cuentan como caída. Una credencial rechazada suspende sólo la cuenta
+ * con que salió la llamada: con BYOC, la credencial mala de UNA agencia no apaga Travelport para
+ * toda la red.
  */
 export class TravelportApiError extends Error {
+  readonly failure?: TravelportCircuitFailure;
+
   constructor(
     readonly status: number,
     readonly path: string,
@@ -40,6 +66,9 @@ export class TravelportApiError extends Error {
   ) {
     super(`Travelport ${status} on ${path}: ${detail.slice(0, 300)}`);
     this.name = 'TravelportApiError';
+    if (isCredentialRejection(status, path)) {
+      this.failure = { circuit: 'OPEN_ACCOUNT', kind: 'CREDENTIALS_INVALID' };
+    }
   }
 
   hasSourceCode(...codes: string[]): boolean {
@@ -55,7 +84,7 @@ export const TRAVELPORT_BUSINESS_ERROR_STATUS = 422;
  * No abre el circuito: cinco búsquedas con una ruta sin vuelos no son una caída del proveedor.
  */
 export class TravelportBusinessError extends TravelportApiError {
-  readonly failure = { circuit: 'IGNORE', kind: 'business' } as const;
+  override readonly failure = { circuit: 'IGNORE', kind: 'business' } as const;
 
   constructor(path: string, issues: readonly TravelportIssue[]) {
     super(

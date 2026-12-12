@@ -22,6 +22,7 @@ const SELECTION = {
   base: { amountMinor: 11800, currency: 'USD' },
   tax: { amountMinor: 2550, currency: 'USD' },
   rateAmount: { amountMinor: 14350, currency: 'USD' },
+  paymentOption: 'ppd',
 };
 
 const INPUT = {
@@ -186,6 +187,52 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
       'CAR_SELECTION_MISMATCH',
     );
     expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it('otro modo de pago que el de la tarifa elegida no reserva (A5)', async () => {
+    const { service, adapter } = setup();
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, paymentType: 'pod' }))).toBe(
+      'CAR_PAYMENT_TYPE_MISMATCH',
+    );
+    expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['otro lugar de recogida', { pickUpLocation: 'FLL' }],
+    ['otro lugar de devolución', { dropOffLocation: 'FLL' }],
+    ['otra fecha de recogida', { pickUpDate: '2026-12-02' }],
+    ['otra fecha de devolución', { dropOffDate: '2026-12-06' }],
+    ['otra hora de recogida', { pickUpHour: '1100' }],
+    ['otra hora de devolución', { dropOffHour: '0900' }],
+  ])('%s que el de la selección no reserva', async (_caso, cambio) => {
+    const { service, adapter } = setup();
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, ...cambio }))).toBe(
+      'CAR_SELECTION_MISMATCH',
+    );
+    expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it('con la tarifa guardada, otro rateType no reserva; el mismo sí', async () => {
+    const { service, adapter } = setup();
+    adapter.getSelection.mockResolvedValueOnce({ ...SELECTION, rateCode: '7' } as typeof SELECTION);
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, rateType: '9' }))).toBe(
+      'CAR_SELECTION_MISMATCH',
+    );
+    await service.book(TENANT, USER, { ...INPUT, rateType: '7' });
+    expect(adapter.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('una selección con total en cero no se guarda: no hay neto con qué reservar', async () => {
+    const { service, adapter } = setup();
+    adapter.getSelection.mockResolvedValueOnce({
+      ...SELECTION,
+      rateAmount: { amountMinor: 0, currency: 'USD' },
+    });
+    await expect(elegir(service)).rejects.toThrow();
+    expect(await reason(service.book(TENANT, USER, INPUT))).toBe('CAR_SELECTION_EXPIRED');
   });
 
   it('una sesión reservada no se reserva dos veces; si AgentCars rechaza, se puede reintentar', async () => {

@@ -294,6 +294,19 @@ function pricingSummary(roompack: HotelRoompack): Record<string, unknown> {
 }
 
 /**
+ * Cuántos cobros en el hotel tiene que aceptar el vendedor. Un total en destino sin desglose
+ * (`price.chargeAtDestination`) también se paga allá: sin contarlo, la compuerta dejaba reservar
+ * sin la aceptación que pide el panel.
+ */
+function atPropertyChargeCount(roompack: HotelRoompack): number {
+  const aggregate = roompack.price.chargeAtDestination;
+  return (
+    (roompack.atPropertyCharges?.length ?? 0) +
+    (aggregate !== undefined && aggregate.amountMinor > 0 ? 1 : 0)
+  );
+}
+
+/**
  * `orders.selected_offer` de una reserva de hotel (03 §8.4): la tarifa, sus políticas, las
  * condiciones en sus dos versiones, las señales y el precio. Sin datos de huéspedes.
  */
@@ -494,7 +507,7 @@ export class HotelBookingService {
       now,
       expiresAt: snapshot.expiresAt,
       signals: snapshot.signals,
-      atPropertyCharges: snapshot.roompack.atPropertyCharges?.length ?? 0,
+      atPropertyCharges: atPropertyChargeCount(snapshot.roompack),
       atPropertyAcknowledged: input.atPropertyAcknowledged === true,
       nonRefundable: nonRefundable !== undefined,
       nonRefundableBlocked: blocked === true,
