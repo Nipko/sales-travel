@@ -271,6 +271,7 @@ describe('humanizeSabreError — la emisión que no salió (SAB-08)', () => {
     ['BOOKING_CANCELLED', 'figura cancelada en Sabre'],
     ['TARGET_PCC_NOT_ADDRESSABLE', 'Complétalo en Mi Red → Credenciales → Sabre'],
     ['TRAVELER_COUNT_INVALID', 'no tiene pasajeros'],
+    ['SEGMENT_NOT_CONFIRMED', 'no está confirmado por la aerolínea'],
   ] as const)('%s dice qué pasó y no hace eco del mensaje interno', (code, esperado) => {
     const mensaje = humanizeSabreError(new SabreTicketingNotSentError(code, 'DETALLE-INTERNO'));
     expect(mensaje).toContain(esperado);

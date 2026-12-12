@@ -1051,7 +1051,18 @@ function bancoCuenta({
       return Promise.resolve({ numUpdatedRows: filas });
     }),
   };
-  const trx = { updateTable: vi.fn(() => update), selectFrom: vi.fn(() => select) };
+  const enlaces = {
+    set: vi.fn(() => enlaces),
+    where: vi.fn(() => enlaces),
+    execute: vi.fn(() => {
+      orden.push('enlaces');
+      return Promise.resolve([]);
+    }),
+  };
+  const trx = {
+    updateTable: vi.fn((table: string) => (table === 'password_reset_tokens' ? enlaces : update)),
+    selectFrom: vi.fn(() => select),
+  };
   const db = {
     withRequestContext: vi.fn(async (_ctx: unknown, fn: (t: unknown) => Promise<unknown>) => {
       const result = await fn(trx);
@@ -1110,6 +1121,7 @@ function bancoCuenta({
     controller,
     orden,
     update,
+    enlaces,
     select,
     sessions,
     invitations,
@@ -1186,8 +1198,8 @@ describe('Plataforma â†’ Usuarios: directorio y cuenta en toda la plataforma, sÃ
     expect(nadie.invitations.orphanedInvitations).not.toHaveBeenCalled();
   });
 
-  it('suspender: guarda, estado anterior, cambio, sesiones, invitaciones, evento y, tras el commit, el aviso', async () => {
-    const { controller, orden, platformUsers, notices, select } = bancoCuenta();
+  it('suspender: guarda, estado anterior, cambio, sesiones, enlaces, invitaciones, evento y, tras el commit, el aviso', async () => {
+    const { controller, orden, platformUsers, notices, select, enlaces } = bancoCuenta();
 
     await expect(
       controller.setUserStatus(ACTOR, { userId: OTRO, status: 'suspended' }),
@@ -1205,11 +1217,16 @@ describe('Plataforma â†’ Usuarios: directorio y cuenta en toda la plataforma, sÃ
       'previo',
       'update',
       'sesiones',
+      'enlaces',
       'invitaciones',
       'evento',
       'commit',
       'aviso',
     ]);
+    // Un enlace para restablecer emitido antes no le sirve a nadie al reactivarla.
+    expect(enlaces.set).toHaveBeenCalledWith({ used_at: expect.any(Date) as unknown });
+    expect(enlaces.where).toHaveBeenCalledWith('user_id', '=', OTRO);
+    expect(enlaces.where).toHaveBeenCalledWith('used_at', 'is', null);
     // Sin nodo de por medio: sale por el correo de su nodo y no nombra ninguno.
     expect(notices.notify).toHaveBeenCalledTimes(1);
     expect(notices.notify).toHaveBeenCalledWith('account_suspended', {

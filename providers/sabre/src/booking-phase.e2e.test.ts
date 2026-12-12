@@ -1349,6 +1349,8 @@ describe('emitir lo que se reservó: createBooking → issueTickets → checkTic
       [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())],
       [SABRE_GET_BOOKING_PATH]: [
         ok(bookingView({ lane: 'ATPCO', isTicketed: false })),
+        // Con dos pasajeros, `ISSUED` se confirma con una lectura (de quién es cada tiquete).
+        ok(bookingIssuedForTwo()),
         ok(bookingIssuedForTwo()),
       ],
       [SABRE_FULFILL_PATH]: [ok(fulfilledForTwo())],
@@ -1387,6 +1389,7 @@ describe('emitir lo que se reservó: createBooking → issueTickets → checkTic
       SABRE_CREATE_BOOKING_PATH,
       SABRE_GET_BOOKING_PATH,
       SABRE_FULFILL_PATH,
+      SABRE_GET_BOOKING_PATH,
       SABRE_CHECK_FLIGHT_TICKETS_PATH,
       SABRE_GET_BOOKING_PATH,
       SABRE_CHECK_FLIGHT_TICKETS_PATH,

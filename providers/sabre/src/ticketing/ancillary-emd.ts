@@ -1,4 +1,3 @@
-import { parseSabreDecimalToMinor } from '../booking/cancel.response.mapper';
 import type {
   SabreAncillaryStatusName,
   SabreBookingAncillary,
@@ -60,9 +59,27 @@ function skipOf(ancillary: SabreBookingAncillary): SabreAncillaryEmdSkip | numbe
     return 'not-confirmed';
   }
   if (ancillary.totals === undefined) return 'price-unreadable';
-  const minor = parseSabreDecimalToMinor(ancillary.totals.total, ancillary.totals.currencyCode);
+  const minor = sabrePlatformMinorOf(ancillary.totals.total);
   if (minor === undefined) return 'price-unreadable';
   return minor === 0 ? 'included' : minor;
+}
+
+const PLATFORM_DECIMAL_AMOUNT = /^[0-9]+(\.[0-9]{1,3})?$/;
+
+/**
+ * Importe del proveedor → unidades menores de la PLATAFORMA: siempre ×100, sea cual sea la moneda,
+ * como `Money` del modelo canónico. Es la escala con que la venta de servicios
+ * (`ancillaries/shop.response.mapper.ts`, `seats/getseats.response.mapper.ts`) guardó lo vendido:
+ * con el exponente ISO de la moneda (`parseSabreDecimalToMinor`), un CLP o un PYG vendido nunca
+ * coincidía con su EMD y la emisión se negaba siempre. Un tercer decimal distinto de cero no se
+ * redondea: queda ilegible.
+ */
+export function sabrePlatformMinorOf(amount: string): number | undefined {
+  if (!PLATFORM_DECIMAL_AMOUNT.test(amount)) return undefined;
+  const [whole = '0', fraction = ''] = amount.split('.');
+  if (/[1-9]/.test(fraction.slice(2))) return undefined;
+  const minor = BigInt(whole) * 100n + BigInt(fraction.slice(0, 2).padEnd(2, '0'));
+  return minor > BigInt(Number.MAX_SAFE_INTEGER) ? undefined : Number(minor);
 }
 
 /**

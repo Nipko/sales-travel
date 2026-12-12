@@ -587,4 +587,175 @@ d('quien financia establece las carteras (API como app_user)', () => {
       ).toBe('404/DEPOSIT_REPORT_NOT_FOUND');
     });
   });
+  async function copOf(tenantId: string) {
+    const wallets = (await financing.overview(superadmin, tenantId)).portfolios;
+    const cop = wallets.find((w) => w.currency === 'COP');
+    if (!cop) throw new Error('sin cartera COP');
+    return cop;
+  }
+
+  describe('0114: nadie se acredita saldo solo', () => {
+    let dual: string;
+    let copWallet: string;
+
+    beforeAll(async () => {
+      // Admin del consolidador y, a la vez, miembro de la agencia que financia.
+      dual = await user('dual', consolidator, 'consolidator_admin');
+      await admin.query(
+        `INSERT INTO memberships (tenant_id, user_id, role, status) VALUES ($1, $2, 'admin', 'active')`,
+        [agency, dual],
+      );
+      copWallet = (await copOf(agency)).id;
+    });
+
+    it('quien financia y es miembro del nodo no le registra un depósito ni un ajuste positivo; uno negativo, sí', async () => {
+      const before = await copOf(agency);
+      expect(
+        await denied(
+          financing.recordDeposit(
+            dual,
+            agency,
+            copWallet,
+            { amountMinor: 1_000, reason: 'Me lo acredito' },
+            randomUUID(),
+          ),
+        ),
+      ).toBe('403/PORTFOLIO_SELF_CREDIT');
+      expect(
+        await denied(
+          financing.recordAdjustment(
+            dual,
+            agency,
+            copWallet,
+            { amountMinor: 1_000, reason: 'Reintegro' },
+            randomUUID(),
+          ),
+        ),
+      ).toBe('403/PORTFOLIO_SELF_CREDIT');
+      const debit = await financing.recordAdjustment(
+        dual,
+        agency,
+        copWallet,
+        { amountMinor: -1, reason: 'Comisión bancaria' },
+        randomUUID(),
+      );
+      expect(debit.portfolio.balanceMinor).toBe(before.balanceMinor - 1);
+    });
+
+    it('la base lo frena aunque se salte la API (42501 portfolio_self_credit)', async () => {
+      const err = await database
+        .withRequestContext({ userId: dual, tenantId: agency }, (trx) =>
+          trx
+            .insertInto('portfolio_transactions')
+            .values({
+              portfolio_id: copWallet,
+              amount_minor: 1_000,
+              transaction_type: 'DEPOSIT_PAYMENT',
+              reference_id: null,
+              idempotency_key: null,
+              notes: 'Directo',
+              created_by: dual,
+            })
+            .execute(),
+        )
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: '42501', constraint: 'portfolio_self_credit' });
+    });
+
+    it('tampoco aprueba el depósito que informó un compañero de su agencia; el superadmin, sí', async () => {
+      const report = await portfolios.submitDepositReport(
+        agencyAdmin,
+        agency,
+        deposito(3_100),
+        randomUUID(),
+      );
+      expect(
+        await denied(financing.approveDepositReport(dual, agency, report.id, { reason: null })),
+      ).toBe('403/PORTFOLIO_SELF_CREDIT');
+      await expect(
+        financing.approveDepositReport(superadmin, agency, report.id, { reason: null }),
+      ).resolves.toMatchObject({ report: { status: 'approved' } });
+    });
+  });
+
+  describe('0114: una referencia, un depósito', () => {
+    it('no se informa dos veces la misma transferencia (sin mayúsculas ni espacios); rechazada, se puede informar de nuevo', async () => {
+      const ref = `TRX-DUP-${randomBytes(3).toString('hex')}`;
+      const first = await portfolios.submitDepositReport(
+        agencyAdmin,
+        agency,
+        { ...deposito(2_000), reference: ref },
+        randomUUID(),
+      );
+      const err = await portfolios
+        .submitDepositReport(
+          consolidatorAdmin,
+          agency,
+          { ...deposito(2_000), reference: `  ${ref.toLowerCase()} ` },
+          randomUUID(),
+        )
+        .catch((e: unknown) => e);
+      expect(err).toMatchObject({ reason: 'DEPOSIT_REPORT_DUPLICATE_REFERENCE' });
+      expect((err as Error).message).toBe('Ya hay un depósito reportado con esa referencia.');
+      expect((err as Failure).getStatus?.()).toBe(409);
+
+      // Otra moneda u otro nodo no chocan.
+      await portfolios.submitDepositReport(
+        siblingAdmin,
+        sibling,
+        { ...deposito(2_000), reference: ref },
+        randomUUID(),
+      );
+
+      await financing.rejectDepositReport(consolidatorAdmin, agency, first.id, {
+        reason: 'Monto equivocado',
+      });
+      await expect(
+        portfolios.submitDepositReport(
+          agencyAdmin,
+          agency,
+          { ...deposito(2_500), reference: ref },
+          randomUUID(),
+        ),
+      ).resolves.toMatchObject({ status: 'pending' });
+    });
+
+    it('dos pendientes iguales de antes de 0114: se aprueba uno y el otro ya no acredita', async () => {
+      const ref = `TRX-OLD-${randomBytes(3).toString('hex')}`;
+      const cop = await copOf(agency);
+      const client = await admin.connect();
+      const ids: string[] = [];
+      try {
+        await client.query('BEGIN');
+        // Como si se hubieran informado antes del trigger.
+        await client.query("SET LOCAL session_replication_role = 'replica'");
+        for (let i = 0; i < 2; i += 1) {
+          const { rows } = await client.query<{ id: string }>(
+            `INSERT INTO portfolio_deposit_reports
+               (tenant_id, portfolio_id, amount_minor, currency, reference, reported_by)
+             VALUES ($1, $2, 7000, 'COP', $3, $4) RETURNING id`,
+            [agency, cop.id, ref, agencyAdmin],
+          );
+          ids.push(rows[0]!.id);
+        }
+        await client.query('COMMIT');
+      } finally {
+        client.release();
+      }
+      const before = await copOf(agency);
+
+      await financing.approveDepositReport(consolidatorAdmin, agency, ids[0]!, { reason: null });
+      expect(
+        await denied(
+          financing.approveDepositReport(consolidatorAdmin, agency, ids[1]!, { reason: null }),
+        ),
+      ).toBe('409/DEPOSIT_REPORT_DUPLICATE_REFERENCE');
+
+      const after = await copOf(agency);
+      expect(after.balanceMinor).toBe(before.balanceMinor + 7_000);
+      await expect(
+        financing.rejectDepositReport(consolidatorAdmin, agency, ids[1]!, { reason: 'Duplicado' }),
+      ).resolves.toMatchObject({ report: { status: 'rejected' } });
+    });
+  });
 });

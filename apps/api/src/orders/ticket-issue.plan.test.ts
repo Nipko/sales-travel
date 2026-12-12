@@ -13,6 +13,8 @@ import {
   requestedIssueResult,
   ticketCoverage,
   travelerCountOf,
+  unverifiedIssueFoundNothing,
+  type IssueOperationResult,
 } from './ticket-issue.plan.js';
 
 /*
@@ -231,5 +233,75 @@ describe('utilidades', () => {
 
   it('una emisión se da por perdida a los 10 minutos', () => {
     expect(ISSUE_STALE_AFTER_MS).toBe(600_000);
+  });
+});
+
+describe('issueOperationPolicy — emisión parcial', () => {
+  const base = requestedIssueResult({ at: new Date(), testContent: false });
+
+  it('PARTIAL o emitida a medias antes del pedido: lo dice, sin dejar reintentar', () => {
+    const enDuda = { ...base, reconciliationRequired: true, retryForbidden: true };
+    expect(issueOperationPolicy('failed', { ...enDuda, outcome: 'PARTIAL' })).toEqual({
+      retryable: false,
+      reconciliationRequired: true,
+      partialIssue: true,
+    });
+    expect(
+      issueOperationPolicy('failed', {
+        ...enDuda,
+        outcome: 'PARTIAL',
+        warnings: ['issued-before-request', 'documents-missing'],
+      }),
+    ).toMatchObject({ partialIssue: true });
+    expect(issueOperationPolicy('failed', { ...enDuda, outcome: 'UNVERIFIED' })).not.toHaveProperty(
+      'partialIssue',
+    );
+  });
+});
+
+describe('unverifiedIssueFoundNothing', () => {
+  const enDuda: IssueOperationResult = {
+    stage: 'settled',
+    outcome: 'UNVERIFIED',
+    documents: 0,
+    warnings: ['provider-error-uncertain'],
+    retryable: false,
+    reconciliationRequired: true,
+    retryForbidden: true,
+  };
+  const viva = {
+    found: true,
+    status: 'ACTIVE',
+    isTicketed: false,
+    documents: [] as TicketDocument[],
+  };
+
+  it('UNVERIFIED sin documentos y la reserva viva y vacía de tiquetes: no se emitió nada', () => {
+    expect(unverifiedIssueFoundNothing(enDuda, viva)).toBe(true);
+    // `isTicketed` ausente no es «emitida»: con ninguna otra evidencia, tampoco bloquea.
+    expect(unverifiedIssueFoundNothing(enDuda, { ...viva, isTicketed: undefined })).toBe(true);
+  });
+
+  it('cualquier evidencia mantiene el bloqueo', () => {
+    const casos: [IssueOperationResult, Parameters<typeof unverifiedIssueFoundNothing>[1]][] = [
+      [{ ...enDuda, outcome: 'NEEDS_HUMAN' }, viva],
+      [{ ...enDuda, outcome: 'PARTIAL' }, viva],
+      [{ ...enDuda, documents: 1 }, viva],
+      [{ ...enDuda, warnings: ['document-not-committed'] }, viva],
+      [{ ...enDuda, warnings: ['documents-not-retrieved'] }, viva],
+      [enDuda, { ...viva, found: false }],
+      [enDuda, { ...viva, status: undefined }],
+      [enDuda, { ...viva, status: 'CANCELLED' }],
+      [enDuda, { ...viva, status: 'NO_CONTENT' }],
+      [enDuda, { ...viva, isTicketed: true }],
+      [
+        enDuda,
+        { ...viva, documents: [{ number: '0451234567890', kind: 'EMD', status: 'VOIDED' }] },
+      ],
+      [enDuda, { ...viva, ticketNumbers: ['0451234567890'] }],
+    ];
+    for (const [result, view] of casos) {
+      expect(unverifiedIssueFoundNothing(result, view), JSON.stringify([result, view])).toBe(false);
+    }
   });
 });

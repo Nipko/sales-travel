@@ -41,6 +41,7 @@ import { SabreHttpClient, type SabreResult } from './http/sabre-http.client';
 
 const SHOP_PATH = '/v5/offers/shop';
 const GET_BOOKING_PATH = '/v1/trip/orders/getBooking';
+const FULFILL_PATH = '/v1/trip/orders/fulfillFlightTickets';
 
 function config(): SabreConfig {
   return {
@@ -564,12 +565,38 @@ describe('(5) en cancelBooking sólo se tolera lo que un mapper puede leer', () 
  * ──────────────────────────────────────────────────────────────────────────── */
 
 describe('(6) el desenlace parcial sólo existe donde el contrato lo declara', () => {
-  it('la lista es cerrada: las dos reservas con mapper y la búsqueda (BFM con niños)', () => {
+  it('la lista es cerrada: las dos reservas con mapper, la búsqueda (BFM con niños) y la emisión', () => {
     expect(SABRE_PARTIAL_OUTCOME_CONTRACTS.map((contract) => contract.path)).toEqual([
       SABRE_CREATE_BOOKING_PATH,
       SABRE_CANCEL_BOOKING_PATH,
       SHOP_PATH,
+      FULFILL_PATH,
     ]);
+  });
+
+  it('emisión: con un número de tiquete en `tickets[]`, el 200 con `errors[]` llega al mapper', async () => {
+    const parcial = {
+      tickets: [{ number: '0016802004060', ticketStatusCode: 'TV' }],
+      errors: [{ category: 'INTERNAL_ERROR', type: 'DOWNLINE_SERVICE_ERROR' }],
+    };
+    const outcome = await post(parcial, FULFILL_PATH);
+    expect(outcome.rejected).toBe(false);
+    expect(outcome.result?.partialOutcome.map((issue) => issue.type)).toEqual([
+      'DOWNLINE_SERVICE_ERROR',
+    ]);
+  });
+
+  it('emisión: sin un número de tiquete legible sigue siendo SabreApiError', async () => {
+    for (const tickets of [undefined, [], [{ number: 'ABC' }], [{ ticketStatusCode: 'TV' }]]) {
+      const outcome = await post(
+        {
+          ...(tickets === undefined ? {} : { tickets }),
+          errors: [{ category: 'INTERNAL_ERROR', type: 'DOWNLINE_SERVICE_ERROR' }],
+        },
+        FULFILL_PATH,
+      );
+      expect(outcome.rejected, JSON.stringify(tickets)).toBe(true);
+    }
   });
 
   it('el MISMO sobre se invierte según la operación', async () => {
@@ -580,7 +607,7 @@ describe('(6) el desenlace parcial sólo existe donde el contrato lo declara', (
       GET_BOOKING_PATH,
       '/v1/ancillaries/remove',
       '/v5/get/hotelavail',
-      '/v1/trip/orders/fulfillFlightTickets',
+      FULFILL_PATH,
       '/v1/trip/orders/modifyBooking',
       '/',
     ]) {

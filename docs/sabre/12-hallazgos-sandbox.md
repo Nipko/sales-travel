@@ -18,9 +18,20 @@
 > rodeo: «passengerCode is required» si se omite el tipo, y 401 al autenticar directamente en la oficina de emisión.
 > Cada reserva con rodeo deja en el log `sabre.createBooking.h07_workaround`.
 >
-> **Para cerrarlo:** (1) pedir a Sabre la activación en la oficina de reserva; (2) cuando confirme, apagar
-> `bookOnTicketingPcc` en la cuenta y repetir `sab-12` con el arnés; (3) si pasa, quitar el rodeo del código
-> (`bookingLane`, `sabreBookOnTicketingPcc`, `isolatedTargetPccSession`, el campo del panel) y este aviso.
+> **Para cerrarlo:** (1) pedir a Sabre la activación en la oficina de reserva; (2) **antes de apagar
+> `bookOnTicketingPcc`, emitir o cancelar TODA reserva de Sabre viva sin emitir** (estado `confirmed` en
+> Reservas): la oficina que emite se decide al armar el adapter con la config de la cuenta, no con la reserva,
+> y ninguna orden guarda qué oficina la creó. Una reserva hecha con el rodeo (de la oficina de emisión) que se
+> emita después de apagarlo saldría desde la oficina propia, que es el `DOWNLINE_SERVICE_ERROR` de la corrida
+> `c` de SAB-13; (3) cuando Sabre confirme y no quede ninguna en vuelo, apagar `bookOnTicketingPcc` en la
+> cuenta y repetir `sab-12` con el arnés; (4) si pasa, quitar el rodeo del código (`bookingLane`,
+> `sabreBookOnTicketingPcc`, `isolatedTargetPccSession`, el campo del panel) y este aviso.
+>
+> Cada emisión deja en `sabre.fulfillFlightTickets` el campo `routing` (`h07-ticketing-pcc`, `ticketing-pcc`
+> o `home-pcc`; el PCC en sí se redacta): con eso se ve por qué oficina salió cada una. El arreglo de fondo,
+> pendiente, es guardar la oficina dueña en la orden al crearla (el `bookingTargetPcc` que ya expone el
+> factory, en `orders.provider_raw` o una columna propia, desde `order-create.saga.ts`) y que la emisión
+> enrute por ese dato y no por la config del momento; toca la creación de órdenes, fuera de este paquete.
 > Mientras siga abierto, las reservas quedan a nombre de la oficina de emisión: revisar que la emisión, la
 > comisión y la cartera de esa oficina sean las esperadas.
 

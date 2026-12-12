@@ -519,3 +519,31 @@ function findRepoRoot(): string {
     dir = parent;
   }
 }
+
+describe('con EMD pedidos, ISSUED exige un EMD emitido por servicio', () => {
+  const ticket = { number: '0016802004060', ticketStatusCode: 'TE', isCommitted: true };
+  const emd = { number: '0457766554433', ticketStatusCode: 'ME', isCommitted: true };
+
+  it('el tiquete sin el EMD pedido no es ISSUED: queda en duda para que lo decida la lectura', () => {
+    const mapped = mapSabreFulfillResponse(
+      { tickets: [ticket] },
+      { travelerCount: 1, ancillaryItemIds: ['7'] },
+    );
+    expect(mapped.verdict).toBe('UNVERIFIED');
+    expect(mapped.warnings).toContain('documents-missing');
+  });
+
+  it('con un EMD por servicio, ISSUED', () => {
+    const mapped = mapSabreFulfillResponse(
+      { tickets: [ticket, emd] },
+      { travelerCount: 1, ancillaryItemIds: ['7'] },
+    );
+    expect(mapped.verdict).toBe('ISSUED');
+  });
+
+  it('sin EMD pedidos, como siempre', () => {
+    expect(mapSabreFulfillResponse({ tickets: [ticket] }, { travelerCount: 1 }).verdict).toBe(
+      'ISSUED',
+    );
+  });
+});

@@ -35,7 +35,23 @@ export const CAR_PENDING_PER_TENANT_LIMIT = 50;
 /** Pausa entre lecturas al proveedor: una a la vez y espaciadas, para no tumbar AgentCars. */
 export const CAR_PENDING_CALL_GAP_MS = 500;
 
-const DAY_MS = 24 * 60 * 60_000;
+const HOUR_MS = 60 * 60_000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * Cuándo se cierra una creación de auto sin código. La confirmación con AgentCars dura segundos: a
+ * las 24 h no queda una reserva en curso, y sin código no hay nada que leerle al proveedor, así que
+ * sin esto la orden quedaba `pending` y su retención tomada para siempre. Una orden cuyo retiro ya
+ * pasó es necesariamente más vieja que esto (no se reserva un auto con el retiro en el pasado).
+ */
+export const CAR_PENDING_ABANDON_AFTER_MS = 24 * HOUR_MS;
+
+/**
+ * El `error_message` de la orden que el barrido cerró sin código. Cerrado y sin datos del proveedor
+ * ni del conductor, como el de vuelos (`CREATE_ABANDONED_MARKER`).
+ */
+export const CAR_CREATE_ABANDONED_MARKER =
+  'La reserva del auto no se confirmó con la arrendadora y se cerró automáticamente. Si el cliente tiene un código de reserva, verifícalo en AgentCars antes de volver a reservar.';
 
 export interface CarPendingSweepReport {
   tenants: number;
@@ -48,6 +64,8 @@ export interface CarPendingSweepReport {
   unchanged: number;
   /** La lectura al proveedor falló (no encontrada, red, credencial): se reintenta en la próxima. */
   failed: number;
+  /** Creaciones sin código que nadie iba a resolver: se cerraron `failed` y se liberó su retención. */
+  abandoned: number;
 }
 
 interface PendingCarOrder {
@@ -115,6 +133,7 @@ export class CarsPendingSweepService {
       rejected: 0,
       unchanged: 0,
       failed: 0,
+      abandoned: 0,
     };
     const tenants = await this.db.db.selectFrom('tenants').select('id').orderBy('id').execute();
     report.tenants = tenants.length;
@@ -127,12 +146,14 @@ export class CarsPendingSweepService {
       }
     }
     this.logger.log(
-      `cars.pending_sweep examined=${report.examined} confirmed=${report.confirmed} cancelled=${report.cancelled} rejected=${report.rejected} unchanged=${report.unchanged} failed=${report.failed} tenantsFailed=${report.tenantsFailed}`,
+      `cars.pending_sweep examined=${report.examined} confirmed=${report.confirmed} cancelled=${report.cancelled} rejected=${report.rejected} unchanged=${report.unchanged} failed=${report.failed} abandoned=${report.abandoned} tenantsFailed=${report.tenantsFailed}`,
     );
     return report;
   }
 
   async sweepTenant(tenantId: string, now: number, report: CarPendingSweepReport): Promise<void> {
+    await this.abandonUnresolved(tenantId, now, report);
+
     const pending = (await this.db.withTenant(tenantId, (trx) =>
       trx
         .selectFrom('orders')
@@ -220,11 +241,78 @@ export class CarsPendingSweepService {
   }
 
   /**
+   * Cierra `failed` las creaciones sin código de más de {@link CAR_PENDING_ABANDON_AFTER_MS}, sin
+   * llamar al proveedor, y libera su retención, como el barrido de vuelos con las suyas
+   * (`FlightOrderLifecycleStore.markAbandoned`). Es un solo UPDATE con CAS (`pending`, sin código, el
+   * umbral y sin cancelación ni operación en curso): dos corridas a la vez no cierran ni liberan dos
+   * veces, y una orden que otro camino movió no se toca. `provider_raw` sólo se completa si estaba
+   * vacío, así el cierre tardío de la reserva (su CAS mira `provider_raw IS NULL`) tampoco escribe.
+   * El evento pide conciliar: del otro lado PUEDE haber una reserva cuya respuesta se perdió.
+   */
+  private async abandonUnresolved(
+    tenantId: string,
+    now: number,
+    report: CarPendingSweepReport,
+  ): Promise<void> {
+    const createdBefore = new Date(now - CAR_PENDING_ABANDON_AFTER_MS);
+    const closed = (await this.db.withTenant(tenantId, async (trx) => {
+      const rows = await trx
+        .updateTable('orders')
+        .set({
+          status: 'failed',
+          error_message: CAR_CREATE_ABANDONED_MARKER,
+          provider_raw: sql`COALESCE(provider_raw, ${JSON.stringify({
+            phase: 'create',
+            outcome: 'UNRESOLVED',
+            closedBy: 'pending-sweep',
+          })}::jsonb)`,
+        })
+        .where('tenant_id', '=', tenantId)
+        .where('provider', '=', PROVIDER)
+        .where('status', '=', 'pending')
+        .where(sql<boolean>`nullif(btrim(provider_order_id), '') IS NULL`)
+        .where(sql<Date>`created_at`, '<=', createdBefore)
+        .where((eb) => noCancelInFlight(eb, tenantId))
+        .returning(['id', 'user_id', 'created_at'])
+        .execute();
+      for (const row of rows) {
+        await this.audit.emitWithin(trx, {
+          eventType: ORDER_EVENTS.lifecycleReconciled,
+          tenantId,
+          actorUserId: null,
+          aggregateType: 'order',
+          aggregateId: row.id,
+          payload: {
+            provider: PROVIDER,
+            source: 'pending-sweep',
+            previous: 'pending',
+            current: 'failed',
+            reason: 'create-unresolved',
+            trigger: 'stuck',
+            pendingMinutes: Math.max(0, Math.floor((now - millisOf(row.created_at)) / 60_000)),
+            reconciliationRequired: true,
+          },
+        });
+      }
+      return rows;
+    })) as { id: string; user_id: string }[];
+
+    for (const order of closed) {
+      report.abandoned += 1;
+      this.logger.warn(`cars.pending_sweep.abandoned tenant=${tenantId} order=${order.id}`);
+      await this.releaseHold(tenantId, order);
+    }
+  }
+
+  /**
    * Libera la retención de una orden que el barrido cerró `cancelled` o `failed`, en todos sus
    * niveles, por la misma vía que la cancelación de un auto. Best-effort: la orden ya se movió; si la
    * liberación falla o queda en conflicto, se escala y la retoma el rechazo desde Carteras.
    */
-  private async releaseHold(tenantId: string, order: PendingCarOrder): Promise<void> {
+  private async releaseHold(
+    tenantId: string,
+    order: Pick<PendingCarOrder, 'id' | 'user_id'>,
+  ): Promise<void> {
     if (this.holds === undefined) return;
     let reason: string | undefined;
     try {
@@ -290,6 +378,11 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     }
   }
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : undefined;
+}
+
+/** `pg` devuelve un `timestamptz` como `Date`; un doble puede darlo como texto ISO. */
+function millisOf(value: unknown): number {
+  return value instanceof Date ? value.getTime() : Date.parse(String(value));
 }
 
 function errorName(err: unknown): string {

@@ -8,7 +8,8 @@ import type { DatabaseService } from '../database/database.service.js';
 import type { DB } from '../database/database.types.js';
 import type { MailerService } from '../mail/mailer.service.js';
 import type { SecurityNoticeService } from '../mail/security-notice.service.js';
-import { PasswordReuseError } from './auth-errors.js';
+import { MfaReauthLockedError, PasswordReuseError } from './auth-errors.js';
+import type { LoginAttemptsService, ReservedAttempt } from './login-attempts.service.js';
 import { passwordResetEmail } from './password-reset-email.js';
 import {
   PasswordResetService,
@@ -51,6 +52,8 @@ interface Banco {
   recentToken?: boolean;
   /** Lo que contesta PasswordService.verify, en orden. */
   verify?: boolean[];
+  /** Lo que contesta LoginAttemptsService.reserve (null = cuenta bloqueada). */
+  reserve?: ReservedAttempt | null;
 }
 
 const REQUERIDA: Cuenta = {
@@ -94,6 +97,12 @@ function banco(opts: Banco = {}) {
   const password = { hash: vi.fn(() => Promise.resolve('hash-nuevo')), verify };
   const sessions = { revokeAllForUser: vi.fn(() => Promise.resolve(1)) };
   const notices = { notify: vi.fn() };
+  const attempts = {
+    reserve: vi.fn(() =>
+      Promise.resolve('reserve' in opts ? opts.reserve : { locked: false, attemptsLeft: 4 }),
+    ),
+    clearFailures: vi.fn(() => Promise.resolve()),
+  };
   const withRequestContext = vi.fn(
     <T>(_ctx: unknown, fn: (trx: Transaction<DB>) => Promise<T>): Promise<T> =>
       k.db.transaction().execute(fn),
@@ -105,12 +114,24 @@ function banco(opts: Banco = {}) {
     audit as unknown as AuditService,
     sessions as unknown as SessionService,
     notices as unknown as SecurityNoticeService,
+    attempts as unknown as LoginAttemptsService,
   );
   const inserted = () => {
     const q = k.queries.find((x) => x.sql.startsWith('insert into "password_reset_tokens"'));
     return q?.parameters ?? [];
   };
-  return { service, k, mailer, audit, inserted, sessions, notices, withRequestContext };
+  return {
+    service,
+    k,
+    mailer,
+    audit,
+    inserted,
+    sessions,
+    notices,
+    withRequestContext,
+    attempts,
+    verify,
+  };
 }
 
 afterEach(() => {
@@ -214,8 +235,18 @@ describe('request: "Olvidé mi contraseña" no enumera cuentas', () => {
 
     expect(res).toEqual({ sent: true });
     expect(JSON.stringify(res)).not.toMatch(/token|restablecer/);
-    // No invalida los anteriores: pedir otro no le corta a nadie el enlace que ya recibió.
-    expect(k.indexOf('update "password_reset_tokens"')).toBe(-1);
+    // Sólo vale el último: con la fila del usuario tomada, da por usados los pendientes y recién
+    // después emite el nuevo.
+    const lock = k.queries.findIndex(
+      (q) => q.sql.includes('from "users"') && q.sql.endsWith('for no key update'),
+    );
+    const invalidate = k.indexOf('update "password_reset_tokens"');
+    const insert = k.indexOf('insert into "password_reset_tokens"');
+    expect(lock).toBeGreaterThanOrEqual(0);
+    expect(invalidate).toBeGreaterThan(lock);
+    expect(insert).toBeGreaterThan(invalidate);
+    expect(k.queries[invalidate]!.sql).toContain('"used_at" is null');
+    expect(k.queries[invalidate]!.parameters).toContain(USER);
 
     expect(mailer.sendToTenant).toHaveBeenCalledTimes(1);
     const [tenantId, mail] = mailer.sendToTenant.mock.calls[0] as unknown as [
@@ -237,6 +268,26 @@ describe('request: "Olvidé mi contraseña" no enumera cuentas', () => {
     expect(audit.emit).toHaveBeenCalledWith(
       expect.objectContaining({ eventType: 'auth.password_reset.requested', aggregateId: USER }),
     );
+  });
+
+  it('responde sin esperar a que se guarde el enlace: lo mismo que con una cuenta desconocida', async () => {
+    const { service, mailer } = banco();
+    // Un INSERT que no termina nunca: si el pedido lo esperara, esta prueba se colgaría.
+    const issue = vi.spyOn(service, 'issueToken').mockReturnValue(new Promise(() => undefined));
+
+    await expect(service.request('ana@agencia.co')).resolves.toEqual({ sent: true });
+    await vi.waitFor(() => expect(issue).toHaveBeenCalledTimes(1));
+    expect(issue).toHaveBeenCalledWith(expect.anything(), USER, { invalidatePrevious: true });
+    expect(mailer.sendToTenant).not.toHaveBeenCalled();
+  });
+
+  it('si la cuenta se suspendió entre el pedido y el envío, no emite enlace ni correo', async () => {
+    const { service, k, mailer } = banco({ cuenta: { ...REQUERIDA, status: 'suspended' } });
+
+    expect(await service.request('ana@agencia.co')).toEqual({ sent: true });
+    await service.lastDelivery;
+    expect(k.indexOf('insert into "password_reset_tokens"')).toBe(-1);
+    expect(mailer.sendToTenant).not.toHaveBeenCalled();
   });
 
   it('sin nodo activo sale por el correo del sistema', async () => {
@@ -513,6 +564,95 @@ describe('reset y change levantan la marca de "elegir una contraseña nueva"', (
     const at = columns.findIndex((c) => c.startsWith('"password_reset_required_at"'));
     expect(at).toBeGreaterThanOrEqual(0);
     expect(update?.parameters[at]).toBeNull();
+  });
+
+  it('change: da por usados los enlaces pendientes después de fijar la contraseña', async () => {
+    const { service, k } = banco({
+      user: { id: USER, status: 'active', password_hash: 'hash-viejo' },
+      verify: [true, false],
+    });
+
+    await service.change(USER, 'la-actual', 'una-contraseña-nueva-larga');
+
+    const update = k.indexOf('update "users"');
+    const invalidate = k.indexOf('update "password_reset_tokens"');
+    expect(invalidate).toBeGreaterThan(update);
+    expect(k.queries[invalidate]!.sql).toContain('"used_at" is null');
+    expect(k.queries[invalidate]!.parameters).toContain(USER);
+  });
+});
+
+describe('change: la contraseña actual se prueba con el bloqueo del login', () => {
+  const conHash = { user: { id: USER, status: 'active', password_hash: 'hash-viejo' } };
+
+  it('reserva el intento antes de verificar y, si acierta, limpia el contador', async () => {
+    const { service, attempts, verify } = banco({ ...conHash, verify: [true, false] });
+
+    await service.change(USER, 'la-actual', 'una-contraseña-nueva-larga');
+
+    expect(attempts.reserve).toHaveBeenCalledWith(USER);
+    expect(attempts.reserve.mock.invocationCallOrder[0]!).toBeLessThan(
+      verify.mock.invocationCallOrder[0]!,
+    );
+    expect(attempts.clearFailures).toHaveBeenCalledWith(USER);
+  });
+
+  it('contraseña actual incorrecta: 401 sin motivo, queda auditado sin secretos y no limpia', async () => {
+    const { service, k, audit, attempts, sessions } = banco({ ...conHash, verify: [false] });
+
+    const err = await service
+      .change(USER, 'la-que-probo', 'una-contraseña-nueva-larga')
+      .catch((e: unknown) => e);
+
+    expect((err as { getStatus(): number }).getStatus()).toBe(401);
+    expect((err as { reason?: string }).reason).toBeUndefined();
+    expect(audit.emit).toHaveBeenCalledWith({
+      eventType: 'auth.password_change.failed',
+      actorUserId: USER,
+      aggregateType: 'user',
+      aggregateId: USER,
+      payload: { locked: false },
+    });
+    const logged = JSON.stringify(audit.emit.mock.calls);
+    expect(logged).not.toContain('la-que-probo');
+    expect(logged).not.toContain('una-contraseña-nueva-larga');
+    expect(logged).not.toContain('hash-viejo');
+    expect(attempts.clearFailures).not.toHaveBeenCalled();
+    expect(k.indexOf('update "users"')).toBe(-1);
+    expect(sessions.revokeAllForUser).not.toHaveBeenCalled();
+  });
+
+  it('el fallo que llega al umbral responde 429 MFA_ACCOUNT_LOCKED y queda auditado', async () => {
+    const { service, audit } = banco({
+      ...conHash,
+      verify: [false],
+      reserve: { locked: true, attemptsLeft: 0 },
+    });
+
+    const err = await service
+      .change(USER, 'otra', 'una-contraseña-nueva-larga')
+      .catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(MfaReauthLockedError);
+    expect((err as MfaReauthLockedError).getStatus()).toBe(429);
+    expect((err as MfaReauthLockedError).reason).toBe('MFA_ACCOUNT_LOCKED');
+    expect(audit.emit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: 'auth.password_change.failed',
+        payload: { locked: true },
+      }),
+    );
+  });
+
+  it('con la cuenta ya bloqueada: 429 sin probar la contraseña ni cambiar nada', async () => {
+    const { service, k, verify, attempts } = banco({ ...conHash, reserve: null });
+
+    await expect(
+      service.change(USER, 'la-actual', 'una-contraseña-nueva-larga'),
+    ).rejects.toBeInstanceOf(MfaReauthLockedError);
+    expect(verify).not.toHaveBeenCalled();
+    expect(attempts.clearFailures).not.toHaveBeenCalled();
+    expect(k.indexOf('update "users"')).toBe(-1);
   });
 });
 

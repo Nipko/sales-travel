@@ -16,7 +16,9 @@ import {
  * que ése sea el camino normal del fallo (docs/sabre/06 §2.8). El criterio de `ISSUED` es:
  *
  *   sin `errors[]`, sin ninguno de los tres avisos ambiguos, con tantos tiquetes emitidos como
- *   pasajeros y todos grabados en la reserva (`isCommitted` no es `false`).
+ *   pasajeros, todos grabados en la reserva (`isCommitted` no es `false`) y, si se pidieron EMD,
+ *   al menos uno emitido por servicio. Con más de un pasajero, o con EMD, el adapter además lo
+ *   confirma con UNA lectura de la reserva antes de darlo por emitido.
  *
  * Cualquier otra combinación es `PARTIAL`, `NEEDS_HUMAN`, `FAILED` o `UNVERIFIED`, nunca `ISSUED`.
  *
@@ -298,6 +300,12 @@ export class SabreFulfillMappingError extends Error {
 export interface SabreFulfillMapContext {
   /** Pasajeros de la reserva: cada uno lleva un tiquete. De 1 a 9. */
   readonly travelerCount: number;
+  /**
+   * Los servicios adicionales que la emisión pidió cobrar como EMD (`ancillaryIds`). Con alguno,
+   * `ISSUED` exige además al menos un EMD emitido por servicio: sin esa evidencia, los tiquetes
+   * pudieron salir sin cobrar lo que la red tiene retenido, y lo decide una relectura.
+   */
+  readonly ancillaryItemIds?: readonly string[];
 }
 
 export interface SabreFulfillMapped {
@@ -366,6 +374,10 @@ export function mapSabreFulfillResponse(
   const issuedTickets = documents.filter(
     (document) => document.kind === 'TICKET' && document.status === 'ISSUED',
   ).length;
+  const issuedEmds = documents.filter(
+    (document) => document.kind === 'EMD' && document.status === 'ISSUED',
+  ).length;
+  const requestedEmds = new Set(ctx.ancillaryItemIds ?? []).size;
   const ticketingPcc = pccs.size === 1 ? [...pccs][0] : undefined;
   const base = {
     documents,
@@ -401,6 +413,8 @@ export function mapSabreFulfillResponse(
   }
   if (notCommitted) warnings.add('document-not-committed');
   if (issuedTickets < ctx.travelerCount) warnings.add('documents-missing');
+  const emdsMissing = issuedEmds < requestedEmds;
+  if (emdsMissing) warnings.add('documents-missing');
 
   return { ...base, verdict: resolveVerdict(), warnings: [...warnings] };
 
@@ -411,7 +425,10 @@ export function mapSabreFulfillResponse(
     if (priceChanged) return documents.length === 0 ? 'FAILED' : 'NEEDS_HUMAN';
     if (notCommitted) return 'UNVERIFIED';
     if (issuedTickets === 0) return 'UNVERIFIED';
-    return issuedTickets < ctx.travelerCount ? 'PARTIAL' : 'ISSUED';
+    if (issuedTickets < ctx.travelerCount) return 'PARTIAL';
+    // Los tiquetes salieron y los EMD pedidos no se ven: no se sabe si se cobraron. La relectura
+    // con los servicios lo decide; no se da por emitida sin esa evidencia.
+    return emdsMissing ? 'UNVERIFIED' : 'ISSUED';
   }
 }
 

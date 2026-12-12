@@ -8,7 +8,8 @@ import { mailNodeOf } from '../mail/mail-node.js';
 import { MailerService } from '../mail/mailer.service.js';
 import { SecurityNoticeService } from '../mail/security-notice.service.js';
 import { currentContext } from '../request-context/request-context.js';
-import { PasswordReuseError } from './auth-errors.js';
+import { MfaReauthLockedError, PasswordReuseError } from './auth-errors.js';
+import { LOCKOUT_MINUTES, LoginAttemptsService } from './login-attempts.service.js';
 import { passwordResetEmail, type ResetEmailVariant } from './password-reset-email.js';
 import { PasswordService } from './password.service.js';
 import { SessionService } from './session.service.js';
@@ -56,6 +57,9 @@ export class PasswordResetService {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly notices: SecurityNoticeService,
+    // Por defecto sobre la misma base: los tests de integración de otros módulos arman el servicio
+    // a mano y el contador vive en `users`, así que no necesitan otra cosa.
+    private readonly attempts: LoginAttemptsService = new LoginAttemptsService(db),
   ) {}
 
   /**
@@ -71,12 +75,10 @@ export class PasswordResetService {
 
     if (!user || user.status !== 'active') return { sent: true };
 
-    const { token } = await this.issueToken(this.db.db, user.id, { invalidatePrevious: false });
-
-    // El correo sale fuera de la respuesta: esperar el SMTP hacía que una cuenta existente
-    // tardara cientos de ms más que una desconocida, y el tiempo enumeraba cuentas aunque el
-    // texto fuera el mismo.
-    this.lastDelivery = this.deliverSelfReset(user.id, email, token).catch((err: unknown) => {
+    // El enlace se emite y el correo sale fuera de la respuesta: esperar el INSERT del enlace o el
+    // SMTP hacía que una cuenta existente tardara más que una desconocida, y el tiempo enumeraba
+    // cuentas aunque el texto fuera el mismo.
+    this.lastDelivery = this.deliverSelfReset(user.id, email).catch((err: unknown) => {
       this.logger.warn(
         `auth.password_reset.delivery_failed user=${user.id} error=${err instanceof Error ? err.name : 'unknown'}`,
       );
@@ -88,7 +90,22 @@ export class PasswordResetService {
   /** El último envío en curso (para las pruebas: el pedido ya respondió). */
   lastDelivery: Promise<void> = Promise.resolve();
 
-  private async deliverSelfReset(userId: string, email: string, token: string): Promise<void> {
+  private async deliverSelfReset(userId: string, email: string): Promise<void> {
+    // Sólo vale el último enlace pedido: si uno viejo quedó en un buzón comprometido o en un
+    // reenvío, pedir otro lo deja sin efecto. La fila del usuario se toma primero (el orden de
+    // reset y requireReset) para que dos pedidos en paralelo no dejen dos enlaces vigentes.
+    const issued = await this.db.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('users')
+        .select('status')
+        .where('id', '=', userId)
+        .forNoKeyUpdate()
+        .executeTakeFirst();
+      if (current?.status !== 'active') return null;
+      return this.issueToken(trx, userId, { invalidatePrevious: true });
+    });
+    if (issued === null) return;
+
     const node = await mailNodeOf(this.db, userId);
 
     // El resultado del envío no cambia la respuesta (seguiría siendo un oráculo): queda en la
@@ -96,7 +113,7 @@ export class PasswordResetService {
     const sent = await this.sendResetEmail(
       node?.tenantId ?? null,
       email,
-      this.resetLink(token),
+      this.resetLink(issued.token),
       'self',
     );
 
@@ -130,14 +147,7 @@ export class PasswordResetService {
     userId: string,
     opts: { invalidatePrevious: boolean },
   ): Promise<IssuedResetToken> {
-    if (opts.invalidatePrevious) {
-      await executor
-        .updateTable('password_reset_tokens')
-        .set({ used_at: new Date() })
-        .where('user_id', '=', userId)
-        .where('used_at', 'is', null)
-        .execute();
-    }
+    if (opts.invalidatePrevious) await invalidatePendingResetTokens(executor, userId);
 
     const token = randomBytes(32).toString('base64url');
     const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MINUTES * 60_000);
@@ -235,8 +245,8 @@ export class PasswordResetService {
    * un enlace vencido no lo deja afuera para siempre y el login repetido no le llena el buzón.
    *
    * La fila del usuario queda tomada mientras se decide: dos intentos en paralelo se ordenan y el
-   * segundo ya ve el enlace del primero. No invalida los anteriores (como "Olvidé mi contraseña"): el
-   * que ya tiene en el buzón sigue sirviendo. `linkSent` es si salió un correo ahora.
+   * segundo ya ve el enlace del primero. No invalida los anteriores: el que ya tiene en el buzón
+   * sigue sirviendo. `linkSent` es si salió un correo ahora.
    */
   async remindRequiredReset(userId: string): Promise<{ linkSent: boolean }> {
     const issued = await this.db.db.transaction().execute(async (trx) => {
@@ -391,10 +401,17 @@ export class PasswordResetService {
 
   /**
    * Cambio de contraseña autenticado. Revoca TODAS las sesiones (y, por `password_changed_at`, los
-   * equipos de confianza) y levanta la marca de "elegir una contraseña nueva" si la tenía. El
-   * dispositivo actual sigue porque el controlador le emite una sesión nueva
-   * (AuthService.reissueAfterPasswordChange): antes esto prometía conservar la actual y la mataba
-   * igual. Hecho el cambio, le avisa a su correo, como el canje del enlace.
+   * equipos de confianza), levanta la marca de "elegir una contraseña nueva" si la tenía y da por
+   * usados los enlaces pendientes: uno que quedó en un buzón ajeno ya no sirve para pisar la
+   * contraseña recién elegida. El dispositivo actual sigue porque el controlador le emite una sesión
+   * nueva (AuthService.reissueAfterPasswordChange). Hecho el cambio, le avisa a su correo, como el
+   * canje del enlace.
+   *
+   * La contraseña actual se prueba con el mismo bloqueo que el login (reserva, verificación y
+   * limpieza, como las operaciones del MFA): sin él, una sesión robada servía de oráculo de la
+   * contraseña limitado sólo por el throttle por IP. Cuenta bloqueada: 429 MFA_ACCOUNT_LOCKED.
+   * Contraseña actual incorrecta: 401 sin motivo (el panel la muestra junto al campo y no cierra la
+   * sesión) y queda `auth.password_change.failed`.
    */
   async change(
     userId: string,
@@ -406,26 +423,42 @@ export class PasswordResetService {
       .select('password_hash')
       .where('id', '=', userId)
       .executeTakeFirst();
+    const currentHash = user?.password_hash ?? null;
 
-    if (
-      !user?.password_hash ||
-      !(await this.password.verify(currentPassword, user.password_hash))
-    ) {
+    const reserved = await this.attempts.reserve(userId);
+    if (!reserved) throw new MfaReauthLockedError(LOCKOUT_MINUTES);
+    if (currentHash === null || !(await this.password.verify(currentPassword, currentHash))) {
+      await this.audit.emit({
+        eventType: 'auth.password_change.failed',
+        actorUserId: userId,
+        aggregateType: 'user',
+        aggregateId: userId,
+        payload: { locked: reserved.locked },
+      });
+      if (reserved.locked) throw new MfaReauthLockedError(LOCKOUT_MINUTES);
       throw new UnauthorizedException('la contraseña actual no es correcta');
     }
-    if (await this.password.verify(newPassword, user.password_hash)) {
+    // A diferencia del canje del enlace, aquí ya se pasó el segundo factor (la sesión lo exige para
+    // llegar a este endpoint): limpiar el contador no le regala intentos de código a nadie.
+    await this.attempts.clearFailures(userId);
+
+    if (await this.password.verify(newPassword, currentHash)) {
       throw new BadRequestException('la contraseña nueva debe ser distinta de la actual');
     }
 
-    await this.db.db
-      .updateTable('users')
-      .set({
-        password_hash: await this.password.hash(newPassword),
-        password_changed_at: new Date(),
-        password_reset_required_at: null,
-      })
-      .where('id', '=', userId)
-      .execute();
+    const hash = await this.password.hash(newPassword);
+    await this.db.db.transaction().execute(async (trx) => {
+      await trx
+        .updateTable('users')
+        .set({
+          password_hash: hash,
+          password_changed_at: new Date(),
+          password_reset_required_at: null,
+        })
+        .where('id', '=', userId)
+        .execute();
+      await invalidatePendingResetTokens(trx, userId);
+    });
 
     await this.sessions.revokeAllForUser(userId, 'password_changed');
 
@@ -439,6 +472,23 @@ export class PasswordResetService {
 
     return { ok: true };
   }
+}
+
+/**
+ * Da por usados los enlaces pendientes de `userId`, en `executor` (la transacción del llamador): la
+ * usan emitir uno nuevo, el cambio autenticado y suspender la cuenta (AdminController), así el
+ * enlace muerto queda junto con el cambio que lo justifica.
+ */
+export async function invalidatePendingResetTokens(
+  executor: Kysely<DB>,
+  userId: string,
+): Promise<void> {
+  await executor
+    .updateTable('password_reset_tokens')
+    .set({ used_at: new Date() })
+    .where('user_id', '=', userId)
+    .where('used_at', 'is', null)
+    .execute();
 }
 
 function sha256(value: string): string {

@@ -117,6 +117,15 @@ interface FinancedNodeRow {
   status: string;
   default_currency: string;
   allowed: boolean;
+  self_member: boolean;
+}
+
+/**
+ * El nodo, con lo que sólo usa este servicio: ¿quien actúa tiene membership activa en él? Entonces
+ * no le acredita saldo (`portfolio_self_credit`, 0114), aunque también lo financie.
+ */
+interface FinancedNode extends FinancedNodeView {
+  readonly actorIsMember: boolean;
 }
 
 type EntryType = 'DEPOSIT_PAYMENT' | 'MANUAL_ADJUSTMENT';
@@ -127,6 +136,16 @@ interface EntryInput {
   readonly amountMinor: number;
   readonly reason: string;
   readonly idempotencyKey: string;
+}
+
+/**
+ * El 403 limpio de `portfolio_self_credit` (0114) antes de escribir: la base lo vuelve a exigir en el
+ * asiento. Un ajuste negativo no acredita nada y sigue permitido.
+ */
+function assertNotSelfCredit(node: FinancedNode, type: EntryType, amountMinor: number): void {
+  if (node.actorIsMember && (type === 'DEPOSIT_PAYMENT' || amountMinor > 0)) {
+    throw new PortfolioForbiddenError('PORTFOLIO_SELF_CREDIT');
+  }
 }
 
 /**
@@ -153,7 +172,7 @@ export class WalletFinancingService {
 
   /** Las carteras del nodo, cuántos depósitos informados esperan y qué monedas le faltan. */
   async overview(actorUserId: string, tenantId: string): Promise<FinancedWalletsView> {
-    return this.run(actorUserId, tenantId, async (trx, node) => {
+    return this.run(actorUserId, tenantId, async (trx, { actorIsMember: _internal, ...node }) => {
       const wallets = await listWallets(trx, tenantId);
       const pending = await trx
         .selectFrom('portfolio_deposit_reports')
@@ -366,7 +385,8 @@ export class WalletFinancingService {
     reportId: string,
     input: ApproveDepositReportDto,
   ): Promise<ResolvedDepositReport> {
-    return this.run(actorUserId, tenantId, async (trx) => {
+    return this.run(actorUserId, tenantId, async (trx, node) => {
+      assertNotSelfCredit(node, 'DEPOSIT_PAYMENT', 1);
       const report = await this.lockedPendingReport(trx, tenantId, reportId);
       const wallet = await this.lockedWallet(trx, tenantId, report.portfolio_id);
       const amountMinor = Number(report.amount_minor);
@@ -443,7 +463,7 @@ export class WalletFinancingService {
   private async run<T>(
     actorUserId: string,
     tenantId: string,
-    fn: (trx: Transaction<DB>, node: FinancedNodeView) => Promise<T>,
+    fn: (trx: Transaction<DB>, node: FinancedNode) => Promise<T>,
   ): Promise<T> {
     try {
       return await this.db.withRequestContext({ userId: actorUserId, tenantId }, async (trx) =>
@@ -458,7 +478,7 @@ export class WalletFinancingService {
    * El nodo, si quien actúa lo financia. Un nodo que no existe responde lo mismo que uno ajeno: 403,
    * sin confirmar qué ids existen fuera de la red de quien pregunta.
    */
-  private async financedNode(trx: Transaction<DB>, tenantId: string): Promise<FinancedNodeView> {
+  private async financedNode(trx: Transaction<DB>, tenantId: string): Promise<FinancedNode> {
     // `tenants` no tiene RLS; can_finance_tenant mira app.current_user_id de esta transacción.
     const row: FinancedNodeRow | undefined = await trx
       .selectFrom('tenants')
@@ -470,6 +490,7 @@ export class WalletFinancingService {
         'status',
         'default_currency',
         sql<boolean>`can_finance_tenant(id)`.as('allowed'),
+        sql<boolean>`portfolio_actor_is_owner_member(id)`.as('self_member'),
       ])
       .where('id', '=', tenantId)
       .executeTakeFirst();
@@ -481,6 +502,7 @@ export class WalletFinancingService {
       isBranch: row.is_branch,
       status: row.status,
       defaultCurrency: row.default_currency,
+      actorIsMember: row.self_member === true,
     };
   }
 
@@ -552,7 +574,8 @@ export class WalletFinancingService {
     input: EntryInput,
   ): Promise<WalletEntryResult> {
     const attempt = () =>
-      this.run(actorUserId, tenantId, async (trx) => {
+      this.run(actorUserId, tenantId, async (trx, node) => {
+        assertNotSelfCredit(node, input.type, input.amountMinor);
         const wallet = await this.lockedWallet(trx, tenantId, portfolioId);
         // La clave se busca en TODAS las carteras del nodo, no sólo en ésta: reenviarla contra la
         // cartera de otra moneda es otro movimiento con la misma clave (409), no un reintento que

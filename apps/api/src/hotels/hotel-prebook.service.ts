@@ -307,9 +307,12 @@ export class HotelPrebookService {
       });
     }
 
-    // Las dos lecturas son avisos independientes y ninguna se cae: van a la par.
+    // Las dos lecturas son avisos independientes y ninguna se cae: van a la par. Con la cuenta de
+    // pruebas el Book no retiene cartera, así que no hay nada que avisar de ella.
     const [funding, bookingReadiness] = await Promise.all([
-      this.fundingOf(tenantId, code, offer.account.accountId, roompack),
+      provider.accountEnvironment === 'test'
+        ? undefined
+        : this.fundingOf(tenantId, code, offer.account.accountId, roompack),
       this.bookingReadinessOf(tenantId, code),
     ]);
     const roomAmenities = this.roomAmenitiesOf(code, found.roomAmenities, roompack.rooms.length);

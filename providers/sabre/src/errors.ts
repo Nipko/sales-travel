@@ -966,7 +966,11 @@ const SABRE_BOOKING_LOCATOR_SHAPE = /^[A-Z0-9]{6,64}$/;
  *   servidor dentro de ese `errors[]` siguen siendo `SabreApiError`, con su política de reintento,
  *   su efecto sobre el breaker y su alerta al operador.
  */
-export type SabrePartialOutcomeEvidence = 'LOCATOR' | 'CARRIER_IS_OUTCOME' | 'PRICED_ITINERARIES';
+export type SabrePartialOutcomeEvidence =
+  | 'LOCATOR'
+  | 'CARRIER_IS_OUTCOME'
+  | 'PRICED_ITINERARIES'
+  | 'TICKETS';
 
 export interface SabrePartialOutcomeContract {
   /** Ruta del `paths:` del contrato, tal y como el ACL la pasa a `postJson`. */
@@ -1002,6 +1006,12 @@ export const SABRE_PARTIAL_OUTCOME_CONTRACTS: readonly SabrePartialOutcomeContra
     // 7 itinerarios con precio + ese mensaje). Rechazarlo tiraba la búsqueda entera de Sabre en
     // cuanto viajaba un niño. Ver {@link isShopPartialOutcome} y docs/sabre/16.
     { path: '/v5/offers/shop', evidence: 'PRICED_ITINERARIES' },
+    // Emisión: un 200 con `errors[]` y `tickets[]` es una emisión PARCIAL (el default del proveedor
+    // es `ALLOW_PARTIAL_FULFILLMENT`). Rechazarlo tiraba los números de los tiquetes que sí salieron
+    // y el adapter lo daba por `FAILED`: dinero emitido que nadie ve y una invitación a emitir otra
+    // vez. Con un número de documento en el cuerpo decide `mapSabreFulfillResponse`, como el
+    // localizador en la creación. Sin `tickets[]` sigue siendo `SabreApiError`.
+    { path: '/v1/trip/orders/fulfillFlightTickets', evidence: 'TICKETS' },
   ]);
 
 /**
@@ -1150,9 +1160,31 @@ function isDeclaredPartialOutcome(
   const residual = runEnvelopeScan(carrier.rest, contractDeclaresApplicationResults(path));
   if (!residual.verdict.exhaustive || residual.verdict.failures.length > 0) return false;
 
-  return contract.evidence === 'LOCATOR'
-    ? hasBookingLocator(record)
-    : verdict.failures.every(isMappablePartialFailure);
+  if (contract.evidence === 'LOCATOR') return hasBookingLocator(record);
+  if (contract.evidence === 'TICKETS') return hasTicketNumber(record);
+  return verdict.failures.every(isMappablePartialFailure);
+}
+
+/**
+ * Forma de un número de documento de `FulfillTicket.number`, con el sufijo de conjunción opcional
+ * (`/47`). Es la misma que lee `sabrePrimaryDocumentNumber`: un número que el mapper no sabría leer
+ * no puede abrir la tolerancia.
+ */
+const SABRE_TICKET_NUMBER_SHAPE = /^[0-9]{10,16}(\/[0-9]{1,3})?$/;
+
+/**
+ * La emisión trae al menos un número de documento en `tickets[]` de la raíz: hay dinero emitido, y
+ * como con el localizador de la creación se entrega pase lo que pase en `errors[]`. Perderlo es un
+ * tiquete que nadie ve y una segunda emisión sobre el mismo pasajero.
+ */
+function hasTicketNumber(record: Record<string, unknown>): boolean {
+  const tickets = record['tickets'];
+  if (!Array.isArray(tickets)) return false;
+  return tickets.some((ticket) => {
+    const fields = sabreEnvelopeRecord(ticket);
+    const number = fields === null ? undefined : sabreEnvelopeString(fields['number']);
+    return number !== undefined && SABRE_TICKET_NUMBER_SHAPE.test(number);
+  });
 }
 
 /**

@@ -61,7 +61,8 @@ d('la retención elige la cartera por la moneda de la tarifa (API como app_user)
   const financing = new WalletFinancingService(database, new AuditService(database));
   const portfolios = new PortfoliosService(
     database,
-    {} as FlightProviderRegistry,
+    // Los vuelos de estas pruebas liquidan por la red: los que no, no retienen (`holdBooking`).
+    { settlementOf: () => 'network-wallet' } as unknown as FlightProviderRegistry,
     {} as OrdersService,
     {} as HotelProviderRegistry,
   );

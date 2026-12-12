@@ -18,6 +18,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { RequireRecentMfa } from '../auth/decorators/require-recent-mfa.decorator.js';
 import { assertRecentMfa } from '../auth/recent-mfa.js';
+import { invalidatePendingResetTokens } from '../auth/password-reset.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, MembershipStatus, Role } from '../database/database.types.js';
@@ -639,8 +640,9 @@ export class AdminController implements OnModuleInit {
    * Sólo superadmin: `users` es cross-tenant, así que un admin de red no debe poder
    * desactivar una identidad que quizá también opera en otra red.
    *
-   * Suspender cierra TODAS sus sesiones y revoca todas las invitaciones pendientes que emitió, en la
-   * misma transacción que el cambio y su evento. 404 si la cuenta no existe (antes respondía como si
+   * Suspender cierra TODAS sus sesiones, deja sin efecto sus enlaces para restablecer la contraseña
+   * y revoca todas las invitaciones pendientes que emitió, en la misma transacción que el cambio y
+   * su evento. 404 si la cuenta no existe (antes respondía como si
    * la hubiera suspendido y dejaba el evento); 409 si es el último superadmin activo.
    *
    * El estado anterior se lee con la fila tomada: después del commit, si de verdad cambió, la persona
@@ -690,6 +692,9 @@ export class AdminController implements OnModuleInit {
             'user_suspended',
             trx,
           );
+          // Un enlace para restablecer emitido antes seguiría sirviendo al reactivarla: quien lo
+          // tenga en el buzón entraría sin que nadie le haya enviado uno nuevo.
+          await invalidatePendingResetTokens(trx, body.userId);
           const revoked = await this.invitations.revokeOrphaned(trx, {
             inviterUserId: body.userId,
             actorUserId: actor,

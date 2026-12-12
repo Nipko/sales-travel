@@ -2,6 +2,7 @@ import {
   TICKET_ISSUE_OUTCOMES,
   TICKET_ISSUE_WARNINGS,
   TICKETING_FORMS_OF_PAYMENT,
+  type OrderView,
   type TicketDocument,
   type TicketIssueOutcome,
   type TicketIssueResult,
@@ -136,6 +137,11 @@ export interface IssueOperationPolicy {
   readonly retryable: boolean;
   /** En duda: se concilia releyendo la reserva. Prohibido volver a emitir. */
   readonly reconciliationRequired: boolean;
+  /**
+   * Hay pasajeros con tiquete y otros sin él (`PARTIAL`, o ya emitidos a medias antes del pedido).
+   * Sólo presente cuando es así: la pantalla dice «emisión parcial» en vez de «no se confirmó».
+   */
+  readonly partialIssue?: true;
 }
 
 export function issueOperationPolicy(
@@ -144,9 +150,12 @@ export function issueOperationPolicy(
 ): IssueOperationPolicy {
   if (status !== 'failed') return { retryable: false, reconciliationRequired: false };
   const result = persistedIssueResult(raw);
+  const partial =
+    result.outcome === 'PARTIAL' || (result.warnings ?? []).includes('issued-before-request');
   return {
     retryable: result.retryable && !result.retryForbidden && !result.reconciliationRequired,
     reconciliationRequired: result.reconciliationRequired,
+    ...(partial ? { partialIssue: true as const } : {}),
   };
 }
 
@@ -259,6 +268,55 @@ export function ticketCoverage(
   }
   return travelerCount > 0 && covered.size >= travelerCount ? 'COMPLETE' : 'PARTIAL';
 }
+
+/**
+ * Avisos que, guardados en la operación, dicen que algo pudo quedar emitido aunque la lectura no
+ * lo muestre: con cualquiera de ellos la duda la sigue resolviendo una persona.
+ */
+const ISSUE_EVIDENCE_WARNINGS: ReadonlySet<TicketIssueWarning> = new Set<TicketIssueWarning>([
+  'document-not-committed',
+  'documents-not-retrieved',
+  'fulfillment-not-confirmed',
+  'partial-fulfillment',
+  'issued-before-request',
+  'ticketed-without-documents',
+  'already-fulfilled',
+  'price-changed',
+]);
+
+/** Estados de la reserva que no son «viva»: cancelada o vaciada. */
+const ISSUE_DEAD_BOOKING_STATUS = /cancel|no[_-]?content/i;
+
+/**
+ * Lo que la ÚLTIMA relectura de una emisión `UNVERIFIED` necesita para darla por no emitida y
+ * dejar pedirla otra vez, en vez de bloquear la reserva para siempre.
+ *
+ * Exige todo, porque equivocarse hacia «no se emitió» es un segundo tiquete:
+ * - la emisión quedó `UNVERIFIED` (no `NEEDS_HUMAN` ni `PARTIAL`, que el proveedor declaró
+ *   ambiguos), la llamada no devolvió ningún número de documento ni un aviso de evidencia;
+ * - la lectura encontró la reserva, con un estado que no es cancelada ni vacía;
+ * - la reserva no figura emitida (`isTicketed` no es `true`) y no trae ni un documento ni un
+ *   número de tiquete, en ningún estado.
+ */
+export function unverifiedIssueFoundNothing(
+  result: IssueOperationResult,
+  view: Pick<OrderView, 'found' | 'status' | 'isTicketed' | 'documents' | 'ticketNumbers'>,
+): boolean {
+  if (result.outcome !== 'UNVERIFIED') return false;
+  if ((result.documents ?? 0) !== 0) return false;
+  if ((result.warnings ?? []).some((warning) => ISSUE_EVIDENCE_WARNINGS.has(warning))) {
+    return false;
+  }
+  if (!view.found) return false;
+  if (view.status === undefined || ISSUE_DEAD_BOOKING_STATUS.test(view.status)) return false;
+  if (view.isTicketed === true) return false;
+  return (view.documents ?? []).length === 0 && (view.ticketNumbers ?? []).length === 0;
+}
+
+/** Lo que lee el vendedor cuando la conciliación confirma que no se emitió nada. */
+export const ISSUE_RECONCILED_NOTHING_MESSAGE = issueFailureMessage(
+  'revisamos la reserva con la aerolínea y no se emitió ningún tiquete. Puedes volver a pedir la emisión',
+);
 
 /** Los avisos de una emisión que se pueden guardar: los del vocabulario del puerto. */
 export function knownIssueWarnings(warnings: readonly string[]): TicketIssueWarning[] {

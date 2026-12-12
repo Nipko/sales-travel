@@ -668,3 +668,50 @@ describe('getBooking — plazo de emisión', () => {
     expect(snapshot.warnings).toContain('ticketing-deadline-malformed');
   });
 });
+
+describe('estado de los tramos y emitida, en la vista', () => {
+  function withFlights(flights: readonly Record<string, unknown>[], extra = {}): unknown {
+    return { bookingId: 'QWERTY', flights, ...extra };
+  }
+  const flight = (itemId: string, code: string, name: string): Record<string, unknown> => ({
+    itemId,
+    confirmationId: 'AB123',
+    airlineCode: 'AV',
+    sourceType: 'ATPCO',
+    flightStatusCode: code,
+    flightStatusName: name,
+  });
+
+  it('todos confirmados: sin alerta', () => {
+    const snapshot = mapSabreGetBookingForDisplay(withFlights([flight('1', 'HK', 'Confirmed')]));
+    expect(snapshot.view.segmentAlert).toBeUndefined();
+    expect(snapshot.view.warnings).not.toContain('segment-not-confirmed');
+  });
+
+  it('un tramo en lista de espera: segment-not-confirmed, también en warnings', () => {
+    const snapshot = mapSabreGetBookingForDisplay(
+      withFlights([flight('1', 'HK', 'Confirmed'), flight('2', 'HL', 'Waitlisted')]),
+    );
+    expect(snapshot.view.segmentAlert).toBe('segment-not-confirmed');
+    expect(snapshot.view.warnings).toContain('segment-not-confirmed');
+  });
+
+  it('un cambio de horario (TK): schedule-change', () => {
+    const snapshot = mapSabreGetBookingForDisplay(withFlights([flight('1', 'TK', 'Confirmed')]));
+    expect(snapshot.view.segmentAlert).toBe('schedule-change');
+  });
+
+  it('cancelada entera: sin alerta por tramo', () => {
+    const snapshot = mapSabreGetBookingForDisplay(withFlights([flight('1', 'XX', 'Cancelled')]));
+    expect(snapshot.view.segmentAlert).toBeUndefined();
+  });
+
+  it('isTicketed viaja a la vista sólo cuando se sabe', () => {
+    const sinDato = mapSabreGetBookingForDisplay(withFlights([flight('1', 'HK', 'Confirmed')]));
+    expect(sinDato.view.isTicketed).toBeUndefined();
+    const no = mapSabreGetBookingForDisplay(
+      withFlights([flight('1', 'HK', 'Confirmed')], { isTicketed: false }),
+    );
+    expect(no.view.isTicketed).toBe(false);
+  });
+});

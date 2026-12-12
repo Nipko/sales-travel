@@ -54,8 +54,12 @@ interface State {
  * publica el estado si el callback termina, así un error revierte asiento y saldo. `financiers` son
  * los usuarios para los que `can_finance_tenant` da true.
  */
-function banco(opts: { financiers?: string[]; balance?: number; credit?: number } = {}) {
+function banco(
+  opts: { financiers?: string[]; members?: string[]; balance?: number; credit?: number } = {},
+) {
   const financiers = new Set(opts.financiers ?? [CONSOLIDADOR_ADMIN]);
+  // Los usuarios con membership activa en la agencia (`portfolio_actor_is_owner_member`, 0114).
+  const members = new Set(opts.members ?? []);
   const state: State = {
     wallet: {
       id: CARTERA,
@@ -117,6 +121,7 @@ function banco(opts: { financiers?: string[]; balance?: number; credit?: number 
                       status: 'active',
                       default_currency: 'COP',
                       allowed: ctx.userId !== undefined && financiers.has(ctx.userId),
+                      self_member: ctx.userId !== undefined && members.has(ctx.userId),
                     }
                   : undefined,
               );
@@ -279,6 +284,47 @@ describe('WalletFinancingService: sólo quien financia al nodo', () => {
     );
 
     expect(err).toMatchObject({ reason: 'PORTFOLIO_FINANCIER_REQUIRED' });
+  });
+});
+
+describe('WalletFinancingService: nadie se acredita saldo en un nodo del que es parte (0114)', () => {
+  it('quien financia y además es miembro de la agencia no le registra un depósito ni un ajuste positivo', async () => {
+    const b = banco({ members: [CONSOLIDADOR_ADMIN] });
+
+    for (const attempt of [
+      b.service.recordDeposit(CONSOLIDADOR_ADMIN, AGENCIA, CARTERA, DEPOSITO, KEY_A),
+      b.service.recordAdjustment(
+        CONSOLIDADOR_ADMIN,
+        AGENCIA,
+        CARTERA,
+        { amountMinor: 1, reason: 'Reintegro' },
+        KEY_B,
+      ),
+      b.service.approveDepositReport(CONSOLIDADOR_ADMIN, AGENCIA, 'reporte', { reason: null }),
+    ]) {
+      const err = await rechazo(attempt);
+      expect(err).toBeInstanceOf(PortfolioForbiddenError);
+      expect((err as PortfolioForbiddenError).getStatus()).toBe(HttpStatus.FORBIDDEN);
+      expect((err as PortfolioForbiddenError).reason).toBe('PORTFOLIO_SELF_CREDIT');
+      expect((err as PortfolioForbiddenError).message).toMatch(/^Tienes acceso a este nodo/);
+    }
+    expect(b.state.entries).toHaveLength(0);
+    expect(b.state.wallet.balance_minor).toBe(100_000);
+    expect(b.audit.events).toHaveLength(0);
+  });
+
+  it('un ajuste negativo no acredita nada: lo sigue pudiendo registrar', async () => {
+    const b = banco({ members: [CONSOLIDADOR_ADMIN] });
+
+    const { portfolio } = await b.service.recordAdjustment(
+      CONSOLIDADOR_ADMIN,
+      AGENCIA,
+      CARTERA,
+      { amountMinor: -1_000, reason: 'Comisión bancaria' },
+      KEY_A,
+    );
+
+    expect(portfolio.balanceMinor).toBe(99_000);
   });
 });
 
