@@ -13,6 +13,7 @@ import {
   checkDriver,
   countdownLabel,
   holdDeadlineLabel,
+  isStaleOpen,
   priceBreakdown,
   priceChangeOf,
   sessionRemainingMs,
@@ -279,5 +280,12 @@ describe('el desenlace de la confirmación', () => {
     const outcome = bookOutcomeOf({ ok: false, error: 'Sin cupo.', reason: 'X_UNKNOWN' });
     expect(outcome).toEqual({ kind: 'failed', error: 'Sin cupo.' });
     expect(checkoutAction({ blocked: false, expired: false })).toBe('confirm');
+  });
+});
+
+describe('una tarifa que vuelve después de otra búsqueda', () => {
+  it('se descarta si se buscó de nuevo mientras se abría', () => {
+    expect(isStaleOpen(3, 3)).toBe(false);
+    expect(isStaleOpen(3, 4)).toBe(true);
   });
 });

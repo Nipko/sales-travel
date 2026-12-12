@@ -51,6 +51,7 @@ const SELECTION = {
   base: { amountMinor: 11800, currency: 'USD' },
   tax: { amountMinor: 2550, currency: 'USD' },
   rateAmount: { amountMinor: 14350, currency: 'USD' },
+  paymentOption: 'ppd',
 };
 
 async function setup(failures: number) {
@@ -85,7 +86,7 @@ async function setup(failures: number) {
   const holds = { settle: vi.fn(() => Promise.resolve('released')) };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const selections = new CarSelectionStore();
-  await selections.remember(TENANT, SELECTION as never);
+  await selections.remember(TENANT, SELECTION as never, INPUT);
   const service = new CarsService(
     factory as never,
     {} as never,

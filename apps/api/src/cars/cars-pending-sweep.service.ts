@@ -23,9 +23,10 @@ export const CAR_RESERVATION_EVENTS = {
 } as const;
 
 /**
- * Hasta cuándo se sigue mirando una orden pendiente. Una reserva en espera puede hacerse meses antes
- * del retiro, así que el límite no es sólo la antigüedad: también se deja de mirar cuando el retiro
- * ya pasó hace unos días (ahí AgentCars ya la resolvió o ya no importa).
+ * Hasta cuándo se sigue mirando una orden pendiente: hasta unos días después del retiro (ahí
+ * AgentCars ya la resolvió o ya no importa). Una reserva en espera puede hacerse meses antes del
+ * retiro, así que la antigüedad de la orden no la saca; sólo vale de tope para una orden sin fecha
+ * de retiro legible.
  */
 export const CAR_PENDING_MAX_AGE_DAYS = 120;
 export const CAR_PENDING_PICKUP_GRACE_DAYS = 3;
@@ -132,7 +133,6 @@ export class CarsPendingSweepService {
   }
 
   async sweepTenant(tenantId: string, now: number, report: CarPendingSweepReport): Promise<void> {
-    const since = new Date(now - CAR_PENDING_MAX_AGE_DAYS * DAY_MS);
     const pending = (await this.db.withTenant(tenantId, (trx) =>
       trx
         .selectFrom('orders')
@@ -140,7 +140,11 @@ export class CarsPendingSweepService {
         .where('tenant_id', '=', tenantId)
         .where('provider', '=', PROVIDER)
         .where('status', '=', 'pending')
-        .where(sql<Date>`created_at`, '>=', since)
+        // Los filtros van antes del LIMIT: filtradas después, 50 órdenes sin código o con el retiro
+        // ya pasado ocupaban el cupo para siempre y las que importaban no se miraban nunca.
+        .where('provider_order_id', 'is not', null)
+        .where(sql<string>`btrim(provider_order_id)`, '<>', '')
+        .where(pickupStillAhead(now))
         .where((eb) => noCancelInFlight(eb, tenantId))
         .orderBy('created_at', 'asc')
         .limit(CAR_PENDING_PER_TENANT_LIMIT)
@@ -253,11 +257,26 @@ export class CarsPendingSweepService {
   }
 }
 
+/**
+ * El retiro todavía no pasó hace más de la gracia, con la fecha que guardó la orden. Una fecha
+ * ilegible no se castea (rompería la consulta): esa orden se mira mientras no supere la antigüedad
+ * máxima.
+ */
+export function pickupStillAhead(now: number) {
+  const cutoff = new Date(now - CAR_PENDING_PICKUP_GRACE_DAYS * DAY_MS).toISOString().slice(0, 10);
+  const since = new Date(now - CAR_PENDING_MAX_AGE_DAYS * DAY_MS);
+  return sql<boolean>`case
+    when (search_criteria ->> 'pickUpDate') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+      then (search_criteria ->> 'pickUpDate')::date >= ${cutoff}::date
+    else created_at >= ${since}
+  end`;
+}
+
 function stillWorthChecking(order: PendingCarOrder, now: number): boolean {
   const criteria = asRecord(order.search_criteria);
   const pickUp = typeof criteria?.['pickUpDate'] === 'string' ? criteria['pickUpDate'] : '';
   const at = Date.parse(`${pickUp}T00:00:00Z`);
-  // Sin fecha legible se sigue mirando: el límite de antigüedad igual la saca.
+  // Sin fecha legible se sigue mirando: el tope de antigüedad de la consulta igual la saca.
   if (Number.isNaN(at)) return true;
   return at + CAR_PENDING_PICKUP_GRACE_DAYS * DAY_MS >= now;
 }

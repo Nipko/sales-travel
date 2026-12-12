@@ -11,7 +11,7 @@ import {
   type ProviderRawValue,
   type ProviderRef,
 } from '@sales-travel/canonical';
-import { DespegarApiError } from '@sales-travel/despegar-hotels';
+import { DespegarApiError, DespegarCancelNotAllowedError } from '@sales-travel/despegar-hotels';
 import type {
   AftersaleReservation,
   AftersaleStatus,
@@ -62,6 +62,7 @@ import type {
   SearchContext,
 } from '@sales-travel/domain';
 import { z } from '@sales-travel/validation';
+import { humanizeCancelNotAllowed } from '../hotels/despegar-hotels-errors.js';
 import type {
   HotelAccountEnvironmentPort,
   HotelContentBatch,
@@ -285,8 +286,9 @@ function bookingRawOf(pack: DespegarHotelRoompack): Record<string, ProviderRawVa
  */
 /**
  * Lo que se paga en el hotel, por código de `fee-types` (TT, TA…). Sin catálogo cargado se
- * muestra el código: traducirlo a ojo sería inventar qué cobra el hotel. Los impuestos en destino
- * van aparte sólo si no vinieron ya en el desglose.
+ * muestra el código: traducirlo a ojo sería inventar qué cobra el hotel. Sin desglose, el total en
+ * destino (`charge_at_destination`) es UN cargo; y los impuestos en destino sólo si no vino ninguno
+ * de los dos, porque ya están dentro.
  */
 function atPropertyChargesOf(pack: DespegarHotelRoompack): HotelFee[] | undefined {
   const detail = pack.price.chargeAtDestinationDetail ?? [];
@@ -297,6 +299,10 @@ function atPropertyChargesOf(pack: DespegarHotelRoompack): HotelFee[] | undefine
       ...(c.code ? { descriptionRaw: c.code } : {}),
       amount: c.amount,
     }));
+  const aggregate = pack.price.chargeAtDestination;
+  if (charges.length === 0 && aggregate !== undefined && aggregate.amountMinor > 0) {
+    charges.push({ description: 'Cargo en destino', amount: aggregate });
+  }
   const taxes = pack.price.taxesAtDestination;
   if (charges.length === 0 && taxes !== undefined && taxes.amountMinor > 0) {
     charges.push({ description: 'Impuestos a pagar en el hotel', amount: taxes });
@@ -342,6 +348,9 @@ function neutralPack(
     if (mealPlanId !== undefined) out.mealTypeRaw = mealPlanId.slice(0, 80);
     const charges = atPropertyChargesOf(pack);
     if (charges !== undefined) out.atPropertyCharges = charges;
+    // El total en destino ya va en `atPropertyCharges` (desglosado o como un cargo): dejarlo también
+    // en el precio hacía que el panel listara el mismo cobro dos veces.
+    delete out.price.chargeAtDestination;
   }
   return out;
 }
@@ -573,21 +582,24 @@ function toPayment(payment: HotelBookPayment, options: DespegarNeutralOptions): 
 }
 
 /*
- * El ACL pliega en `ERROR` cualquier estado que no sea SUCCESS/PROCESSING/ERROR
- * (`booking/book.mapper.ts`), así que aquí no se puede distinguir un error declarado de un estado
- * nuevo. Se traduce según el vocabulario documentado; `providerStatus` lleva el estado ya plegado
- * por el ACL, no el literal del cable, y el `subStatus` (p. ej. `PRICE_JUMP`) sí llega tal cual.
+ * El ACL pliega en `UNKNOWN` un Book sin estado o con uno fuera del contrato
+ * (`booking/book.mapper.ts`): sólo un `ERROR` declarado es `FAILED`, porque soltar el hold con una
+ * reserva viva en Despegar es peor que verificar una que no existe. `providerStatus` lleva el estado
+ * ya plegado por el ACL, no el literal del cable, y el `subStatus` (p. ej. `PRICE_JUMP`) sí llega
+ * tal cual.
  */
 const BOOK_OUTCOME: Readonly<Record<BookStatus, HotelBookOutcome>> = {
   SUCCESS: 'CONFIRMED',
   PROCESSING: 'PENDING',
   ERROR: 'FAILED',
+  UNKNOWN: 'UNCERTAIN',
 };
 
 const BOOKING_STATUS: Readonly<Record<BookStatus, HotelBookingStatus>> = {
   SUCCESS: 'CONFIRMED',
   PROCESSING: 'PENDING',
   ERROR: 'FAILED',
+  UNKNOWN: 'UNKNOWN',
 };
 
 function toBookResult(r: BookResult): HotelBookResult {
@@ -1100,10 +1112,22 @@ export class DespegarHotelProviderAdapter
     _ctx: SearchContext,
   ): Promise<HotelCancelResult> {
     const options = parseOptions(CancelOptionsSchema, request.providerOptions);
-    const result = await this.acl.cancelReservation({
-      reservationId: request.providerBookingId,
-      reason: options.reason,
-    });
+    let result: Awaited<ReturnType<DespegarHotelsAdapter['cancelReservation']>>;
+    try {
+      result = await this.acl.cancelReservation({
+        reservationId: request.providerBookingId,
+        reason: options.reason,
+      });
+    } catch (err) {
+      // El paso 1 dijo que no (no reembolsable, fuera de plazo…): es el rechazo del proveedor que
+      // el puerto modela como resultado, y así el vendedor lee el motivo y no un error genérico.
+      if (!(err instanceof DespegarCancelNotAllowedError)) throw err;
+      return {
+        success: false,
+        error: humanizeCancelNotAllowed(err.allowance.disallowedReason),
+        warnings: [],
+      };
+    }
     const out: HotelCancelResult = { success: result.success, warnings: [] };
     const refund = refundOf(result.quote);
     if (refund !== undefined) out.refundAmount = refund;

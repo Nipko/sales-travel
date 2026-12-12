@@ -1262,6 +1262,34 @@ describe('las puertas: todo rechazo ocurre ANTES de abrir la orden y de llamar a
     expect((err as HotelAtPropertyNotAcknowledgedError).getStatus()).toBe(HttpStatus.BAD_REQUEST);
   });
 
+  it('RF-10 CA-2: un total en destino sin desglose también pide la aceptación', async () => {
+    const base = snapshot({}, { cargos: [] });
+    const conTotal = (amountMinor: number): HotelPrebookSnapshot => ({
+      ...base,
+      roompack: {
+        ...base.roompack,
+        price: { ...base.roompack.price, chargeAtDestination: { amountMinor, currency: 'USD' } },
+      },
+    });
+    const b = await banco({}, conTotal(800));
+
+    const err = await sinTocarNada(
+      b,
+      b.service.book(AGENCIA, USUARIO, CLAVE, pedido({ atPropertyAcknowledged: false })),
+    );
+    expect(err).toBeInstanceOf(HotelAtPropertyNotAcknowledgedError);
+
+    // Un total en cero no es un cobro: no pide nada.
+    const gratis = await banco({}, conTotal(0));
+    await gratis.service.book(
+      AGENCIA,
+      USUARIO,
+      CLAVE,
+      pedido({ atPropertyAcknowledged: undefined }),
+    );
+    expect(fila(gratis)['status']).toBe('confirmed');
+  });
+
   it('un precio aceptado distinto del mostrado → 409 con el precio vigente', async () => {
     const b = await banco();
 

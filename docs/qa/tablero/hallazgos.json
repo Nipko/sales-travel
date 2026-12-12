@@ -1955,8 +1955,8 @@
   "que": "LATAM recotiza al crear (aviso 70K) y la orden guardaba el precio viejo",
   "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2155,8 +2155,8 @@
   "que": "Un superadmin supervisado podía resetear la 2FA, forzar clave, cerrar sesiones o desbloquear a un superadmin pleno sin aprobación (rutas de soporte, sesión suelta y liberar puesto)",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2165,8 +2165,8 @@
   "que": "El apagado de emergencia de un proveedor no frenaba la emisión ni la venta de servicios; en nivel «todo», tampoco la post-venta",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2175,8 +2175,8 @@
   "que": "Cambios pedidos por un supervisado: se aprobaban sobre el estado actual (un «quitar apagado» viejo borraba el de otro incidente), no vencían y seguían vivos si el pedido perdía el acceso (0113)",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2185,8 +2185,8 @@
   "que": "Quien aprueba veía sólo UUIDs y el motivo libre mezclado con el texto del sistema",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2195,8 +2195,8 @@
   "que": "tenantId que no es UUID en divulgación y credenciales: error 500",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2205,8 +2205,8 @@
   "que": "Cada pedido anónimo consultaba la base por el dominio antes del límite de peticiones, sin usar el resultado (y marcaba fallos de ingreso con otra agencia)",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2215,8 +2215,8 @@
   "que": "Se podía enviar por correo una cotización cancelada, rechazada, vencida o reservada, con «responde para confirmar»",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2225,8 +2225,8 @@
   "que": "Enviar cotización sin límite por vendedor y con textos sin tope en asunto y cuerpo",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2235,8 +2235,8 @@
   "que": "Subir logo o favicon sin límite de peticiones",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2245,8 +2245,8 @@
   "que": "Correo de hotel en COP con «,00»",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2255,8 +2255,8 @@
   "que": "Un ítem de paquete sin detalle sumaba al total y no salía en el documento",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2265,8 +2265,8 @@
   "que": "Pago de LATAM «en proceso» se mostraba como pagado y se podía pagar otra vez",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2275,8 +2275,8 @@
   "que": "«Más tarifas» que llegaban tarde se mezclaban en otra búsqueda u otro vuelo de ida",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2285,8 +2285,8 @@
   "que": "Tras enviar la cotización por correo seguía «Borrador» y sin «Marcar aceptada / rechazada»",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2295,8 +2295,8 @@
   "que": "«Pagar / Emitir» en reservas pendientes; el diálogo culpaba a la red de no tener formas de pago",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2305,8 +2305,8 @@
   "que": "Servicios y recotización mostraban «no hay» cuando el API fallaba",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2315,8 +2315,8 @@
   "que": "Cotizaciones guardadas: una carga fallida se veía como lista vacía",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2325,8 +2325,8 @@
   "que": "Totales de reservas y cotizaciones redondeados a enteros también en USD, BRL y PEN",
   "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 8",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
   "fecha": "2026-12-11"
  },
  {
@@ -2338,5 +2338,255 @@
   "estado": "confirmado",
   "nota": "⬜ founder",
   "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-147",
+  "gravedad": "Alta",
+  "que": "Credenciales malas de una agencia (LATAM, Travelport) abrían el circuito del proveedor para toda la red",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-148",
+  "gravedad": "Alta",
+  "que": "LATAM cotizaba un infante con asiento como infante en brazos (y la dedupe la prefería)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-149",
+  "gravedad": "Media",
+  "que": "La búsqueda esperaba al proveedor más lento (hasta 45 s): ahora tiene un presupuesto de 20 s",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-150",
+  "gravedad": "Media",
+  "que": "El proveedor de respaldo no se llamaba si las tarifas del primero eran de otra moneda",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-151",
+  "gravedad": "Media",
+  "que": "Recotizar no comprobaba la agencia y guardaba en la cotización el pricing que mandó el navegador",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-152",
+  "gravedad": "Media",
+  "que": "La caché de búsquedas servía tarifas ya vencidas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-153",
+  "gravedad": "Media",
+  "que": "La caché ignoraba qué cuenta del proveedor dio el resultado: al cambiar de credencial se veían tarifas de la otra",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-154",
+  "gravedad": "Media",
+  "que": "Elegir vuelta y «más tarifas» no contaban en la cuota de búsquedas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-155",
+  "gravedad": "Mejora",
+  "que": "Circuito medio abierto dejaba pasar todas las llamadas a un proveedor caído",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-156",
+  "gravedad": "Mejora",
+  "que": "Orden «Mejor» inestable; filtro de precio máximo sin mirar la moneda",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-158",
+  "gravedad": "Alta",
+  "que": "Autos «pago en destino» cotizaba y reservaba la tarifa prepaga",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-159",
+  "gravedad": "Alta",
+  "que": "Autos: una confirmación 2xx sin código o con error era «en duda» en el API pero fallo en el panel (se podía reservar otra vez)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-160",
+  "gravedad": "Media",
+  "que": "Barrido de autos pendientes: 50 órdenes viejas sin código tapaban las nuevas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-161",
+  "gravedad": "Media",
+  "que": "Reservas de auto hechas más de 120 días antes del retiro salían del barrido",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-162",
+  "gravedad": "Media",
+  "que": "Autos: la reserva no se ataba a la búsqueda cotizada (fechas, lugares, modo de pago) y el panel podía mezclar búsquedas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-163",
+  "gravedad": "Alta",
+  "que": "Autos: una cuenta propia sin token usaba el token de la plataforma con la URL de la agencia (y veía el reporte de toda la cuenta)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-164",
+  "gravedad": "Mejora",
+  "que": "Autos: selección sin precio o sin moneda se tomaba como USD 0",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-165",
+  "gravedad": "Mejora",
+  "que": "Autos: el apagado no frenaba activar una reserva en espera; fechas y edad sin validar en el API",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-166",
+  "gravedad": "Media",
+  "que": "Autos: la cartera retiene el total aunque el cliente pague impuestos o todo en el mostrador (pago en destino)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-167",
+  "gravedad": "Alta",
+  "que": "Despegar: una cancelación con timeout o 5xx se tomaba como «no enviada» y la reserva volvía a confirmada",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-168",
+  "gravedad": "Alta",
+  "que": "Despegar: una respuesta de reserva sin estado o con uno nuevo cerraba la orden como fallida y liberaba la cartera",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-169",
+  "gravedad": "Media",
+  "que": "Despegar: «no se puede cancelar» terminaba en revisión manual en vez de un rechazo claro",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-170",
+  "gravedad": "Media",
+  "que": "Penalidad estimada de 100 % en reservas de Despegar con cancelación gratis (regla de no-show)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-171",
+  "gravedad": "Media",
+  "que": "Cargo en el hotel de Despegar mostrado dos veces",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-172",
+  "gravedad": "Mejora",
+  "que": "Despegar: caché del adaptador sin la cuenta; moneda faltante tomada como USD",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 9",
+  "fecha": "2026-12-12"
  }
 ]

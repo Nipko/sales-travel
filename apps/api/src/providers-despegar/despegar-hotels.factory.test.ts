@@ -71,6 +71,19 @@ describe('DespegarHotelsProviderFactory', () => {
     expect(a).not.toBe(b);
   });
 
+  it('dos cuentas del mismo dueño con el mismo updatedAt no comparten el adapter', async () => {
+    let id = 'acc-1';
+    const factory = factoryWith(() => Promise.resolve(resolved({ id })));
+    const a = await factory.forTenant('t1');
+    id = 'acc-2';
+    const b = await factory.forTenant('t1');
+    expect(a).not.toBe(b);
+    expect([...cacheDe(factory).keys()]).toEqual([
+      `byoc:owner-1:acc-1:${new Date('2026-01-01T00:00:00Z').getTime()}`,
+      `byoc:owner-1:acc-2:${new Date('2026-01-01T00:00:00Z').getTime()}`,
+    ]);
+  });
+
   it('cae al fallback de entorno cuando el tenant no resuelve nada', async () => {
     vi.stubEnv('DESPEGAR_API_KEY', PLATAFORMA_KEY);
     const factory = factoryWith(() => Promise.reject(new NotFoundException('none')));

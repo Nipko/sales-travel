@@ -313,3 +313,13 @@ export function checkoutAction(state: {
   if (state.blocked) return 'blocked';
   return state.expired ? 'renew' : 'confirm';
 }
+
+// ───────────────────────── Carreras con la búsqueda ─────────────────────────
+
+/**
+ * ¿La tarifa que acaba de abrirse es de una búsqueda anterior? `openedFor` es la búsqueda vigente
+ * cuando se pidió; `current`, la de ahora.
+ */
+export function isStaleOpen(openedFor: number, current: number): boolean {
+  return openedFor !== current;
+}

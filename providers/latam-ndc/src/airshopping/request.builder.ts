@@ -1,5 +1,10 @@
 import { searchLegs, type FlightSearchCriteria } from '@sales-travel/domain';
 import { posCityFor, type LatamNdcConfig } from '../config';
+import { LatamUnsupportedSearchError } from '../errors';
+
+/** Texto para el vendedor: dice qué falta y qué hacer, sin datos del pasajero. */
+export const LATAM_INFANT_WITH_SEAT_MESSAGE =
+  'LATAM no cotiza infantes con asiento propio: busca con el infante en brazos o elige la tarifa de otro proveedor.';
 
 /**
  * Arma el XML IATA_AirShoppingRQ para LATAM v192.
@@ -137,6 +142,11 @@ function buildOriginDestList(criteria: FlightSearchCriteria): string {
 }
 
 function buildPaxList(c: FlightSearchCriteria): string {
+  // Sólo se sabe pedir `INF` (en brazos). Mandar un infante con asiento como `INF` cotizaba un
+  // precio menor que el real: mejor no cotizar que cotizar mal.
+  if ((c.paxCount.infantsWithSeat ?? 0) > 0) {
+    throw new LatamUnsupportedSearchError(LATAM_INFANT_WITH_SEAT_MESSAGE);
+  }
   const lines: string[] = [];
   for (let i = 1; i <= c.paxCount.adults; i++) {
     lines.push(`<Pax><PaxID>ADT_${i}</PaxID><PTC>ADT</PTC></Pax>`);

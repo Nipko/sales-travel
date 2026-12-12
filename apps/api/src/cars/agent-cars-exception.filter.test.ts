@@ -26,6 +26,19 @@ describe('AgentCarsExceptionFilter', () => {
     }
   });
 
+  it('un 200 sin código o con cuerpo de error también: el Book dejó la orden pendiente', () => {
+    const sinCodigo = send(
+      new AgentCarsApiError(200, 'respuesta sin código de confirmación', '/confirmation'),
+    );
+    expect(sinCodigo['reason']).toBe(UNCERTAIN_CONFIRMATION_REASON);
+    expect(sinCodigo['message']).toContain('no devolvió el código de confirmación');
+    const conError = send(new AgentCarsApiError(200, '{"error":"Timeout"}', '/confirmation'));
+    expect(conError['reason']).toBe(UNCERTAIN_CONFIRMATION_REASON);
+    expect(send(new AgentCarsApiError(408, '', '/confirmation'))['reason']).toBe(
+      UNCERTAIN_CONFIRMATION_REASON,
+    );
+  });
+
   it('un rechazo de la confirmación o un 5xx de otra ruta no lleva ese motivo', () => {
     expect(send(new AgentCarsApiError(422, '{}', '/confirmation'))['reason']).toBeUndefined();
     expect(send(new AgentCarsApiError(500, '', '/get-matrix'))['reason']).toBeUndefined();

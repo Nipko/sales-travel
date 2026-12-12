@@ -61,6 +61,7 @@ export { AgentCarsApiError } from './http/agent-cars-http.client.js';
 export {
   INVALID_SEARCH_CODE,
   NO_RATES_CODE,
+  SELECTION_INVALID_MARK,
   isErrorBody,
   isNoRates,
 } from './internal/error-body.js';
@@ -73,6 +74,7 @@ export { mapOffices } from './offices/response.mapper.js';
 export { mapRates } from './rates/response.mapper.js';
 export { buildMatrixParams, buildSelectionParams } from './search/request.builder.js';
 export { mapMatrixOffers, mapSelection } from './search/response.mapper.js';
+export type { SelectionWanted } from './search/response.mapper.js';
 export { buildConfirmationBody } from './booking/request.builder.js';
 export {
   mapBookResult,
@@ -162,7 +164,7 @@ export class AgentCarsAdapter {
       '/get-selection',
       buildSelectionParams({ ...q, source: q.source ?? this.cfg.sourceCountry }),
     );
-    return mapSelection(raw);
+    return mapSelection(raw, { paymentType: q.paymentType, rateType: q.rateType });
   }
 
   async getRateDetail(q: RateDetailQuery): Promise<CarRateDetail> {

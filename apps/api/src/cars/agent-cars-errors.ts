@@ -1,4 +1,8 @@
-import { NO_RATES_CODE, INVALID_SEARCH_CODE } from '@sales-travel/agent-cars';
+import {
+  NO_RATES_CODE,
+  INVALID_SEARCH_CODE,
+  SELECTION_INVALID_MARK,
+} from '@sales-travel/agent-cars';
 
 /**
  * Traduce el cuerpo de error crudo de AgentCars a un mensaje claro en español para el usuario.
@@ -29,12 +33,21 @@ const URL_HINT =
 export const UNCERTAIN_CONFIRMATION =
   'AgentCars no confirmó a tiempo y la reserva pudo quedar hecha. Revísala en «Gestionar reserva» (apellido + código) o en Reservas antes de intentar de nuevo.';
 
+/** La confirmación contestó sin código: tampoco se sabe si quedó hecha. */
+const MISSING_CONFIRMATION_CODE =
+  'AgentCars no devolvió el código de confirmación y la reserva pudo quedar hecha. Revísala en «Gestionar reserva» o en el reporte diario antes de intentar de nuevo.';
+
 /** Motivo máquina de {@link UNCERTAIN_CONFIRMATION}: el panel lo lee para no ofrecer reintentar. */
 export const UNCERTAIN_CONFIRMATION_REASON = 'CAR_CONFIRMATION_UNCERTAIN';
 
-/** Una confirmación cortada o con 5xx: AgentCars pudo reservar igual. */
+/**
+ * Una confirmación que no es un «no» claro: cortada (0), 408, 5xx, o un 2xx sin código o con cuerpo
+ * de error. AgentCars pudo reservar igual. Es el complemento exacto de lo que el Book da por
+ * rechazado (un 4xx salvo 408), así el panel y la orden dicen lo mismo.
+ */
 export function isUncertainConfirmation(status: number, path?: string): boolean {
-  return path === '/confirmation' && (status === 0 || status >= 500);
+  if (path !== '/confirmation') return false;
+  return status < 400 || status >= 500 || status === 408;
 }
 
 function isHtml(body: string): boolean {
@@ -159,7 +172,9 @@ export function humanizeAgentCarsError(status: number, body: string, path?: stri
   // quedar hecha del lado de AgentCars. «Prueba de nuevo» con el mismo `uniqid` era una segunda
   // reserva, y la primera quedaba sin orden en Reservas.
   if (isUncertainConfirmation(status, path)) {
-    return UNCERTAIN_CONFIRMATION;
+    return /sin código de confirmación/i.test(body)
+      ? MISSING_CONFIRMATION_CODE
+      : UNCERTAIN_CONFIRMATION;
   }
   // Error de red (status 0 = fetch falló) o del proveedor (5xx).
   if (status === 0) return networkMessage(body);
@@ -209,7 +224,18 @@ export function humanizeAgentCarsError(status: number, body: string, path?: stri
     return 'AgentCars rechazó la reserva por datos incompletos (INCOMPLETE_REQUEST). Vuelve a buscar y selecciona el auto de nuevo; si se repite, repórtalo al equipo técnico.';
   }
   if (m.includes('sin código de confirmación')) {
-    return 'AgentCars no devolvió el código de confirmación y la reserva pudo quedar hecha. Revísala en «Gestionar reserva» o en el reporte diario antes de intentar de nuevo.';
+    return MISSING_CONFIRMATION_CODE;
+  }
+
+  // La selección no trae la tarifa pedida, o la trae sin precio o sin moneda (lo corta el adapter).
+  if (m.includes(SELECTION_INVALID_MARK)) {
+    if (m.includes('pago en destino')) {
+      return 'Ese auto no tiene tarifa con pago en destino. Elige otro auto o busca con prepago.';
+    }
+    if (m.includes('prepago')) {
+      return 'Ese auto no tiene tarifa prepagada. Elige otro auto o busca con pago en destino.';
+    }
+    return 'AgentCars devolvió la tarifa de ese auto incompleta (sin precio o sin moneda). Vuelve a buscar o elige otro auto.';
   }
 
   const notFound = status === 404 || m.includes('not found') || m.includes('no encontr');

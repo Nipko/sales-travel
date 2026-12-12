@@ -1,4 +1,5 @@
 import { type BoardType, Money } from '@sales-travel/canonical';
+import { DespegarMissingCurrencyError } from '../errors';
 import { num } from '../internal/coerce';
 import type {
   CancellationStatus,
@@ -106,8 +107,18 @@ function mapCancellation(cp: RawCancellation | undefined): HotelCancellation {
   };
 }
 
-function mapPrice(pd: RawPriceDetail | undefined): HotelPrice {
-  const currency = pd?.currency ?? 'USD';
+/** La moneda del roompack, o `undefined` si no vino: ese pack no se puede mostrar ni reservar. */
+function currencyOf(rp: RawRoompack): string | undefined {
+  const currency = rp.price_detail?.currency?.trim();
+  return currency ? currency : undefined;
+}
+
+/** Sin moneda el roompack se descarta: nunca `USD` por defecto (como TBO S-08). */
+export function hasPriceCurrency(rp: RawRoompack): boolean {
+  return currencyOf(rp) !== undefined;
+}
+
+function mapPrice(pd: RawPriceDetail | undefined, currency: string): HotelPrice {
   const price: HotelPrice = {
     total: Money.fromMajor(num(pd?.total), currency),
     taxesDetail: (pd?.taxes_detail ?? []).map((t) => ({
@@ -169,6 +180,8 @@ function firstText(v: unknown, keys: readonly string[]): string | undefined {
 }
 
 export function mapRoompack(rp: RawRoompack): HotelRoompack {
+  const currency = currencyOf(rp);
+  if (currency === undefined) throw new DespegarMissingCurrencyError('roompack');
   const pack: HotelRoompack = {
     id: rp.id ?? '',
     board: mapMealPlan(rp.meal_plan?.id),
@@ -179,7 +192,7 @@ export function mapRoompack(rp: RawRoompack): HotelRoompack {
         : room;
     }),
     cancellation: mapCancellation(rp.cancellation_policy),
-    price: mapPrice(rp.price_detail),
+    price: mapPrice(rp.price_detail, currency),
   };
   const promo = firstText(rp.promo, ['description', 'name', 'title']);
   if (promo) pack.promo = promo;
@@ -239,7 +252,7 @@ function mapHotelItem(it: RawHotelItem): HotelOffer {
     // El listado muestra todo lo que trae Despegar; el filtro de `room_type_id` va en el detalle,
     // que es desde donde se abre el prebook. El código de régimen crudo va también acá: una tarifa
     // del listado se reserva comparándola (C1) con el detalle, que lo trae.
-    roompacks: (it.roompacks ?? []).map((rp) => {
+    roompacks: (it.roompacks ?? []).filter(hasPriceCurrency).map((rp) => {
       const pack = mapRoompack(rp);
       return rp.meal_plan?.id ? { ...pack, mealPlanId: rp.meal_plan.id } : pack;
     }),

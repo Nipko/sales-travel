@@ -242,7 +242,9 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     const cfg = this.toConfig(resolved.credentials, resolved.config);
     if (cfg.apiKey === '')
       throw this.missingApiKey(tenantId, resolved.inherited ? 'inherited' : 'own');
-    const key = `byoc:${resolved.ownerTenantId}:${resolved.updatedAt.getTime()}`;
+    // Con el id de la cuenta: un dueño con dos cuentas (o una rotada a otra) no comparte el ACL de la
+    // otra cuenta aunque coincida `updatedAt`.
+    const key = `byoc:${resolved.ownerTenantId}:${resolved.id}:${resolved.updatedAt.getTime()}`;
     let adapters = this.cache.get(key);
     if (!adapters) {
       const options = neutralOptions(cfg, resolved.credentials, resolved.config);
@@ -392,12 +394,12 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     return new NotFoundException(`no hay api key de Despegar resoluble desde ${tenantId}`);
   }
 
-  /** Conserva sólo la entrada vigente por owner (al rotar credenciales el `updatedAt` cambia la key). */
+  /** Conserva sólo la entrada vigente por cuenta (al rotar credenciales el `updatedAt` cambia la key). */
   private evictStale(currentKey: string): void {
     if (!currentKey.startsWith('byoc:')) return;
-    const ownerPrefix = currentKey.split(':').slice(0, 2).join(':') + ':';
+    const accountPrefix = currentKey.split(':').slice(0, 3).join(':') + ':';
     for (const k of this.cache.keys()) {
-      if (k !== currentKey && k.startsWith(ownerPrefix)) this.cache.delete(k);
+      if (k !== currentKey && k.startsWith(accountPrefix)) this.cache.delete(k);
     }
   }
 

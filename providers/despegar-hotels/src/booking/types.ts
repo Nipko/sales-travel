@@ -191,7 +191,11 @@ export interface BookRequest {
   testCase?: 'pricejump';
 }
 
-export type BookStatus = 'SUCCESS' | 'PROCESSING' | 'ERROR';
+/**
+ * `UNKNOWN`: el Book contestó 2xx sin `status` o con uno que no está en el contrato. No es un
+ * `ERROR`: Despegar pudo haber reservado, y sólo una lectura lo dice.
+ */
+export type BookStatus = 'SUCCESS' | 'PROCESSING' | 'ERROR' | 'UNKNOWN';
 
 export interface BookedProduct {
   type: string; // 'HOTEL'

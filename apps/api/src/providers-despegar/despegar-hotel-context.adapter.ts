@@ -589,7 +589,9 @@ export class DespegarContextHotelProviderAdapter
           ? 'price-jump'
           : result.outcome === 'PENDING'
             ? 'processing'
-            : 'missing-confirmation-number';
+            : result.providerStatus === 'UNKNOWN'
+              ? 'unknown-status'
+              : 'missing-confirmation-number';
     return { result, reason };
   }
 

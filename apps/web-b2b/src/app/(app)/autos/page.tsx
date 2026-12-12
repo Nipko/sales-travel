@@ -20,7 +20,12 @@ import {
 import { CarBookingDone } from './_components/car-booking-done';
 import { CarCheckout } from './_components/car-checkout';
 import { saleOf } from './_components/car-format';
-import { bookOutcomeOf, expiredSelectedAt, priceBreakdown } from './_components/car-checkout-model';
+import {
+  bookOutcomeOf,
+  expiredSelectedAt,
+  isStaleOpen,
+  priceBreakdown,
+} from './_components/car-checkout-model';
 import { CarResultSkeleton } from './_components/car-result-card';
 import { CarResults } from './_components/car-results';
 import { CarSearchForm } from './_components/car-search-form';
@@ -37,6 +42,11 @@ import { UNCERTAIN_BOOKING } from '../../../lib/car-book-outcome';
 type Step = 'search' | 'checkout' | 'done';
 
 interface Selected {
+  /**
+   * La búsqueda con la que se abrió la tarifa. La reserva repite esos datos: si el formulario
+   * cambió después, el API la rechazaría (los compara con la selección guardada).
+   */
+  readonly criteria: CarSearchCriteria;
   readonly offer: CarOffer;
   readonly selection: CarSelection;
   readonly rateDetail: CarRateDetail | null;
@@ -77,6 +87,7 @@ async function openRate(
   return {
     ok: true,
     selected: {
+      criteria,
       offer,
       // La selección no trae el rateIdentifier: es el de la oferta de la matriz, y la confirmación
       // lo pide.
@@ -110,6 +121,8 @@ export default function AutosPage() {
   const [editing, setEditing] = useState(false);
   const [searchToken, setSearchToken] = useState(0);
   const focusResults = useRef(false);
+  /** Sube con cada búsqueda: una tarifa que vuelve después de otra búsqueda ya no corresponde. */
+  const searchGen = useRef(0);
 
   // ── Selección y reserva ──
   const [selectingKey, setSelectingKey] = useState<string | undefined>(undefined);
@@ -150,6 +163,7 @@ export default function AutosPage() {
   }, [searchToken, resultsHeadingId, summaryId]);
 
   const runSearch = useCallback((next: CarSearchCriteria) => {
+    searchGen.current += 1;
     setSearchError('');
     setSelectError('');
     setLastAttempt(next);
@@ -192,8 +206,12 @@ export default function AutosPage() {
     if (!criteria || selectingKey) return;
     setSelectError('');
     setSelectingKey(key);
+    const gen = searchGen.current;
     void openRate(criteria, offer).then((opened) => {
       setSelectingKey(undefined);
+      // Se buscó otra cosa mientras se abría la tarifa: abrirla llevaría al checkout con un auto de
+      // la búsqueda anterior.
+      if (isStaleOpen(gen, searchGen.current)) return;
       if (!opened.ok) {
         setSelectError(opened.error);
         return;
@@ -208,10 +226,10 @@ export default function AutosPage() {
   }
 
   function renewRate() {
-    if (!criteria || !selected || uncertain) return;
+    if (!selected || uncertain) return;
     setCheckoutError('');
     startRenew(async () => {
-      const opened = await openRate(criteria, selected.offer);
+      const opened = await openRate(selected.criteria, selected.offer);
       if (!opened.ok) {
         setCheckoutError(opened.error);
         return;
@@ -223,13 +241,14 @@ export default function AutosPage() {
   async function confirmBooking(driver: DriverValues, options: BookOptions) {
     // Candado síncrono: el segundo clic llega antes de que React pinte el botón deshabilitado, y
     // una confirmación repetida es una segunda reserva.
-    if (!criteria || !selected || uncertain || bookingLock.current) return;
+    if (!selected || uncertain || bookingLock.current) return;
+    const { values } = selected.criteria;
     bookingLock.current = true;
     setBooking(true);
     setCheckoutError('');
     try {
       // Los cargos de mostrador que se le mostraron al vendedor, para que la reserva los guarde.
-      const paymentType = criteria.values.paymentType ?? selected.selection.paymentOption;
+      const paymentType = values.paymentType ?? selected.selection.paymentOption;
       const { counterCharges } = priceBreakdown(
         selected.selection,
         selected.rateDetail,
@@ -239,7 +258,7 @@ export default function AutosPage() {
         bookKey.current = { uniqid: selected.selection.uniqid, key: crypto.randomUUID() };
       }
       const res = await bookCarAction(
-        criteria.values,
+        values,
         selected.selection,
         driver,
         {
@@ -411,9 +430,9 @@ export default function AutosPage() {
         ) : null}
       </div>
 
-      {step === 'checkout' && criteria && selected ? (
+      {step === 'checkout' && selected ? (
         <CarCheckout
-          criteria={criteria}
+          criteria={selected.criteria}
           selection={selected.selection}
           rateDetail={selected.rateDetail}
           selectedAt={selected.at}
@@ -432,10 +451,10 @@ export default function AutosPage() {
         />
       ) : null}
 
-      {step === 'done' && criteria && selected && booked ? (
+      {step === 'done' && selected && booked ? (
         <CarBookingDone
           result={booked.result}
-          criteria={criteria}
+          criteria={selected.criteria}
           selection={selected.selection}
           driverName={booked.driverName}
           onViewVoucher={() =>
