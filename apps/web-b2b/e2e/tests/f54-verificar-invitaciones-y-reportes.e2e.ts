@@ -213,7 +213,19 @@ test.describe('INI-02 / INI-05', { tag: '@desktop' }, () => {
       await page.goto('/reportes');
       await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
       await expect(page.getByText(/^Ventas confirmadas · .+ · hora de Bogotá$/)).toBeVisible();
-      await expect(page.getByText('Ventas confirmadas · COP', { exact: true })).toBeVisible();
+      // Reportes abre en la moneda con más reservas, no en COP: en la suite completa el proyecto `api`
+      // deja autos confirmados en USD de la agencia A (autos-falsos AUT-03/AUT-04, sin marca de
+      // prueba), más que la única venta COP sembrada, y el KPI decía «· USD» (CAMP-34).
+      const kpiCop = page.getByText('Ventas confirmadas · COP', { exact: true });
+      const monedas = page.getByRole('group', { name: 'Moneda del reporte' });
+      if (await monedas.isVisible()) {
+        // Reintenta por si el clic llega antes de que React hidrate el control.
+        await expect(async () => {
+          await monedas.getByRole('radio', { name: 'COP', exact: true }).check();
+          await expect(kpiCop).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 15_000 });
+      }
+      await expect(kpiCop).toBeVisible();
       await expect(page.getByText('Reservas confirmadas', { exact: true }).first()).toBeVisible();
       for (const t of ['Por mes · COP', 'Por vertical · COP', 'Por vendedor · COP']) {
         await expect(page.getByRole('heading', { name: t })).toBeVisible();

@@ -1205,8 +1205,8 @@
   "que": "f54 INI-05 pasa sola y falla en la suite completa de la Mac (dos corridas seguidas): otra prueba en paralelo le cambia o borra las ventas de vendedor-a",
   "donde": "Exploración del panel en producción",
   "casos": "",
-  "estado": "confirmado",
-  "nota": "⬜ QA",
+  "estado": "corregido",
+  "nota": "🔧 lote 10: Reportes abría en USD (autos falsos sin marca de prueba)",
   "fecha": "2026-12-10"
  },
  {
@@ -2773,6 +2773,16 @@
   "id": "CAMP-191",
   "gravedad": "Mejora",
   "que": "El panel decía «no confirmó la emisión» también ante una emisión parcial conocida",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-192",
+  "gravedad": "Media",
+  "que": "Las reservas de la arrendadora falsa (stack E2E) contaban como ventas reales en USD en Reportes, Inicio y Mi Red",
   "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
   "casos": "",
   "estado": "corregido",

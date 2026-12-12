@@ -6,6 +6,7 @@ import {
   NotFoundException,
   Optional,
 } from '@nestjs/common';
+import { fakeProvidersEnabled } from '../providers-fake/fake-flights.js';
 import { randomUUID } from 'node:crypto';
 import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { Money } from '@sales-travel/canonical';
@@ -640,6 +641,9 @@ export class CarsService {
    */
   private selectedOfferOf(input: ConfirmInput, sippCode: string, sale: CarSale): unknown {
     return {
+      // Con la arrendadora falsa (stack E2E) la orden es de prueba: Reportes, Inicio y Mi Red la
+      // dejan fuera como a cualquier reserva de una cuenta de pruebas (CAMP-09, CAMP-192).
+      ...(fakeProvidersEnabled() ? { provider: { code: PROVIDER, environment: 'test' } } : {}),
       // Nombres legibles si el cliente los envió (de la selección); si no, el código como fallback.
       category: input.category ?? sippCode,
       carModel: input.carModel ?? sippCode,
