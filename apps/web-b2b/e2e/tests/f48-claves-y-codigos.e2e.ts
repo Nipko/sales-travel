@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { sql } from '../api/support/cliente';
 import { submitCredentials, typeSixDigits } from '../support/auth';
-import { hayBuzon, ultimoCorreo } from '../support/correo';
+import { hayBuzon, idDelUltimo, ultimoCorreo } from '../support/correo';
 import { freshTotp } from '../support/totp';
 import { E2E_PASSWORD, USERS, type UserKey } from '../support/users';
 
@@ -123,10 +123,17 @@ test.describe('restablecer la contraseña', { tag: '@auth' }, () => {
     await page.getByRole('button', { name: 'Guardar contraseña' }).click();
     await expect(error).toHaveText('El enlace ya se usó o venció. Pide uno nuevo.');
 
+    // Sólo vale el último enlace: se lee el de este pedido, no el que ya se usó.
+    const previo = await idDelUltimo(email);
     desde = new Date(Date.now() - 1_000);
     await pedir(email);
     const otro = (
-      await ultimoCorreo(email, { desde, esperaMs: 15_000, con: /\/restablecer\?token=/ })
+      await ultimoCorreo(email, {
+        desde,
+        esperaMs: 15_000,
+        con: /\/restablecer\?token=/,
+        despuesDe: previo,
+      })
     )?.enlaces.find((e) => /\/restablecer\?token=/.test(e));
     expect(otro).toBeTruthy();
     await sql(
