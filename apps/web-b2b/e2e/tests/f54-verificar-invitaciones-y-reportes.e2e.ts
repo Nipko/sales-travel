@@ -221,7 +221,8 @@ test.describe('INI-02 / INI-05', { tag: '@desktop' }, () => {
       if (await monedas.isVisible()) {
         // Reintenta por si el clic llega antes de que React hidrate el control.
         await expect(async () => {
-          await monedas.getByRole('radio', { name: 'COP', exact: true }).check();
+          // El radio es `sr-only`: se elige con un clic en su etiqueta, como lo hace la persona.
+          await monedas.locator('label', { hasText: /^COP/ }).click();
           await expect(kpiCop).toBeVisible({ timeout: 1_000 });
         }).toPass({ timeout: 15_000 });
       }
