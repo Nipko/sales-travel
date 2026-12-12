@@ -27,6 +27,7 @@ export interface MemoryOrder {
   provider_raw: unknown;
   create_request_key: string | null;
   vertical?: string;
+  selected_offer?: unknown;
 }
 
 export interface MemoryWallet {

@@ -131,6 +131,7 @@ const LABELS: Readonly<Record<string, string>> = {
   'auth.password_reset.requested': 'Pidió restablecer su contraseña',
   'auth.password_reset.completed': 'Restableció su contraseña',
   'auth.password_changed': 'Cambió su contraseña',
+  'auth.password_change.failed': 'Contraseña actual incorrecta al intentar cambiarla',
   'auth.mfa.enabled': '2FA activado',
   'auth.mfa.disabled': '2FA desactivado',
   'auth.mfa.step_up': 'Reconfirmó su 2FA para una acción de alto impacto',

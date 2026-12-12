@@ -33,6 +33,7 @@ import { ORDER_EVENTS, type TicketIssueEscalationReason } from './order-events.j
 import type { OrderRow } from './orders.service.js';
 import {
   ISSUE_NOT_SENT_REASONS,
+  ISSUE_RECONCILED_NOTHING_MESSAGE,
   ISSUE_STALE_AFTER_MS,
   ISSUE_UNVERIFIED_MESSAGE,
   ISSUE_VERIFY_DELAYS_MS,
@@ -44,6 +45,7 @@ import {
   requestedIssueResult,
   ticketCoverage,
   travelerCountOf,
+  unverifiedIssueFoundNothing,
   type IssueOperationResult,
   type IssueSettlementSource,
 } from './ticket-issue.plan.js';
@@ -375,9 +377,11 @@ export class FlightTicketIssueService {
 
   /**
    * El job `verify-issue`: relee la reserva de una emisión en duda. Si cada pasajero tiene su
-   * tiquete emitido, la cierra en `ticketed`. Si no, espera la próxima; la última escala. Un fallo
-   * de la lectura sale a la cola, que repite ESTA lectura; en el último intento del último paso,
-   * escala igual.
+   * tiquete emitido, la cierra en `ticketed`. Si no, espera la próxima; la última escala, salvo que
+   * la emisión haya quedado `UNVERIFIED` sin un solo documento y la reserva siga viva y sin nada
+   * emitido: entonces se da por no emitida y se puede volver a pedir
+   * ({@link unverifiedIssueFoundNothing}). Un fallo de la lectura sale a la cola, que repite ESTA
+   * lectura; en el último intento del último paso, escala igual.
    */
   async runVerifyJob(data: unknown, attempt: { readonly final: boolean }): Promise<void> {
     const parsed = VerifyIssueJobSchema.safeParse(data);
@@ -390,6 +394,8 @@ export class FlightTicketIssueService {
 
     const op = await this.store.getOperation(tenantId, orderId, operationId);
     if (op === undefined || op.status === 'success') return;
+    // Ya conciliada como no emitida (un reintento del último paso): no hay duda que releer.
+    if (op.status === 'failed' && !op.result.reconciliationRequired) return;
     const order = await this.store.findOrder(tenantId, orderId);
     if (!order?.provider_order_id) {
       if (lastStep) await this.exhaust(tenantId, orderId, order?.provider ?? null, op, {});
@@ -449,6 +455,10 @@ export class FlightTicketIssueService {
       return;
     }
     await this.recordSeen(tenantId, order, view);
+    if (lastStep && unverifiedIssueFoundNothing(op.result, view)) {
+      await this.reopenNothingIssued(tenantId, order, op);
+      return;
+    }
     if (lastStep) await this.exhaust(tenantId, order.id, order.provider, op, { step });
   }
 
@@ -874,6 +884,54 @@ export class FlightTicketIssueService {
         actorUserId: current.actorUserId,
       });
     }
+  }
+
+  /**
+   * La última relectura confirma que una emisión `UNVERIFIED` no emitió nada: la operación queda
+   * fallida y reintentable, para que el vendedor la pueda volver a pedir. Sin esto, un
+   * `DOWNLINE_SERVICE_ERROR` dejaba la reserva sin poder emitirse nunca más.
+   */
+  private async reopenNothingIssued(
+    tenantId: string,
+    order: OrderRow,
+    op: IssueOperationRecord,
+  ): Promise<void> {
+    const result: IssueOperationResult = {
+      ...op.result,
+      stage: 'settled',
+      settledAt: new Date().toISOString(),
+      outcome: 'FAILED',
+      source: 'reconciliation',
+      documents: 0,
+      retryable: true,
+      reconciliationRequired: false,
+      retryForbidden: false,
+      verification: {
+        queued: op.result.verification?.queued ?? true,
+        steps: op.result.verification?.steps ?? ISSUE_VERIFY_DELAYS_MS.length,
+        exhausted: true,
+      },
+    };
+    const done = await this.store.settle(
+      tenantId,
+      op.id,
+      { from: ['failed'] },
+      'failed',
+      result,
+      ISSUE_RECONCILED_NOTHING_MESSAGE,
+    );
+    if (!done) return;
+    this.logger.warn(
+      `flights.issue.reconciled_nothing_issued provider=${order.provider} order=${order.id} op=${op.id}`,
+    );
+    await this.emitFailed(tenantId, order, op.id, op.actorUserId, {
+      outcome: 'FAILED',
+      previousOutcome: op.result.outcome ?? 'UNVERIFIED',
+      source: 'reconciliation',
+      retryable: true,
+      reconciliationRequired: false,
+      nothingIssued: true,
+    });
   }
 
   /** Se agotaron las relecturas sin ver la reserva emitida: lo mira una persona. */

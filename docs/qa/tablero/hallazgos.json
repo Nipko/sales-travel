@@ -1205,8 +1205,8 @@
   "que": "f54 INI-05 pasa sola y falla en la suite completa de la Mac (dos corridas seguidas): otra prueba en paralelo le cambia o borra las ventas de vendedor-a",
   "donde": "Exploración del panel en producción",
   "casos": "",
-  "estado": "confirmado",
-  "nota": "⬜ QA",
+  "estado": "corregido",
+  "nota": "🔧 lote 10: Reportes abría en USD (autos falsos sin marca de prueba)",
   "fecha": "2026-12-10"
  },
  {
@@ -2345,8 +2345,8 @@
   "que": "Credenciales malas de una agencia (LATAM, Travelport) abrían el circuito del proveedor para toda la red",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2355,8 +2355,8 @@
   "que": "LATAM cotizaba un infante con asiento como infante en brazos (y la dedupe la prefería)",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2365,8 +2365,8 @@
   "que": "La búsqueda esperaba al proveedor más lento (hasta 45 s): ahora tiene un presupuesto de 20 s",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2375,8 +2375,8 @@
   "que": "El proveedor de respaldo no se llamaba si las tarifas del primero eran de otra moneda",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2385,8 +2385,8 @@
   "que": "Recotizar no comprobaba la agencia y guardaba en la cotización el pricing que mandó el navegador",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2395,8 +2395,8 @@
   "que": "La caché de búsquedas servía tarifas ya vencidas",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2405,8 +2405,8 @@
   "que": "La caché ignoraba qué cuenta del proveedor dio el resultado: al cambiar de credencial se veían tarifas de la otra",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2415,8 +2415,8 @@
   "que": "Elegir vuelta y «más tarifas» no contaban en la cuota de búsquedas",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2425,8 +2425,8 @@
   "que": "Circuito medio abierto dejaba pasar todas las llamadas a un proveedor caído",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2435,8 +2435,8 @@
   "que": "Orden «Mejor» inestable; filtro de precio máximo sin mirar la moneda",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2445,8 +2445,8 @@
   "que": "Autos «pago en destino» cotizaba y reservaba la tarifa prepaga",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2455,8 +2455,8 @@
   "que": "Autos: una confirmación 2xx sin código o con error era «en duda» en el API pero fallo en el panel (se podía reservar otra vez)",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2465,8 +2465,8 @@
   "que": "Barrido de autos pendientes: 50 órdenes viejas sin código tapaban las nuevas",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2475,8 +2475,8 @@
   "que": "Reservas de auto hechas más de 120 días antes del retiro salían del barrido",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2485,8 +2485,8 @@
   "que": "Autos: la reserva no se ataba a la búsqueda cotizada (fechas, lugares, modo de pago) y el panel podía mezclar búsquedas",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2495,8 +2495,8 @@
   "que": "Autos: una cuenta propia sin token usaba el token de la plataforma con la URL de la agencia (y veía el reporte de toda la cuenta)",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2505,8 +2505,8 @@
   "que": "Autos: selección sin precio o sin moneda se tomaba como USD 0",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2515,8 +2515,8 @@
   "que": "Autos: el apagado no frenaba activar una reserva en espera; fechas y edad sin validar en el API",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2535,8 +2535,8 @@
   "que": "Despegar: una cancelación con timeout o 5xx se tomaba como «no enviada» y la reserva volvía a confirmada",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2545,8 +2545,8 @@
   "que": "Despegar: una respuesta de reserva sin estado o con uno nuevo cerraba la orden como fallida y liberaba la cartera",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2555,8 +2555,8 @@
   "que": "Despegar: «no se puede cancelar» terminaba en revisión manual en vez de un rechazo claro",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2565,8 +2565,8 @@
   "que": "Penalidad estimada de 100 % en reservas de Despegar con cancelación gratis (regla de no-show)",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2575,8 +2575,8 @@
   "que": "Cargo en el hotel de Despegar mostrado dos veces",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
   "fecha": "2026-12-12"
  },
  {
@@ -2585,8 +2585,208 @@
   "que": "Despegar: caché del adaptador sin la cuenta; moneda faltante tomada como USD",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-173",
+  "gravedad": "Media",
+  "que": "Cambiar la contraseña probaba la actual sin bloqueo ni auditoría (con una sesión robada se adivinaba sin límite)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
   "estado": "corregido",
-  "nota": "🔧 lote 9",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-174",
+  "gravedad": "Mejora",
+  "que": "Los enlaces de restablecer seguían valiendo tras cambiar la contraseña, suspender la cuenta o pedir uno nuevo",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-175",
+  "gravedad": "Mejora",
+  "que": "Diferencia de tiempo residual en «Olvidé mi contraseña» según exista la cuenta",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-176",
+  "gravedad": "Mejora",
+  "que": "Cualquiera puede mantener bloqueada una cuenta conocida con 5 claves malas cada 15 min",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-177",
+  "gravedad": "Mejora",
+  "que": "Cookies de sesión sin prefijo __Host-: un subdominio hermano podría plantarlas",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ infra",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-178",
+  "gravedad": "Media",
+  "que": "hold-booking retenía cartera en órdenes de prueba o de LATAM (pago directo)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-179",
+  "gravedad": "Media",
+  "que": "Quien es miembro del nodo podía acreditar su propia cartera con un depósito o ajuste manual, sin cuatro ojos",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-180",
+  "gravedad": "Media",
+  "que": "La misma transferencia se podía acreditar dos veces (dos reportes o reporte + depósito manual)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-181",
+  "gravedad": "Media",
+  "que": "Retenciones de autos sin código de confirmación nunca se liberaban",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-182",
+  "gravedad": "Media",
+  "que": "Reservas de hotel con cuentas de prueba retenían carteras reales y contaban como venta",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-183",
+  "gravedad": "Mejora",
+  "que": "Si un proveedor con retención recotiza al crear, la retención queda en el monto viejo (hoy sólo LATAM, que no retiene)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ latente",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-184",
+  "gravedad": "Alta",
+  "que": "Sabre: una emisión «sin confirmar» bloqueaba la reserva para siempre aunque las relecturas mostraran que no se emitió nada",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-185",
+  "gravedad": "Alta",
+  "que": "Sabre: un 200 con errores al emitir perdía los números de tiquete de una emisión parcial y ofrecía reintentar",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-186",
+  "gravedad": "Media",
+  "que": "Sabre: emitir con servicios en CLP/PYG siempre se bloqueaba por un cobro que «no coincidía»",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-187",
+  "gravedad": "Media",
+  "que": "Sabre: emisión con servicios marcada emitida sin comprobar los EMD",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-188",
+  "gravedad": "Media",
+  "que": "Sabre H-07: la emisión se enruta por la configuración de la cuenta, no por la oficina dueña de cada reserva",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10 (log y paso en docs/sabre/12; falta guardar la oficina en la orden)",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-189",
+  "gravedad": "Media",
+  "que": "Sabre: tramos cancelados por la aerolínea o con cambio de horario no se veían y se intentaba emitir igual",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-190",
+  "gravedad": "Mejora",
+  "que": "Sabre: «emitida» por contar tiquetes y no por pasajero",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-191",
+  "gravedad": "Mejora",
+  "que": "El panel decía «no confirmó la emisión» también ante una emisión parcial conocida",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-192",
+  "gravedad": "Media",
+  "que": "Las reservas de la arrendadora falsa (stack E2E) contaban como ventas reales en USD en Reportes, Inicio y Mi Red",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
   "fecha": "2026-12-12"
  }
 ]

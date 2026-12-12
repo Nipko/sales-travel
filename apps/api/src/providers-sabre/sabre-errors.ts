@@ -90,6 +90,8 @@ const EMISION_NO_ENVIADA: Readonly<Record<SabreTicketingRefusal, string>> = {
     'Los servicios adicionales que Sabre tiene por cobrar en la reserva no son los que se agregaron en la plataforma, así que no se emitió nada. Revisa los servicios de la reserva; ya quedó registrado para el equipo.',
   ANCILLARY_CHARGE_UNAVAILABLE:
     'La reserva tiene servicios adicionales y su cobro con Sabre está apagado, así que no se emitió nada. Ya quedó registrado para el equipo.',
+  SEGMENT_NOT_CONFIRMED:
+    'Algún tramo de vuelo de la reserva no está confirmado por la aerolínea (en lista de espera o solicitado), así que no se emitió nada. Consulta el estado de la reserva y vuelve a pedir la emisión cuando esté confirmado.',
 };
 
 export function humanizeSabreError(err: unknown): string {

@@ -26,7 +26,7 @@ import {
   SABRE_DISPLAY_SECTIONS_POST_SALE,
   type SabreReturnOnly,
 } from './booking/get.request.builder';
-import type { SabreBookingSnapshot } from './booking/get.response.mapper';
+import { sabreSegmentAlertOf, type SabreBookingSnapshot } from './booking/get.response.mapper';
 import type { SabreTicketingFormOfPayment } from './booking/ticketing-policy';
 import { SABRE_AUTH_PATH, sabreConversationIdPrefix, type SabreConfig } from './config';
 import { SabreApiError, type SabreIssue } from './errors';
@@ -111,6 +111,13 @@ export interface SabreTicketingAdapterSettings {
   readonly issueAncillaryEmds?: boolean;
 }
 
+/**
+ * Por qué oficina sale la emisión. Va en el log de cada emisión (los PCC se redactan): mientras
+ * siga el rodeo H-07, `h07-ticketing-pcc` dice que emitió la oficina de emisión en la sesión
+ * aislada, y es lo que hay que revisar antes de apagar `bookOnTicketingPcc` (docs/sabre/12).
+ */
+export type SabreIssueRouting = 'h07-ticketing-pcc' | 'ticketing-pcc' | 'home-pcc';
+
 /** La lectura previa a emitir, con los servicios adicionales para saber qué EMD van. */
 const SECTIONS_WITH_ANCILLARIES: readonly SabreReturnOnly[] = Object.freeze([
   ...SABRE_DISPLAY_SECTIONS_POST_SALE,
@@ -131,7 +138,9 @@ export type SabreTicketingRefusal =
   /** Lo cobrable de la reserva como EMD no es lo que la plataforma vendió (SAB-20). */
   | 'ANCILLARY_CHARGE_MISMATCH'
   /** Hay servicios vendidos y la emisión de EMD está apagada en este despliegue (SAB-20). */
-  | 'ANCILLARY_CHARGE_UNAVAILABLE';
+  | 'ANCILLARY_CHARGE_UNAVAILABLE'
+  /** Algún tramo de vuelo no está confirmado por la aerolínea (lista de espera, solicitado…). */
+  | 'SEGMENT_NOT_CONFIRMED';
 
 /** La emisión no salió: la decisión se tomó antes del cable. */
 export class SabreTicketingNotSentError extends Error {
@@ -225,8 +234,10 @@ export class SabreTicketingAdapter implements TicketingPort {
         'los servicios cobrables de la reserva no son los que vendió la plataforma',
       );
     }
-    if (emds !== undefined && verdict === 'charge') {
-      request = this.buildRequest(orderId, options, emds.itemIds);
+    const emdItemIds: readonly string[] =
+      emds !== undefined && verdict === 'charge' ? emds.itemIds : [];
+    if (emdItemIds.length > 0) {
+      request = this.buildRequest(orderId, options, emdItemIds);
     }
     const idempotencyKey = sabreFulfillIdempotencyKey(request);
     const shape = {
@@ -248,6 +259,18 @@ export class SabreTicketingAdapter implements TicketingPort {
         meta: { ...shape, sent: false, travelerCount },
       });
     }
+    // Un tramo en lista de espera o solicitado no se emite: la aerolínea lo rechaza o, peor, emite
+    // un tiquete sobre un asiento que no existe. Lo resuelve el vendedor antes de pedirla otra vez.
+    if (sabreSegmentAlertOf(before.items) === 'segment-not-confirmed') {
+      this.log('warn', 'sabre.fulfillFlightTickets.segment_not_confirmed', {
+        tenantId: ctx.tenantId,
+        routing: this.routing(),
+      });
+      throw new SabreTicketingNotSentError(
+        'SEGMENT_NOT_CONFIRMED',
+        'algún tramo de vuelo de la reserva no está confirmado por la aerolínea',
+      );
+    }
 
     let result: SabreResult<unknown>;
     try {
@@ -258,10 +281,13 @@ export class SabreTicketingAdapter implements TicketingPort {
       });
     } catch (error) {
       if (!(error instanceof SabreApiError) || !wasSent(error)) throw error;
-      const settled = await this.settle(orderId, ctx, travelerCount, {
-        ...failureOf(error),
-        documents: [],
-      });
+      const settled = await this.settle(
+        orderId,
+        ctx,
+        travelerCount,
+        { ...failureOf(error), documents: [] },
+        emdItemIds,
+      );
       return this.finish(ctx, settled, providerIssues(error.issues), {
         idempotencyKey,
         formOfPaymentType,
@@ -277,13 +303,19 @@ export class SabreTicketingAdapter implements TicketingPort {
 
     let provisional: SabreIssueProvisional;
     try {
-      provisional = mapSabreFulfillResponse(result.data, { travelerCount });
+      provisional = mapSabreFulfillResponse(result.data, {
+        travelerCount,
+        ...(emdItemIds.length === 0 ? {} : { ancillaryItemIds: emdItemIds }),
+      });
     } catch {
       // La emisión ya salió: una respuesta que no se entiende no es un fallo, es una duda.
       provisional = { verdict: 'UNVERIFIED', documents: [], warnings: ['response-unreadable'] };
     }
-    const settled = await this.settle(orderId, ctx, travelerCount, provisional);
-    return this.finish(ctx, settled, providerIssues(result.warnings), {
+    const settled = await this.settle(orderId, ctx, travelerCount, provisional, emdItemIds);
+    // Un 200 con `errors[]` y tiquetes llega como desenlace parcial (`errors.ts`): sus errores van
+    // con los avisos, para que el evento y el log digan qué falló.
+    const issues = [...result.partialOutcome, ...result.warnings];
+    return this.finish(ctx, settled, providerIssues(issues), {
       idempotencyKey,
       formOfPaymentType,
       meta: {
@@ -309,6 +341,12 @@ export class SabreTicketingAdapter implements TicketingPort {
 
   private formOfPayment(): SabreTicketingFormOfPayment {
     return this.settings.formOfPayment ?? 'CASH';
+  }
+
+  private routing(): SabreIssueRouting {
+    if (this.settings.ticketingPcc === undefined) return 'home-pcc';
+    // La sesión aislada sólo existe con el rodeo H-07 (`bookingLane` del factory).
+    return this.settings.isolatedTargetPccSession === true ? 'h07-ticketing-pcc' : 'ticketing-pcc';
   }
 
   private buildRequest(
@@ -349,9 +387,12 @@ export class SabreTicketingAdapter implements TicketingPort {
   }
 
   /**
-   * Resuelve una emisión que salió. Sólo relee la reserva cuando la respuesta deja duda
-   * (`UNVERIFIED`, `NEEDS_HUMAN`, `ALREADY_FULFILLED`), y sólo UNA vez: si la relectura también
-   * falla, el desenlace se queda en duda y lo resuelve quien lleve la cola, no un bucle aquí.
+   * Resuelve una emisión que salió. Relee la reserva UNA vez cuando la respuesta deja duda
+   * (`UNVERIFIED`, `NEEDS_HUMAN`, `ALREADY_FULFILLED`) y también cuando dice `ISSUED` con más de un
+   * pasajero o con EMD: contar tiquetes no dice de quién es cada uno, y sólo la lectura
+   * (`travelerIndex`) y sus servicios (`ANCILLARIES`) prueban que cada pasajero tiene el suyo y
+   * que cada servicio se cobró. Si la relectura falla, el desenlace queda en duda y lo resuelve
+   * quien lleve la cola, no un bucle aquí.
    *
    * `NEEDS_HUMAN` no se resuelve con la lectura aunque muestre todo emitido: el proveedor declaró
    * un estado ambiguo y eso lo mira una persona. La lectura sí aporta los documentos que hay.
@@ -364,13 +405,15 @@ export class SabreTicketingAdapter implements TicketingPort {
     ctx: SearchContext,
     travelerCount: number,
     provisional: SabreIssueProvisional,
+    emdItemIds: readonly string[],
   ): Promise<SabreIssueSettlement> {
     const warnings = new Set<TicketIssueWarning>(provisional.warnings);
     const base = {
       ...(provisional.ticketingPcc === undefined ? {} : { ticketingPcc: provisional.ticketingPcc }),
     };
     const verdict = provisional.verdict;
-    if (verdict === 'ISSUED' || verdict === 'PARTIAL' || verdict === 'FAILED') {
+    const confirmIssued = travelerCount > 1 || emdItemIds.length > 0;
+    if (verdict === 'PARTIAL' || verdict === 'FAILED' || (verdict === 'ISSUED' && !confirmIssued)) {
       return {
         ...base,
         outcome: verdict,
@@ -388,13 +431,20 @@ export class SabreTicketingAdapter implements TicketingPort {
 
     let snapshot: SabreBookingSnapshot;
     try {
-      snapshot = await this.manage.snapshotForDisplay(orderId, ctx);
+      snapshot =
+        emdItemIds.length > 0
+          ? await this.manage.snapshotForDisplay(orderId, ctx, {
+              sections: SECTIONS_WITH_ANCILLARIES,
+            })
+          : await this.manage.snapshotForDisplay(orderId, ctx);
     } catch {
       warnings.add('reconciliation-failed');
       return {
         ...base,
         outcome:
-          verdict === 'ALREADY_FULFILLED' || providerReturnedDocuments ? 'NEEDS_HUMAN' : verdict,
+          verdict === 'ALREADY_FULFILLED' || verdict === 'ISSUED' || providerReturnedDocuments
+            ? 'NEEDS_HUMAN'
+            : verdict,
         documents: provisional.documents,
         warnings,
         reconciled: false,
@@ -414,7 +464,13 @@ export class SabreTicketingAdapter implements TicketingPort {
 
     const coverage = sabreTicketCoverage(seen, travelerCount);
     if (coverage === 'COMPLETE') {
-      warnings.add('reconciled');
+      if (!sabreEmdsIssued(snapshot, emdItemIds)) {
+        // Cada pasajero tiene su tiquete y algún servicio pedido sigue sin EMD: lo retenido por la
+        // red no se cobró. Reemitir duplicaría tiquetes; lo mira una persona.
+        warnings.add('documents-missing');
+        return settled('NEEDS_HUMAN');
+      }
+      if (verdict !== 'ISSUED') warnings.add('reconciled');
       warnings.delete('documents-missing');
       return settled(verdict === 'ALREADY_FULFILLED' ? 'ALREADY_ISSUED' : 'ISSUED');
     }
@@ -452,6 +508,7 @@ export class SabreTicketingAdapter implements TicketingPort {
     this.log(success ? 'info' : 'warn', 'sabre.fulfillFlightTickets', {
       tenantId: ctx.tenantId,
       ...context.meta,
+      routing: this.routing(),
       outcome: settlement.outcome,
       reconciled: settlement.reconciled,
       documents: settlement.documents.length,
@@ -532,6 +589,23 @@ function preflightOf(
 // ---------------------------------------------------------------------------------------------
 // Después del cable
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * Cada servicio pedido como EMD figura cobrado en la lectura: con número de EMD o con el estado
+ * `Confirmed with EMD issued`. Una lectura sin la sección de servicios no prueba nada.
+ */
+function sabreEmdsIssued(snapshot: SabreBookingSnapshot, itemIds: readonly string[]): boolean {
+  if (itemIds.length === 0) return true;
+  const ancillaries = snapshot.ancillaries;
+  if (ancillaries === undefined) return false;
+  return itemIds.every((itemId) =>
+    ancillaries.some(
+      (ancillary) =>
+        ancillary.itemId === itemId &&
+        (ancillary.hasEmd || ancillary.statusName === 'Confirmed with EMD issued'),
+    ),
+  );
+}
 
 /**
  * ¿Llegó la emisión al proveedor? Dicen que no la cola local vencida (`sentToProvider: false`) y el

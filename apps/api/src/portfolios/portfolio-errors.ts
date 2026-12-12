@@ -20,8 +20,8 @@ import {
  *   {@link walletHoldHttpError}, con las excepciones que la API daba antes de 0060.
  * - `STW02` (0060): la retención se rechaza porque una cartera, la propia o la de un nivel de la
  *   red, no puede cubrir la reserva → 409 {@link BookingHoldRejectedError} con su motivo.
- * - `42501` con la regla `portfolio_financier_required`, `deposit_report_resolver` o
- *   `portfolio_entry_author` → 403. Cualquier otro 42501 (la RLS, un REVOKE, las guardas de 0060
+ * - `42501` con la regla `portfolio_financier_required`, `deposit_report_resolver`,
+ *   `portfolio_entry_author` o `portfolio_self_credit` (0114) → 403. Cualquier otro 42501 (la RLS, un REVOKE, las guardas de 0060
  *   `wallet_hold_*` y `*_reserved`, que son errores de programación) no es de acá: sale como 500.
  *
  * Como en `tenant-hierarchy-errors.ts`, el texto que ve el usuario sale de las tablas de abajo y no
@@ -36,6 +36,7 @@ const FORBIDDEN_RULES: ReadonlySet<string> = new Set([
   'portfolio_financier_required',
   'deposit_report_resolver',
   'portfolio_entry_author',
+  'portfolio_self_credit',
 ]);
 /** La cartera de esa moneda ya existe: el UNIQUE (tenant_id, currency) de 0052. */
 const WALLET_CURRENCY_KEY = 'agency_portfolios_tenant_currency_key';
@@ -49,6 +50,7 @@ export type PortfolioReason =
   | 'PORTFOLIO_IDEMPOTENCY_KEY_REUSED'
   | 'PORTFOLIO_IDENTITY_IMMUTABLE'
   | 'PORTFOLIO_ENTRY_AUTHOR'
+  | 'PORTFOLIO_SELF_CREDIT'
   | 'PORTFOLIO_RULE_VIOLATION'
   | 'DEPOSIT_REPORT_NOT_FOUND'
   | 'DEPOSIT_REPORT_NOT_PENDING'
@@ -57,6 +59,7 @@ export type PortfolioReason =
   | 'DEPOSIT_REPORT_IMMUTABLE'
   | 'DEPOSIT_REPORT_RESOLVER'
   | 'DEPOSIT_REPORT_SELF_RESOLUTION'
+  | 'DEPOSIT_REPORT_DUPLICATE_REFERENCE'
   | 'DEPOSIT_REPORT_LEDGER_ENTRY';
 
 const MESSAGES: Readonly<Record<PortfolioReason, string>> = {
@@ -74,6 +77,9 @@ const MESSAGES: Readonly<Record<PortfolioReason, string>> = {
   PORTFOLIO_IDENTITY_IMMUTABLE:
     'La moneda y el nodo de una cartera no cambian: para otra moneda se habilita otra cartera.',
   PORTFOLIO_ENTRY_AUTHOR: 'Un depósito o un ajuste de cartera lo firma el usuario que lo registra.',
+  PORTFOLIO_SELF_CREDIT:
+    'Tienes acceso a este nodo, así que no puedes acreditarle saldo a su cartera: lo registra otra ' +
+    'persona de quien lo financia.',
   PORTFOLIO_RULE_VIOLATION: 'La operación no respeta las reglas de las carteras.',
   DEPOSIT_REPORT_NOT_FOUND: 'El depósito informado no existe en este nodo.',
   DEPOSIT_REPORT_NOT_PENDING:
@@ -86,6 +92,7 @@ const MESSAGES: Readonly<Record<PortfolioReason, string>> = {
   DEPOSIT_REPORT_RESOLVER: 'Quien resuelve un depósito informado es el usuario que lo resuelve.',
   DEPOSIT_REPORT_SELF_RESOLUTION:
     'Informaste tú este depósito: lo aprueba o lo rechaza otra persona de quien financia a la agencia.',
+  DEPOSIT_REPORT_DUPLICATE_REFERENCE: 'Ya hay un depósito reportado con esa referencia.',
   DEPOSIT_REPORT_LEDGER_ENTRY:
     'La aprobación tiene que apuntar al depósito que acreditó ese monto en esa cartera.',
 };
@@ -99,6 +106,7 @@ const DB_RULES: ReadonlySet<PortfolioReason> = new Set([
   'DEPOSIT_REPORT_IMMUTABLE',
   'DEPOSIT_REPORT_LEDGER_ENTRY',
   'DEPOSIT_REPORT_SELF_RESOLUTION',
+  'DEPOSIT_REPORT_DUPLICATE_REFERENCE',
 ]);
 
 /** 409: la operación choca con el estado de la cartera o del depósito informado. */

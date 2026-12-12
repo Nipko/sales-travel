@@ -39,12 +39,15 @@ export async function hayBuzon(): Promise<boolean> {
  * El correo más nuevo para `para` llegado después de `desde`. Espera hasta `esperaMs`: el envío es
  * asíncrono. `undefined` si no llegó ninguno.
  *
+ * `despuesDe`: el id del último correo que ya estaba antes de pedir el nuevo (ver `idDelUltimo`).
+ * `desde` compara con el reloj de Mailpit, que puede ir adelantado al del runner; el id no.
+ *
  * `con`: sólo cuenta un correo que tenga un enlace así. Otro correo al mismo usuario (el aviso de
  * «tu contraseña cambió», que sale aparte) puede llegar antes que el que se espera.
  */
 export async function ultimoCorreo(
   para: string,
-  opts: { desde?: Date; esperaMs?: number; con?: RegExp } = {},
+  opts: { desde?: Date; esperaMs?: number; con?: RegExp; despuesDe?: string } = {},
 ): Promise<Correo | undefined> {
   const desde = opts.desde?.getTime() ?? 0;
   const limite = Date.now() + (opts.esperaMs ?? 10_000);
@@ -55,6 +58,8 @@ export async function ultimoCorreo(
       const r = await ctx.get(`${E2E.mailUrl}/api/v1/search?query=${q}&limit=20`);
       const { messages = [] } = (await r.json()) as { messages?: Resumen[] };
       for (const nuevo of messages.filter((m) => new Date(m.Created).getTime() >= desde)) {
+        // Mailpit lista del más nuevo al más viejo: desde el que ya estaba, todo es anterior.
+        if (nuevo.ID === opts.despuesDe) break;
         const m = (await (await ctx.get(`${E2E.mailUrl}/api/v1/message/${nuevo.ID}`)).json()) as {
           Subject?: string;
           Text?: string;
@@ -88,6 +93,19 @@ export async function correosPara(para: string, desde: Date): Promise<number> {
     const r = await ctx.get(`${E2E.mailUrl}/api/v1/search?query=${q}&limit=50`);
     const { messages = [] } = (await r.json()) as { messages?: Resumen[] };
     return messages.filter((m) => new Date(m.Created).getTime() >= desde.getTime()).length;
+  } finally {
+    await ctx.dispose();
+  }
+}
+
+/** El id del correo más nuevo para `para`, o `undefined`: la marca para `ultimoCorreo({ despuesDe })`. */
+export async function idDelUltimo(para: string): Promise<string | undefined> {
+  const ctx = await request.newContext();
+  try {
+    const q = encodeURIComponent(`to:"${para}"`);
+    const r = await ctx.get(`${E2E.mailUrl}/api/v1/search?query=${q}&limit=1`);
+    const { messages = [] } = (await r.json()) as { messages?: Resumen[] };
+    return messages[0]?.ID;
   } finally {
     await ctx.dispose();
   }

@@ -72,7 +72,8 @@ d('retención en cascada por la API (0060, como app_user)', () => {
   });
   const portfolios = new PortfoliosService(
     database,
-    {} as FlightProviderRegistry,
+    // Los vuelos de estas pruebas liquidan por la red: los que no, no retienen (`holdBooking`).
+    { settlementOf: () => 'network-wallet' } as unknown as FlightProviderRegistry,
     {} as OrdersService,
     {} as HotelProviderRegistry,
   );

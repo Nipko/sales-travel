@@ -116,8 +116,22 @@ export interface OrderView {
   documents?: TicketDocument[];
   /** Plazo de emisión que el proveedor tiene para la reserva, si lo informa. */
   ticketingDeadline?: TicketingDeadline;
+  /**
+   * El proveedor da la reserva por emitida. Ausente = no lo informa; nunca se lee como «no».
+   * Lo usa la conciliación de una emisión en duda, que sólo la reabre con `isTicketed` no `true`.
+   */
+  isTicketed?: boolean;
+  /**
+   * Algún tramo de vuelo no está confirmado (`segment-not-confirmed`: en lista de espera,
+   * solicitado, cancelado por la aerolínea) o tuvo un cambio de horario sin aceptar
+   * (`schedule-change`). Ausente = todos confirmados o el adapter no lo sabe leer. Va también en
+   * `warnings`, para quien sólo lee esa lista.
+   */
+  segmentAlert?: OrderSegmentAlert;
   warnings: string[];
 }
+
+export type OrderSegmentAlert = 'segment-not-confirmed' | 'schedule-change';
 
 /**
  * Firma de concurrencia + el perfil de flags con el que se obtuvo, INSEPARABLES.

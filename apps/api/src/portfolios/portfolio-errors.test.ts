@@ -22,6 +22,13 @@ function pgError(code: string, constraint?: string): Error {
 }
 
 describe('portfolioHttpError: las reglas de 0052 salen con motivo, no como 500', () => {
+  it('la referencia repetida (0114) sale con el texto que ve la agencia', () => {
+    expect(
+      portfolioHttpError(pgError(PORTFOLIO_RULE_SQLSTATE, 'deposit_report_duplicate_reference'))
+        ?.message,
+    ).toBe('Ya hay un depósito reportado con esa referencia.');
+  });
+
   it.each([
     ['portfolio_identity_immutable', 'PORTFOLIO_IDENTITY_IMMUTABLE'],
     ['deposit_report_not_pending', 'DEPOSIT_REPORT_NOT_PENDING'],
@@ -30,6 +37,7 @@ describe('portfolioHttpError: las reglas de 0052 salen con motivo, no como 500',
     ['deposit_report_immutable', 'DEPOSIT_REPORT_IMMUTABLE'],
     ['deposit_report_ledger_entry', 'DEPOSIT_REPORT_LEDGER_ENTRY'],
     ['deposit_report_self_resolution', 'DEPOSIT_REPORT_SELF_RESOLUTION'],
+    ['deposit_report_duplicate_reference', 'DEPOSIT_REPORT_DUPLICATE_REFERENCE'],
     ['una_regla_nueva', 'PORTFOLIO_RULE_VIOLATION'],
   ])('STW01 con la regla %s → 409 %s', (constraint, reason) => {
     const mapped = portfolioHttpError(pgError(PORTFOLIO_RULE_SQLSTATE, constraint));
@@ -44,6 +52,7 @@ describe('portfolioHttpError: las reglas de 0052 salen con motivo, no como 500',
     ['portfolio_financier_required', 'PORTFOLIO_FINANCIER_REQUIRED'],
     ['deposit_report_resolver', 'DEPOSIT_REPORT_RESOLVER'],
     ['portfolio_entry_author', 'PORTFOLIO_ENTRY_AUTHOR'],
+    ['portfolio_self_credit', 'PORTFOLIO_SELF_CREDIT'],
   ])('42501 con la regla %s → 403 %s', (constraint, reason) => {
     const mapped = portfolioHttpError(pgError('42501', constraint));
 

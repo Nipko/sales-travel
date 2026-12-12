@@ -159,7 +159,8 @@ export class MfaAccountLockedError extends UnauthorizedException {
 
 /**
  * La misma cuenta bloqueada, pero DENTRO de una sesión (regenerar códigos, cambiar de teléfono,
- * desactivar): 429 y no 401, porque el panel lee un 401 como "la sesión murió".
+ * desactivar, cambiar la contraseña): 429 y no 401, porque el panel lee un 401 como "la sesión
+ * murió".
  */
 export class MfaReauthLockedError extends HttpException {
   readonly reason = 'MFA_ACCOUNT_LOCKED';

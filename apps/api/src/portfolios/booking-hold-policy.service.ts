@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import type { Money } from '@sales-travel/canonical';
-import type { Transaction } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB } from '../database/database.types.js';
 import {
@@ -100,7 +100,24 @@ interface LockedOrder {
   readonly id: string;
   readonly amountMinor: number;
   readonly currency: string;
+  readonly facts: HoldableOrderFacts;
 }
+
+/** Lo que la orden dice de quién la liquida, para decidir si una reserva confirmada retiene. */
+export interface HoldableOrderFacts {
+  readonly provider: string;
+  /** `search_criteria.vertical`; sin él, vuelos (como lo lee `wallet_hold_retain`). */
+  readonly vertical: string;
+  /** `orders.selected_offer`, tal cual: lo lee `isTestSelectedOffer`. */
+  readonly selectedOffer: unknown;
+}
+
+/**
+ * ¿Esta reserva confirmada NO retiene cartera? El motivo para el vendedor, o `undefined` si retiene.
+ * Lo decide quien conoce los proveedores (`PortfoliosService`): este servicio sólo depende de la
+ * base.
+ */
+export type HoldBookingGate = (order: HoldableOrderFacts) => string | undefined;
 
 @Injectable()
 export class BookingHoldPolicyService {
@@ -137,6 +154,7 @@ export class BookingHoldPolicyService {
     orderId: string,
     createdBy: string,
     expected: HoldBookingExpectations = {},
+    gate?: HoldBookingGate,
   ): Promise<BookingHoldOutcome> {
     let currency: string | undefined;
     try {
@@ -162,6 +180,11 @@ export class BookingHoldPolicyService {
             );
           }
         }
+
+        // Una reserva que no retiene al crearse (cuenta de pruebas, proveedor que cobra por su
+        // cuenta) tampoco retiene después: sin esto, esta vía debitaba lo que la saga eximió.
+        const refused = gate?.(order.facts);
+        if (refused !== undefined) throw new ConflictException(refused);
 
         return this.retainOnWallets(trx, tenantId, order, createdBy);
       });
@@ -335,7 +358,17 @@ export class BookingHoldPolicyService {
   ): Promise<LockedOrder> {
     const order = await trx
       .selectFrom('orders')
-      .select(['id', 'status', 'total_amount', 'currency', 'provider_raw', 'create_request_key'])
+      .select([
+        'id',
+        'status',
+        'total_amount',
+        'currency',
+        'provider_raw',
+        'create_request_key',
+        'provider',
+        'selected_offer',
+        sql<string | null>`search_criteria ->> 'vertical'`.as('vertical'),
+      ])
       .where('id', '=', orderId)
       .where('tenant_id', '=', tenantId)
       .forUpdate()
@@ -356,7 +389,16 @@ export class BookingHoldPolicyService {
       );
     }
     // `order.id` y no `orderId`: PostgreSQL lo devuelve en su forma canónica.
-    return { id: order.id, amountMinor, currency };
+    return {
+      id: order.id,
+      amountMinor,
+      currency,
+      facts: {
+        provider: order.provider,
+        vertical: order.vertical ?? 'flights',
+        selectedOffer: order.selected_offer,
+      },
+    };
   }
 
   /**

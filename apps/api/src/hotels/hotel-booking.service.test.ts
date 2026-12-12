@@ -70,6 +70,7 @@ import {
   type ProviderFlagsPort,
 } from '../providers/provider.types.js';
 import { apagadoPara } from '../providers/__fixtures__/provider-flags.js';
+import { isTestSelectedOffer } from '../providers/provider-environment.js';
 import { hotelFlags, hotelRegistry } from './__fixtures__/fake-despegar-hotels.adapter.js';
 import { fakeHotelsDb } from './__fixtures__/fake-hotels-db.js';
 import { MemoryVerificationStore } from './__fixtures__/memory-verification-store.js';
@@ -582,6 +583,8 @@ interface OpcionesBanco {
   flags?: ProviderFlagsPort;
   /** Quien financia a la agencia le bloqueó las no reembolsables (0055). Por defecto, no. */
   noReembolsablesBloqueadas?: boolean;
+  /** El entorno que declara la cuenta del stub, como el de TBO. Por defecto, ninguno. */
+  entorno?: 'test' | 'live';
 }
 
 type PermisosFake = { nonRefundableRates: Mock<BookingPermissionsService['nonRefundableRates']> };
@@ -635,6 +638,7 @@ async function banco(opts: OpcionesBanco = {}, snap = snapshot()): Promise<Banco
     circuit: { accountRef: 'huella-de-la-cuenta' },
     ...(opts.credentialSource === undefined ? {} : { credentialSource: opts.credentialSource }),
     ...(opts.ownerTenantId === undefined ? {} : { accountOwnerTenantId: opts.ownerTenantId }),
+    ...(opts.entorno === undefined ? {} : { accountEnvironment: opts.entorno }),
   });
   const adapter = stub.adapterFor(AGENCIA);
   const puerto = conBook(adapter);
@@ -2460,6 +2464,31 @@ describe('RF-23 CA-1 (D-TBO-21 A): sin cartera, saldo ni cupo no se reserva, y e
     expect(b.puerto.bookWithContext).toHaveBeenCalledTimes(1);
   });
 
+  it('con la cuenta de pruebas del proveedor no retiene cartera y la orden queda marcada como prueba', async () => {
+    // SAB-FD-2 A, como los vuelos: el sandbox no cobra, así que una agencia sin saldo reserva igual.
+    const b = await banco({ entorno: 'test', cartera: { saldoMinor: 0, moneda: 'COP' } });
+
+    const res = await b.service.book(AGENCIA, USUARIO, CLAVE, pedido());
+
+    expect(res.body.status).toBe('confirmed');
+    expect(b.fondos.assertBookingHoldAffordable).not.toHaveBeenCalled();
+    expect(b.fondos.holdBookingIntent).not.toHaveBeenCalled();
+    expect(b.fondos.estado).toEqual({ saldoMinor: 0, retenciones: new Map() });
+    const oferta = json(fila(b)['selected_offer']);
+    expect(oferta).toMatchObject({ provider: { code: STUB, environment: 'test' } });
+    expect(isTestSelectedOffer(oferta)).toBe(true);
+  });
+
+  it('con una cuenta real (live) retiene y la orden no lleva la marca de prueba', async () => {
+    const b = await banco({ entorno: 'live' });
+
+    await b.service.book(AGENCIA, USUARIO, CLAVE, pedido());
+
+    expect(b.fondos.holdBookingIntent).toHaveBeenCalledTimes(1);
+    expect(json(fila(b)['selected_offer'])).not.toHaveProperty('provider');
+    expect(isTestSelectedOffer(json(fila(b)['selected_offer']))).toBe(false);
+  });
+
   it('con la cuenta propia, si el Book falla no hay retención que liberar', async () => {
     const b = await banco({ cartera: { saldoMinor: 0, moneda: 'COP', cuentaPropia: true } });
     b.puerto.bookWithContext.mockRejectedValueOnce(
@@ -2978,7 +3007,8 @@ function respuesta(body: unknown): Response {
   });
 }
 
-function boveda(): ProviderCredentialsService {
+/** La cuenta de TBO del consolidador: la de pruebas, como hoy, o una real (live, con su URL). */
+function boveda(entorno: 'test' | 'live' = 'test'): ProviderCredentialsService {
   const resolve = (tenantId: string, providerCode: string): Promise<ResolvedProviderAccount> => {
     if (tenantId !== CONSOLIDADOR && tenantId !== AGENCIA) {
       return Promise.reject(new NotFoundException('sin cuenta'));
@@ -2988,7 +3018,10 @@ function boveda(): ProviderCredentialsService {
       ownerTenantId: CONSOLIDADOR,
       providerCode,
       label: 'default',
-      config: { environment: 'test' },
+      config:
+        entorno === 'test'
+          ? { environment: 'test' }
+          : { environment: 'live', baseUrl: 'https://tbo.example.com/HotelAPI' },
       credentials: { username: 'consolidador-demo', password: 'Pa55w0rd' },
       inherited: tenantId !== CONSOLIDADOR,
       updatedAt: new Date(CUENTA.updatedAt),
@@ -3040,6 +3073,7 @@ interface BancoTbo {
 function bancoTbo(
   prebookC2: () => unknown = () => prebookVendible(),
   cartera?: CarteraFake,
+  entorno: 'test' | 'live' = 'test',
 ): BancoTbo {
   let prebooks = 0;
   const fetch = vi.fn<TboFetch>((url, init) => {
@@ -3064,7 +3098,7 @@ function bancoTbo(
     }
     return Promise.resolve(respuesta(fixture('pdf/search-multi-room.p16.json')));
   });
-  const factories: HotelProviderFactory[] = [new TboHotelsProviderFactory(boveda(), fetch)];
+  const factories: HotelProviderFactory[] = [new TboHotelsProviderFactory(boveda(entorno), fetch)];
   const registry = hotelRegistry(factories, hotelFlags(true));
   const cache = new MemoryCacheAdapter();
   const contexts = new HotelSearchContextStore(cache);
@@ -3250,9 +3284,31 @@ describe('TBO de punta a punta: búsqueda de p. 16, PreBook de p. 28, Book y Boo
     });
   });
 
-  it('RF-23: sin cartera en la moneda de la tarifa, el PreBook lo avisa y el Book se rechaza sin salir a TBO', async () => {
-    // Con saldo de sobra en COP: la tarifa es en USD y la retención no convierte.
+  it('con la cuenta de pruebas de TBO no se retiene cartera: reserva aunque la agencia no tenga USD', async () => {
     const b = bancoTbo(undefined, { saldoMinor: 10_000_000_000, moneda: 'COP' });
+    const { prebookRef, total, funding } = await prebookTbo(b);
+    expect(funding).toBeUndefined();
+
+    const res = await b.bookings.book(AGENCIA, USUARIO, CLAVE, {
+      providerCode: TBO,
+      prebookRef,
+      acceptedTotal: total,
+      atPropertyAcknowledged: true,
+      nonRefundableAcknowledged: true,
+      rooms: HUESPEDES_TBO,
+      contact: CONTACTO_HUESPED,
+    });
+
+    expect(res.body.status).toBe('confirmed');
+    expect(b.fondos.holdBookingIntent).not.toHaveBeenCalled();
+    expect(b.fondos.estado.saldoMinor).toBe(10_000_000_000);
+    expect(isTestSelectedOffer(json(b.memory.rows()[0]?.['selected_offer']))).toBe(true);
+  });
+
+  it('RF-23: sin cartera en la moneda de la tarifa, el PreBook lo avisa y el Book se rechaza sin salir a TBO', async () => {
+    // Con saldo de sobra en COP: la tarifa es en USD y la retención no convierte. Cuenta real: la
+    // de pruebas no retiene.
+    const b = bancoTbo(undefined, { saldoMinor: 10_000_000_000, moneda: 'COP' }, 'live');
     const { prebookRef, total, funding } = await prebookTbo(b);
     expect(total.currency).toBe('USD');
     expect(funding).toEqual({
