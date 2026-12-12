@@ -8,7 +8,7 @@ import { TravelportHttpClient } from './travelport-http.client';
 const PATH = 'air/catalog/search/catalogproductofferings';
 
 function client(status: number, body: unknown = {}) {
-  const cfg = parseTravelportConfig(BASE_CONFIG as Parameters<typeof parseTravelportConfig>[0]);
+  const cfg = parseTravelportConfig(BASE_CONFIG);
   const fake = fakeFetch([{ method: 'POST', match: PATH, status, body }]);
   return new TravelportHttpClient(
     cfg,

@@ -189,7 +189,7 @@ function pickRate(
     if (!isRecord(group)) continue;
     for (const paymentType of order) {
       const rate = group[paymentType];
-      if (isRecord(rate)) return { rateId, paymentType, rate: rate as RawSelectionRate };
+      if (isRecord(rate)) return { rateId, paymentType, rate: rate };
     }
   }
   return undefined;
