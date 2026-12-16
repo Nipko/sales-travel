@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import type {
   HotelOffer,
   HotelRatesQuery,
@@ -70,7 +71,9 @@ export const DESPEGAR_DETAIL_CONTEXT_TTL_MS = 30 * 60_000;
 /** `providerData` de una tarifa: lo que hace falta para volver a pedirla y reservarla. */
 const DespegarPackDataSchema = z
   .object({
-    roompackId: z.string().min(1).max(255),
+    // Opaco y sin largo publicado: un token de Despegar ronda el kilobyte. El tope real es el de
+    // `providerData` entero en el contexto de la búsqueda (8 KB).
+    roompackId: z.string().min(1).max(2048),
     hotelId: z.string().min(1).max(64),
     checkinDate: z.string().date(),
     checkoutDate: z.string().date(),
@@ -79,7 +82,7 @@ const DespegarPackDataSchema = z
     language: z.enum(['ES', 'PT', 'EN']).optional(),
     roomReferences: z.array(z.number().int().nonnegative()).min(1).max(8),
     /** Sólo después del PreBook. */
-    prebookId: z.string().min(1).max(255).optional(),
+    prebookId: z.string().min(1).max(2048).optional(),
   })
   .strict();
 type DespegarPackData = z.infer<typeof DespegarPackDataSchema>;
@@ -118,9 +121,15 @@ function packContextOf(
   };
 }
 
+const CONTEXT_LOG = new Logger('DespegarHotels');
+
 function packDataOf(data: HotelProviderData | undefined): DespegarPackData {
   const parsed = DespegarPackDataSchema.safeParse(data ?? {});
   if (!parsed.success) {
+    // Sin esto el vendedor sólo veía «vuelve a elegirla» y nadie sabía qué campo faltaba. Rutas y
+    // códigos de Zod, nunca valores (el `roompackId` es un token del proveedor).
+    const issues = parsed.error.issues.map((i) => `${i.path.join('.') || '(raíz)'}:${i.code}`);
+    CONTEXT_LOG.warn(`despegar.contexto_invalido campos=${[...new Set(issues)].join(',')}`);
     throw new DespegarHotelInputError(
       'missing-choice',
       'La tarifa de Despegar no trae lo que hace falta para reservarla. Abre el hotel y vuelve a elegirla.',
