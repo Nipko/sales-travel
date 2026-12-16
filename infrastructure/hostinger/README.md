@@ -181,7 +181,7 @@ cat ~/.ssh/sales-travel-deploy
 
 1. Push a `main` (o ejecutá `Deploy` workflow manualmente desde la pestaña Actions).
 2. CI buildea api + web-b2b + migrate, las pushea a `ghcr.io/nipko/sales-travel-*:{sha,latest}`.
-3. CI hace SSH al VPS, sincroniza compose+Caddyfile+postgres-init, render `.env` desde secrets, `docker compose pull && up -d`. El Caddyfile se valida antes del `up` y se aplica con `caddy reload` (§10.3).
+3. CI hace SSH al VPS, sincroniza compose+Caddyfile+postgres-init, render `.env` desde secrets, `docker compose pull && up -d`. El Caddyfile se valida antes del `up` y se aplica con `caddy reload` (§10.3). Después borra las imágenes viejas de la app (§6.3).
 4. Smoke test: `curl https://api.planetour.cloud/api/health` (5 reintentos cada 10s).
 
 Tiempo total ~6–8 min en frío (build con cache caliente baja a ~3 min).
@@ -315,6 +315,35 @@ docker compose exec -T postgres psql -U postgres -d sales_travel -c \
 Con Redis caído el barrido sigue con el temporizador del proceso (lo dice el log); si el api no arranca o se reinicia,
 `docker compose restart api`. Los crones de GitHub (aeropuertos, catálogo de Despegar, catálogo de TBO) se ven y se
 relanzan en Actions → el workflow → **Run workflow**.
+
+### 6.3 Disco: limpieza de imágenes viejas
+
+Cada deploy deja en el VPS un tag por SHA de cada imagen de la app (`ghcr.io/nipko/sales-travel-*:<sha>`). Hasta
+2026-12-16 el deploy corría sólo `docker image prune -f --filter until=168h`, que **no borra imágenes con tag**: se
+acumularon 383 tags por repositorio y 74 GB de imágenes en un disco de 96 GB.
+
+Ahora el paso «Pull & up», después del `up`, corre [`prune-images.sh`](prune-images.sh) con `KEEP=3`. Por cada
+repositorio `ghcr.io/nipko/sales-travel-*` conserva:
+
+- las **3 imágenes más nuevas**: la del deploy actual y dos atrás, para un rollback sin descargar nada (§6);
+- toda imagen que use un contenedor, en marcha o parado: producción y el stack de certificación de TBO (§9);
+- el `IMAGE_TAG` de `/opt/sales-travel/.env` y de `/opt/sales-travel-cert/.env`, aunque el stack esté parado. Eso
+  cubre también las imágenes one-shot del stack de cert (`seed-tbo-cert-tenant`, `sync-tbo-hotel-inventory`) de su tag.
+
+El resto se des-etiqueta (`docker rmi` sin `-f`) y `docker image prune -f` borra lo que quedó sin tag, incluidas las
+versiones viejas de Caddy, Postgres y Redis que dejó un `pull`. Un rollback a un SHA más viejo que esos 3 sigue
+funcionando: el Deploy con `image_tag` o `docker compose up -d` con otro `IMAGE_TAG` lo baja de GHCR (tarda un minuto
+más). Las imágenes de los syncs (`:latest`) se vuelven a bajar en su próxima corrida si se borraron. Borra en lotes
+y con tope de 4 minutos (el job tiene 10): lo que no alcance lo termina el deploy siguiente. Si el script falla, el
+deploy sigue en verde con un aviso.
+
+A mano en el VPS, desde `/opt/sales-travel` (con `DRY_RUN=1` sólo lista lo que borraría):
+
+```bash
+DRY_RUN=1 bash prune-images.sh
+KEEP=3 bash prune-images.sh
+docker system df
+```
 
 ---
 
