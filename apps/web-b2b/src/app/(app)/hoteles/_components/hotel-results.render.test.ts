@@ -9,7 +9,9 @@ import { HotelResultCard, HotelResultRates, hotelTypeLabel } from './hotel-resul
 import { HotelResults } from './hotel-results';
 import { RATE_SELECTION_STORAGE_KEY, parseRateSelections } from './hotel-rate-selection';
 import {
+  MEAL_BOARDS,
   NO_FILTERS,
+  quickFilters,
   applyResultsFilters,
   resultHotelsOf,
   resultsFacets,
@@ -847,5 +849,76 @@ describe('HotelResultRates — fotos, tamaño y descripción de cada tipo', () =
     const html = rates(hotelConFotos('fotos-3', 'hotelbeds'));
     expect(html).toContain('lucide-bed-double');
     expect(html).not.toContain('data-room-photo-skeleton');
+  });
+});
+
+describe('«Con desayuno desde» en la tarjeta', () => {
+  it('con el precio sin comidas arriba, dice desde cuánto lo vende con desayuno, por noche', () => {
+    const html = card(
+      {
+        hotelId: '9',
+        name: 'Hotel Dos Regímenes',
+        roompacks: [tarifa('RO1', 600_000_00), tarifa('BB1', 750_000_00, { board: 'BB' })],
+      },
+      false,
+    );
+    expect(html).toContain('Solo alojamiento');
+    expect(html).toMatch(/Con desayuno desde <span[^>]*>\$\s*250\.000<\/span> \/ noche/);
+  });
+
+  it('si la tarifa del precio ya incluye comidas, no se repite', () => {
+    const html = card(
+      {
+        hotelId: '10',
+        name: 'Hotel Todo Incluido',
+        roompacks: [tarifa('AI1', 900_000_00, { board: 'AI' })],
+      },
+      false,
+    );
+    expect(html).not.toContain(' desde <span');
+  });
+
+  it('sin ninguna tarifa con comidas, nada', () => {
+    expect(card(SOLO_NR, false)).toContain('Con desayuno desde');
+    const html = card(
+      { hotelId: '11', name: 'Solo Cama', roompacks: [tarifa('RO2', 500_000_00)] },
+      false,
+    );
+    expect(html).not.toContain('desde <span');
+  });
+});
+
+describe('filtros rápidos', () => {
+  const hotels = resultHotelsOf(
+    [
+      SOLO_NR,
+      {
+        hotelId: '20',
+        name: 'Cinco Estrellas Sin Desayuno',
+        stars: 5,
+        roompacks: [tarifa('X', 900_000_00)],
+      },
+    ],
+    false,
+    NOW,
+  );
+
+  it('cada uno conmuta un filtro entero y cuenta los hoteles que quedan', () => {
+    const quick = quickFilters(hotels, NO_FILTERS);
+    expect(quick.map((q) => [q.id, q.active, q.count])).toEqual([
+      ['desayuno', false, 1],
+      ['reembolsables', false, 0],
+      ['cuatro-estrellas', false, 1],
+    ]);
+    expect(quick[0]?.next.boards).toEqual(MEAL_BOARDS);
+    expect(quick[2]?.next.stars).toEqual([5, 4]);
+  });
+
+  it('puesto, se marca activo y al tocarlo se quita', () => {
+    const conDesayuno = { ...NO_FILTERS, boards: [...MEAL_BOARDS] };
+    const [desayuno] = quickFilters(hotels, conDesayuno);
+    expect(desayuno?.active).toBe(true);
+    expect(desayuno?.next.boards).toEqual([]);
+    expect(desayuno?.count).toBe(1);
   });
 });

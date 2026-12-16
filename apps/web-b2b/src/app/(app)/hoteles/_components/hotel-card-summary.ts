@@ -30,6 +30,14 @@ export interface HotelCardSummary {
   readonly promotion?: string;
   /** La tarifa del precio tiene cargos que se pagan en el hotel, aparte del total. */
   readonly atHotelCharges: boolean;
+  /**
+   * Con el precio de una tarifa sin comidas arriba, la más barata del hotel que sí las incluye (y
+   * cumple los filtros): «¿tiene desayuno?» es lo primero que pregunta el cliente, y sin esto la
+   * tarjeta decía «Solo alojamiento» de un hotel que también vende con desayuno.
+   */
+  readonly mealFrom?: ResultRate;
+  /** El por noche de `mealFrom` (o su total, sin noches). */
+  readonly mealFromPrice?: Money;
 }
 
 /**
@@ -61,6 +69,12 @@ export function hotelCardSummary(
     ? undefined
     : item.rates.find((r) => r.refund.refundable && !isExpired(r));
   const promotion = headline.row.promotions[0];
+  const mealFrom =
+    headline.board === 'RO' ? item.rates.find((r) => r.board !== 'RO' && !isExpired(r)) : undefined;
+  const mealFromPrice =
+    mealFrom === undefined
+      ? undefined
+      : (perNightOf(mealFrom.row.sale, nights) ?? mealFrom.row.sale);
   return {
     headline,
     headlineExpired: isExpired(headline),
@@ -71,6 +85,8 @@ export function hotelCardSummary(
     noRefundableAtAll,
     ...(promotion === undefined ? {} : { promotion }),
     atHotelCharges: headline.row.atHotel.length > 0,
+    ...(mealFrom === undefined ? {} : { mealFrom }),
+    ...(mealFromPrice === undefined ? {} : { mealFromPrice }),
   };
 }
 

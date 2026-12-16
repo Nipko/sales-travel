@@ -208,6 +208,19 @@ export function HotelResultCard({
                   </li>
                 ) : null}
                 <BoardChip code={headline.row.pack.board} label={headline.row.board} />
+                {summary.mealFrom && summary.mealFromPrice ? (
+                  <li className={cn(CHIP_GOOD, 'min-w-0')}>
+                    <Coffee
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 text-[var(--color-success)]"
+                    />
+                    <span className="truncate">
+                      {mealFromLabel(summary.mealFrom.board)} desde{' '}
+                      <span className="tabular-nums">{formatMoney(summary.mealFromPrice)}</span>
+                      {summary.perNight ? ' / noche' : ''}
+                    </span>
+                  </li>
+                ) : null}
                 {summary.promotion ? (
                   <li className={cn(CHIP_DEAL, 'min-w-0')}>
                     <Gift
@@ -521,6 +534,13 @@ function BoardChip({ code, label }: { code: string; label: string }) {
       <span className="truncate">{label}</span>
     </li>
   );
+}
+
+/** Cómo se nombra la tarifa con comidas más barata del hotel en la etiqueta «… desde». */
+export function mealFromLabel(board: string): string {
+  if (board === 'AI') return 'Todo incluido';
+  if (board === 'BB') return 'Con desayuno';
+  return 'Con comidas';
 }
 
 /** El tipo de alojamiento si dice algo más que «hotel» (resort, apartamento, hostal…). */
