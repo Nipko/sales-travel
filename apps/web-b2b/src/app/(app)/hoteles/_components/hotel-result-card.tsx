@@ -1,14 +1,19 @@
 'use client';
 
 import {
+  BadgePercent,
   ChevronDown,
+  Coffee,
+  CreditCard,
   ExternalLink,
   Gift,
+  HandCoins,
   Info,
   MapPin,
   Receipt,
   Star,
   TriangleAlert,
+  UtensilsCrossed,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
@@ -45,6 +50,20 @@ export const CARD_ROOM_TYPES = 3;
 
 const CHIP =
   'inline-flex max-w-full items-center gap-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-1.5 py-px text-xs font-medium text-[var(--color-fg)]';
+
+/* Lo que suma para el viajero va en verde suave, como la cancelación gratis: así se lee de un
+   vistazo qué incluye la tarifa sin leer cada etiqueta. */
+const CHIP_GOOD =
+  'inline-flex max-w-full items-center gap-1 rounded-md border border-[var(--color-success)]/40 bg-[var(--color-success)]/10 px-1.5 py-px text-xs font-medium text-[var(--color-fg)]';
+
+const CHIP_DEAL =
+  'inline-flex max-w-full items-center gap-1 rounded-md border border-[var(--color-primary)]/40 bg-[var(--color-primary)]/10 px-1.5 py-px text-xs font-medium text-[var(--color-fg)]';
+
+/** El ancho de la foto en la tarjeta: lo que se le pide al optimizador de imágenes. */
+const PHOTO_SIZES = '(min-width: 640px) 320px, calc(100vw - 2rem)';
+
+const PHOTO_BOX =
+  'aspect-[3/2] w-full @lg:aspect-auto @lg:min-h-52 @lg:w-72 @lg:shrink-0 @3xl:w-80';
 
 interface HotelResultCardProps {
   item: FilteredHotel;
@@ -103,6 +122,7 @@ export function HotelResultCard({
   // Cuántos tipos hay no depende de qué venció: eso sólo cambia el «desde» de cada uno.
   const roomTypes = useMemo(() => roomTypeGroups(item.rates).length, [item.rates]);
   const stars = item.hotel.stars;
+  const hotelType = hotelTypeLabel(offer.type);
   const stayText = stayShortLabel(nights, rooms);
   const countId = useId();
   const headlineTest =
@@ -112,17 +132,22 @@ export function HotelResultCard({
   return (
     <article className="@container overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-xs)] transition-shadow hover:shadow-[var(--shadow-sm)]">
       <div className="flex flex-col @lg:flex-row">
-        <HotelPhoto
-          state={photo}
-          sizes="(min-width: 640px) 224px, calc(100vw - 2rem)"
-          className="aspect-[2/1] w-full @lg:aspect-auto @lg:min-h-44 @lg:w-56 @lg:shrink-0"
-        />
+        <div className={cn('relative', PHOTO_BOX)}>
+          <HotelPhoto state={photo} sizes={PHOTO_SIZES} className="absolute inset-0" />
+          {summary.promotion ? (
+            // Una sola marca sobre la foto; el detalle de la promoción va en su etiqueta.
+            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-[var(--color-primary)] px-2 py-0.5 text-xs font-semibold text-[var(--color-primary-fg)] shadow-[var(--shadow-sm)]">
+              <BadgePercent aria-hidden="true" className="size-3.5" />
+              Oferta
+            </span>
+          ) : null}
+        </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 @2xl:flex-row @2xl:justify-between @2xl:gap-5">
           <div className="min-w-0 flex-1 space-y-2">
             <div>
               <div className="flex items-start justify-between gap-2">
-                <h3 className="text-[15px] font-semibold leading-snug tracking-tight text-[var(--color-fg)]">
+                <h3 className="text-base font-semibold leading-snug tracking-tight text-[var(--color-fg)]">
                   {name}
                 </h3>
                 {fresh ? (
@@ -135,14 +160,21 @@ export function HotelResultCard({
                   </span>
                 ) : null}
               </div>
-              {stars > 0 ? (
-                <p className="mt-0.5 flex items-center gap-0.5 text-[var(--color-accent)]">
-                  {Array.from({ length: stars }, (_, i) => (
-                    <Star key={i} aria-hidden="true" className="size-3 fill-current" />
-                  ))}
-                  <span className="sr-only">
-                    {stars} estrella{stars === 1 ? '' : 's'}
-                  </span>
+              {stars > 0 || hotelType ? (
+                <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+                  {stars > 0 ? (
+                    <span className="inline-flex items-center gap-0.5 text-[var(--color-accent)]">
+                      {Array.from({ length: stars }, (_, i) => (
+                        <Star key={i} aria-hidden="true" className="size-3.5 fill-current" />
+                      ))}
+                      <span className="sr-only">
+                        {stars} estrella{stars === 1 ? '' : 's'}
+                      </span>
+                    </span>
+                  ) : null}
+                  {hotelType ? (
+                    <span className="text-xs text-[var(--color-fg-muted)]">{hotelType}</span>
+                  ) : null}
                 </p>
               ) : null}
             </div>
@@ -170,14 +202,14 @@ export function HotelResultCard({
                 aria-label="Condiciones de la tarifa del precio"
                 className="flex flex-wrap gap-1.5"
               >
-                <li className={CHIP}>{headline.row.board}</li>
                 {summary.refund ? (
                   <li className="inline-flex">
                     <RefundTag badge={summary.refund} />
                   </li>
                 ) : null}
+                <BoardChip code={headline.row.pack.board} label={headline.row.board} />
                 {summary.promotion ? (
-                  <li className={cn(CHIP, 'min-w-0')}>
+                  <li className={cn(CHIP_DEAL, 'min-w-0')}>
                     <Gift
                       aria-hidden="true"
                       className="size-3.5 shrink-0 text-[var(--color-primary)]"
@@ -186,7 +218,12 @@ export function HotelResultCard({
                   </li>
                 ) : null}
                 {summary.atHotelCharges ? (
-                  <li className={CHIP}>
+                  <li
+                    className={cn(
+                      CHIP,
+                      'border-[var(--color-warning)]/60 bg-[var(--color-warning)]/10',
+                    )}
+                  >
                     <Receipt aria-hidden="true" className="size-3.5 shrink-0" />
                     Cargos a pagar en el hotel
                   </li>
@@ -215,7 +252,7 @@ export function HotelResultCard({
           </div>
 
           {headline && summary.total ? (
-            <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--color-border)] pt-3 @2xl:w-52 @2xl:border-t-0 @2xl:pt-0 @2xl:text-right">
+            <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--color-border)] pt-3 @2xl:w-56 @2xl:border-l @2xl:border-t-0 @2xl:pl-5 @2xl:pt-0 @2xl:text-right">
               <div>
                 {count > 1 ? (
                   <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--color-fg-subtle)]">
@@ -224,7 +261,7 @@ export function HotelResultCard({
                 ) : null}
                 <p
                   className={cn(
-                    'text-xl font-bold leading-tight tabular-nums',
+                    'text-2xl font-bold leading-tight tracking-tight tabular-nums',
                     summary.headlineExpired
                       ? 'text-[var(--color-fg-muted)] line-through'
                       : 'text-[var(--color-fg)]',
@@ -246,6 +283,22 @@ export function HotelResultCard({
                     <span className="font-semibold tabular-nums text-[var(--color-fg)]">
                       {formatMoney(summary.total)}
                     </span>
+                  </p>
+                ) : null}
+                <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-[var(--color-fg-muted)] @2xl:justify-end">
+                  <CreditCard aria-hidden="true" className="size-3 shrink-0" />
+                  Se paga al reservar
+                </p>
+                {headline.row.commission ? (
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] font-medium tabular-nums text-[var(--color-fg)] @2xl:justify-end">
+                    <HandCoins
+                      aria-hidden="true"
+                      className="size-3 shrink-0 text-[var(--color-success)]"
+                    />
+                    Comisión {formatMoney(headline.row.commission.amount)}
+                    {headline.row.commission.percentage
+                      ? ` (${headline.row.commission.percentage}%)`
+                      : ''}
                   </p>
                 ) : null}
                 <OwnMarginLine row={headline.row} />
@@ -455,6 +508,28 @@ export function HotelResultRates({
   );
 }
 
+/**
+ * El régimen de la tarifa del precio. Con comida incluida va en verde y con su ícono: desayuno es
+ * lo primero que pregunta el cliente; «Solo alojamiento» queda neutro.
+ */
+function BoardChip({ code, label }: { code: string; label: string }) {
+  if (code === 'RO') return <li className={CHIP}>{label}</li>;
+  const Icon = code === 'BB' ? Coffee : UtensilsCrossed;
+  return (
+    <li className={cn(CHIP_GOOD, 'min-w-0')}>
+      <Icon aria-hidden="true" className="size-3.5 shrink-0 text-[var(--color-success)]" />
+      <span className="truncate">{label}</span>
+    </li>
+  );
+}
+
+/** El tipo de alojamiento si dice algo más que «hotel» (resort, apartamento, hostal…). */
+export function hotelTypeLabel(type: string | undefined): string | undefined {
+  const t = type?.trim();
+  if (!t || t.toLowerCase() === 'hotel' || t.toLowerCase() === 'hotels') return undefined;
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
+
 const BONE = 'animate-pulse rounded bg-[var(--color-surface-muted)]';
 
 /**
@@ -469,7 +544,7 @@ export function HotelResultSkeleton() {
       className="@container overflow-hidden rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-[var(--shadow-xs)]"
     >
       <div className="flex flex-col @lg:flex-row">
-        <div className="aspect-[2/1] w-full animate-pulse bg-[var(--color-surface-muted)] @lg:aspect-auto @lg:min-h-44 @lg:w-56 @lg:shrink-0" />
+        <div className={cn(PHOTO_BOX, 'animate-pulse bg-[var(--color-surface-muted)]')} />
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 @2xl:flex-row @2xl:justify-between @2xl:gap-5">
           <div className="min-w-0 flex-1 space-y-2.5">
             <div className={cn(BONE, 'h-4 w-3/5')} />
@@ -480,7 +555,7 @@ export function HotelResultSkeleton() {
               <div className={cn(BONE, 'h-5 w-28 rounded-md')} />
             </div>
           </div>
-          <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--color-border)] pt-3 @2xl:w-52 @2xl:border-t-0 @2xl:pt-0">
+          <div className="flex shrink-0 flex-col gap-2 border-t border-[var(--color-border)] pt-3 @2xl:w-56 @2xl:border-l @2xl:border-t-0 @2xl:pl-5 @2xl:pt-0">
             <div className={cn(BONE, 'h-6 w-28 @2xl:ml-auto')} />
             <div className={cn(BONE, 'h-3 w-20 @2xl:ml-auto')} />
             <div className={cn(BONE, 'h-3 w-36 @2xl:ml-auto')} />

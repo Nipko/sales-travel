@@ -401,7 +401,7 @@ export default function HotelesPage() {
   }, [hotelCount, more.arrived, resultsHeadingId]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 p-4 sm:space-y-5 sm:p-6">
+    <div className="mx-auto max-w-[90rem] space-y-4 p-4 sm:space-y-5 sm:p-6 2xl:px-8">
       <header className="flex items-center gap-3">
         <div className="flex size-10 items-center justify-center rounded-lg bg-[var(--color-primary)]/10">
           <Hotel aria-hidden="true" className="size-5 text-[var(--color-primary)]" />
