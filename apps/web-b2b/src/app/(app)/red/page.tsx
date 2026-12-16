@@ -54,7 +54,7 @@ import {
   providerFormFor,
   providerFormsForNode,
   statusEnablesProvider,
-  keepsStoredCredentials,
+  credentialsForSave,
   validateProviderDraft,
   type AccountEditorDraft,
   type Notice,
@@ -983,7 +983,7 @@ function CredentialsModal({
 
     const editing = editor?.kind === 'edit';
     const validation = validateProviderDraft(provider, { credentials, config }, { editing });
-    const keepCredentials = keepsStoredCredentials(provider, { credentials, config }, editing);
+    const sentCredentials = credentialsForSave(provider, { credentials, config }, editing);
     if (!validation.ok) {
       setFieldErrors(validation.fieldErrors);
       setError(validation.summary ?? 'Revisa los campos marcados.');
@@ -1001,9 +1001,7 @@ function CredentialsModal({
           providerCode,
           // La etiqueta del aviso, no otra: es la misma que decidió qué decía la cartelería.
           label: submission.label,
-          ...(keepCredentials
-            ? { keepCredentials: true }
-            : { credentials: submission.payload.credentials }),
+          ...sentCredentials,
           config: submission.payload.config,
           isInheritable,
           status,

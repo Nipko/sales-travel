@@ -153,7 +153,7 @@ describe('ProviderAccountSheet — un solo patrón para todos los proveedores', 
 
   it('al editar dice que las credenciales vacías se conservan', () => {
     expect(render('latam-ndc')).toContain(
-      'Las guardadas no se muestran. Déjalas vacías para conservarlas, o cárgalas todas para cambiarlas.',
+      'Las guardadas no se muestran. Lo que dejes vacío se conserva: carga sólo lo que quieras cambiar.',
     );
   });
 
@@ -194,8 +194,22 @@ describe('ProviderAccountSheet — un solo patrón para todos los proveedores', 
   });
 
   it('los obligatorios se anuncian aunque el asterisco sea decorativo', () => {
-    const tag = inputTag(render('sabre'), providerFieldId('credentials', 'epr'));
+    const tag = inputTag(
+      render('sabre', { mode: 'create', editNotice: null }),
+      providerFieldId('credentials', 'epr'),
+    );
     expect(tag).toContain('aria-required="true"');
+  });
+
+  it('al editar, una credencial vacía no es obligatoria ni muestra el default: dice «Sin cambios»', () => {
+    const html = render('despegar-hotels');
+    const apiKey = inputTag(html, providerFieldId('credentials', 'apiKey'));
+    expect(apiKey).not.toContain('aria-required');
+    expect(apiKey).toContain('placeholder="Sin cambios"');
+    const fiscal = html.slice(
+      html.indexOf(`id="${providerFieldId('credentials', 'invoiceFiscalStatus')}"`),
+    );
+    expect(fiscal).toMatch(/<option value="" selected="">Sin cambios<\/option>/);
   });
 
   it('el botón de guardar dice qué pasa con el estado elegido', () => {
