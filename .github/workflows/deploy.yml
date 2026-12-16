@@ -290,6 +290,7 @@ jobs:
           cp infrastructure/hostinger/Caddyfile "$RUNNER_TEMP/stack/Caddyfile.next"
           rsync -az --delete -e "ssh -p $SSH_PORT $SSH_OPTS" \
             infrastructure/hostinger/docker-compose.prod.yml \
+            infrastructure/hostinger/prune-images.sh \
             "$RUNNER_TEMP/stack/Caddyfile.next" \
             infrastructure/hostinger/postgres-init \
             .env \
@@ -354,7 +355,13 @@ jobs:
               echo "::warning::Caddy montaba un Caddyfile viejo: se recrea el contenedor."
               docker compose --env-file .env up -d --no-deps --force-recreate caddy
             fi
-            docker image prune -f --filter "until=168h"
+            # Imágenes viejas de la app (README §6.3): `docker image prune` solo no borra nunca las que
+            # tienen tag, y cada deploy deja uno por SHA. Conserva las 3 últimas por repositorio, las de
+            # cualquier contenedor y el IMAGE_TAG de producción y del stack de cert. Va DESPUÉS de `up`
+            # (la imagen nueva ya está en uso) y nunca tumba el deploy: con tope de 4 minutos para no
+            # comerse el timeout del job; lo que quede lo termina el deploy siguiente.
+            KEEP=3 timeout 240 bash prune-images.sh < /dev/null \
+              || echo "::warning::prune-images.sh falló: el disco puede llenarse (README §6.3)."
           BASH
 
       - name: Smoke test
