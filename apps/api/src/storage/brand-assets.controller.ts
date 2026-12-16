@@ -13,6 +13,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { AGENCY_ADMIN_ROLES } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import { NetworkService } from '../network/network.service.js';
+import { SellerRateLimit } from '../throttler/seller-rate-limit.guard.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { UploadBrandAssetSchema, type UploadBrandAssetDto } from './brand-assets.schemas.js';
 import { LocalDiskStorageAdapter } from './local-disk-storage.adapter.js';
@@ -42,15 +43,43 @@ const SIGNATURES: { ext: string; mime: string; test: (b: Buffer) => boolean }[] 
   {
     ext: 'svg',
     mime: 'image/svg+xml',
-    test: (b) => {
-      const head = b.subarray(0, 512).toString('utf8').toLowerCase();
-      // Un SVG puede contener <script>: se rechaza en vez de servirlo desde nuestro
-      // dominio, donde ejecutaría con nuestro origen.
-      if (/<script|onload=|javascript:/.test(head)) return false;
-      return head.includes('<svg');
-    },
+    test: (b) => isSafeSvg(b.toString('utf8')),
   },
 ];
+
+/**
+ * Lo que puede ejecutar código o traer contenido de afuera dentro de un SVG servido desde nuestro
+ * dominio. Antes sólo se miraban los primeros 512 bytes y tres patrones: un `<script>` después de
+ * un comentario largo, un `onclick`, un `<foreignObject>` o un `href` a `javascript:` pasaban y
+ * quedaban guardados como logo (QA-H-34). Se rechaza el archivo entero ante cualquiera de estos;
+ * un logo legítimo no los necesita.
+ */
+const SVG_ACTIVE_CONTENT = [
+  /<script/i,
+  /<foreignobject/i,
+  /<(iframe|embed|object|animate|set|handler|listener)\b/i,
+  /<!entity/i,
+  /\son[a-z]+\s*=/i,
+  /javascript:/i,
+  /&#/,
+  /@import/i,
+  /url\s*\(\s*["']?(?!#|data:image\/)/i,
+];
+
+/**
+ * `href` sólo a un elemento del mismo archivo (`#id`) o a una imagen embebida: es lo que exportan
+ * Figma o Illustrator con `<use>` e `<image>`. Cualquier otra cosa trae contenido de afuera.
+ */
+const SAFE_HREF = /^(#|data:image\/(png|jpeg|webp|gif);base64,)/i;
+
+export function isSafeSvg(text: string): boolean {
+  if (!/<svg[\s>]/i.test(text)) return false;
+  if (SVG_ACTIVE_CONTENT.some((re) => re.test(text))) return false;
+  for (const m of text.matchAll(/\bhref\s*=\s*(["']?)([^"'\s>]*)/gi)) {
+    if (!SAFE_HREF.test(m[2] ?? '')) return false;
+  }
+  return true;
+}
 
 @Roles(...AGENCY_ADMIN_ROLES)
 @Controller('tenants/:id/brand-assets')
@@ -70,6 +99,10 @@ export class BrandAssetsController {
    * un parser de multipart sólo para esto.
    */
   @Post()
+  // Cada subida escribe en el disco del VPS: sin tope, un admin (o un script con su sesión) lo
+  // llenaba. Por usuario y no por IP: el panel sube desde su servidor, con una sola IP. 20 y no 10:
+  // cuentan también las rechazadas, y las pruebas de AGE-06 mandan 13 seguidas con el mismo admin.
+  @SellerRateLimit({ bucket: 'brand-assets-upload', limit: 20, ttlMs: 60_000 })
   async upload(
     @CurrentUser() userId: string | undefined,
     @Param('id') tenantId: string,
@@ -79,7 +112,7 @@ export class BrandAssetsController {
 
     const superadmin = await this.network.isSuperadmin(userId);
     if (!superadmin && !(await this.network.canManageTenant(userId, tenantId))) {
-      throw new ForbiddenException('target tenant is outside your network');
+      throw new ForbiddenException('Ese nodo no está en tu red.');
     }
 
     const body = Buffer.from(dto.dataBase64, 'base64');
@@ -106,6 +139,9 @@ export class BrandAssetsController {
     const url = this.storage.publicUrlFor(key);
     const column = dto.kind === 'logo' ? 'logo_url' : 'favicon_url';
 
+    // El archivo anterior NO se borra: los correos y PDF de cotización ya enviados llevan la URL
+    // absoluta del logo, y borrarlo les rompería la imagen a los clientes. El disco lo acotan el
+    // tope de subidas por usuario y los 512 KB por archivo.
     await this.db.withRequestContext({ userId, tenantId }, (trx) =>
       trx
         .updateTable('tenants')

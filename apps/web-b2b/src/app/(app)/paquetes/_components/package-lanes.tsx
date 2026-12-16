@@ -216,7 +216,7 @@ function OptionButton({
         className={cn(
           'flex size-5 shrink-0 items-center justify-center rounded-full border',
           selected
-            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-white'
+            ? 'border-[var(--color-primary)] bg-[var(--color-primary)] text-[var(--color-primary-fg)]'
             : 'border-[var(--color-border-strong)]',
         )}
       >
@@ -653,6 +653,15 @@ export function CarLane(props: {
           <div className="flex flex-col items-end gap-1">
             {carKey(props.selected) === props.recommendedKey ? <RecommendedBadge /> : null}
             <PriceTag price={carSale(props.selected)} />
+            {props.selected.originalRateAmount ? (
+              <p className="text-xs text-[var(--color-fg-muted)]">
+                Convertido de{' '}
+                {formatMoney(
+                  props.selected.originalRateAmount.amountMinor,
+                  props.selected.originalRateAmount.currency,
+                )}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}

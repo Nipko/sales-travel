@@ -101,6 +101,14 @@ export interface NetworkHolds {
 /** El tope de cada listado de `network-holds` en el API (`NETWORK_HOLDS_LIMIT`). */
 export const NETWORK_HOLDS_PAGE = 200;
 
+/** El tope del listado de movimientos en el API (`LIST_LIMIT` de wallet-store). */
+export const MOVEMENTS_PAGE = 500;
+
+/** ¿La lista llegó al tope del API? Entonces quedan movimientos más viejos sin mostrar. */
+export function movementsTruncated(movements: readonly unknown[]): boolean {
+  return movements.length >= MOVEMENTS_PAGE;
+}
+
 export interface DepositReport {
   readonly id: string;
   readonly portfolioId: string;
@@ -117,6 +125,11 @@ export interface DepositReport {
   readonly resolvedByName: string | null;
   readonly resolvedAt: string | null;
   readonly resolutionReason: string | null;
+  /**
+   * Lo informó quien mira: no lo resuelve él (los cuatro ojos de 0109). Sólo llega en las vistas de
+   * quien financia; ausente, no se sabe y decide la base.
+   */
+  readonly reportedByViewer?: true;
 }
 
 /** Lo que ve la agencia en Cartera B2B (`GET /portfolios`). */
@@ -168,6 +181,23 @@ export interface FinancedWallets {
   readonly pendingDepositReports: number;
   /** Monedas que se le pueden habilitar: las que todavía no tiene. */
   readonly availableCurrencies: readonly string[];
+  /** Quien financia al nodo: a su cuenta llegan sus depósitos. Ausente: la raíz o un API anterior. */
+  readonly financier?: { readonly tenantId: string; readonly name: string };
+  /** `false`: lo financia otro nodo, no quien mira (el superadmin en una agencia de un consolidador). */
+  readonly financedByViewer?: boolean;
+}
+
+/**
+ * Quién aprueba los depósitos de este nodo cuando no es quien mira: el nombre del nodo que lo
+ * financia, o `undefined` si los aprueba quien mira. Como la cola de la plataforma
+ * (`canResolveReport`): lo que financia otro nodo llegó a su cuenta y lo verifica él.
+ */
+export function otherFinancierOf(
+  view: Pick<FinancedWallets, 'financier' | 'financedByViewer'>,
+): string | undefined {
+  return view.financedByViewer === false && view.financier !== undefined
+    ? view.financier.name
+    : undefined;
 }
 
 // ───────────────────────────── Lectura ─────────────────────────────
@@ -419,6 +449,7 @@ export function parseDepositReport(value: unknown): DepositReport | undefined {
     resolvedByName: nullableStr(r['resolvedByName']),
     resolvedAt: nullableStr(r['resolvedAt']),
     resolutionReason: nullableStr(r['resolutionReason']),
+    ...(r['reportedByViewer'] === true ? { reportedByViewer: true as const } : {}),
   };
 }
 
@@ -459,6 +490,10 @@ export function parseFinancedWallets(value: unknown): FinancedWallets | undefine
   const available = listOf(r['availableCurrencies'], (c) => (isCurrencyCode(c) ? c : undefined));
   const pending = safeInt(r['pendingDepositReports']);
   const defaultCurrency = t['defaultCurrency'];
+  const f = asRecord(r['financier']);
+  const financierId = f?.['tenantId'];
+  const financierName = str(f?.['name']);
+  const financedByViewer = r['financedByViewer'];
   return {
     tenant: {
       id: id.toLowerCase(),
@@ -471,6 +506,10 @@ export function parseFinancedWallets(value: unknown): FinancedWallets | undefine
     portfolios: sortWallets(portfolios),
     pendingDepositReports: pending !== undefined && pending > 0 ? pending : 0,
     availableCurrencies: available ?? [],
+    ...(isUuid(financierId) && financierName !== undefined && financierName.trim() !== ''
+      ? { financier: { tenantId: financierId.toLowerCase(), name: financierName } }
+      : {}),
+    ...(typeof financedByViewer === 'boolean' ? { financedByViewer } : {}),
   };
 }
 
@@ -805,6 +844,27 @@ export function walletCurrencies(wallets: readonly Pick<Wallet, 'currency'>[]): 
 }
 
 /** Los movimientos de una moneda, o todos con `'all'`. */
+/** La moneda elegida en el filtro, como la pide el API: `'all'` es sin filtro. */
+export function currencyParam(currency: string): string | undefined {
+  return currency === 'all' ? undefined : currency;
+}
+
+export const SELF_REPORTED_LABEL = 'Lo informaste tú: lo aprueba o lo rechaza otra persona.';
+
+/**
+ * Por qué quien mira no resuelve un depósito pendiente, o `undefined` si puede: lo financia otro
+ * nodo (`otherFinancier`, como en la cola de la plataforma) o lo informó él mismo (cuatro ojos,
+ * 0109). La base lo exige igual; esto evita ofrecer un botón que termina en error.
+ */
+export function resolutionBlockedLabel(
+  report: Pick<DepositReport, 'reportedByViewer'>,
+  otherFinancier: string | undefined,
+): string | undefined {
+  if (otherFinancier !== undefined) return `Lo aprueba ${otherFinancier}`;
+  if (report.reportedByViewer === true) return SELF_REPORTED_LABEL;
+  return undefined;
+}
+
 export function movementsIn(
   movements: readonly WalletMovement[],
   currency: string,

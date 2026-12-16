@@ -109,7 +109,12 @@ export function AppShell({
         {/* `min-h-0` es obligatorio, no cosmético: un item de flex column arranca con
             `min-height: auto` y se niega a encoger por debajo de su contenido, con lo que
             `overflow-y-auto` nunca llega a desbordar y el scroll se escapa otra vez al padre. */}
-        <main className="relative min-h-0 flex-1 overflow-y-auto">{children}</main>
+        {/* `key` por nodo, como los anuncios: al cambiar de agencia `router.refresh()` conserva el
+            estado del cliente, y Configuración guardaba el nombre, la moneda o la marca de la agencia
+            anterior sobre la nueva. Remontar la página descarta ese estado. */}
+        <main key={tenantSlug ?? ''} className="relative min-h-0 flex-1 overflow-y-auto">
+          {children}
+        </main>
       </div>
       <SessionGuard initial={session} />
     </div>

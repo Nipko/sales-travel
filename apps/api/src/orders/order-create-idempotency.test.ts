@@ -15,6 +15,7 @@ const TENANT = '11111111-1111-4111-8111-111111111111';
 const USER = '22222222-2222-4222-8222-222222222222';
 const QUOTATION = '33333333-3333-4333-8333-333333333333';
 const FOREIGN_QUOTATION = '44444444-4444-4444-8444-444444444444';
+const CANCELLED_QUOTATION = '55555555-5555-4555-8555-555555555555';
 const KEY_A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const KEY_B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const PROVIDER = 'idempotent-air';
@@ -49,7 +50,10 @@ function memoryDb(options: MemoryDbOptions = {}) {
             : table === 'tenants'
               ? [{ id: TENANT }]
               : table === 'quotations'
-                ? [{ id: QUOTATION, tenant_id: TENANT }]
+                ? [
+                    { id: QUOTATION, tenant_id: TENANT, status: 'draft' },
+                    { id: CANCELLED_QUOTATION, tenant_id: TENANT, status: 'cancelled' },
+                  ]
                 : [];
       return base.filter((row) => matches(row, filters));
     };
@@ -382,6 +386,15 @@ describe('OrdersService.createOrder — idempotencia cross-request', () => {
     expect(b.rows).toEqual([]);
   });
 
+  it('una cotización cancelada no se reserva: 409 antes de tocar el proveedor', async () => {
+    const b = bank();
+
+    await expect(b.service.createOrder(TENANT, USER, dto(CANCELLED_QUOTATION))).rejects.toThrow(
+      /está cancelada: no se puede reservar/,
+    );
+    expect(b.adapter.createOrder).not.toHaveBeenCalled();
+  });
+
   it('sin quotation ni Idempotency-Key válido falla antes de resolver/tocar proveedor', async () => {
     const b = bank();
 
@@ -441,6 +454,35 @@ describe('OrdersService.createOrder — edad de los niños contra la búsqueda',
     const b = bank();
 
     await b.service.createOrder(TENANT, USER, conNino([7]), KEY_A);
+
+    expect(b.adapter.createOrder).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('OrdersService.createOrder — vigencia del documento contra el viaje', () => {
+  const conPasaporte = (expiryDate: string): CreateOrderDto => ({
+    ...dto(),
+    passengers: [
+      {
+        ...PASSENGER,
+        identityDoc: { type: 'P', number: 'AB123456', issuingCountryCode: 'CO', expiryDate },
+      },
+    ],
+  });
+
+  it('un pasaporte que vence antes de terminar el viaje se rechaza sin llamar al proveedor', async () => {
+    const b = bank();
+
+    await expect(
+      b.service.createOrder(TENANT, USER, conPasaporte('2026-09-09'), KEY_A),
+    ).rejects.toThrow(/vence antes de terminar el viaje/);
+    expect(b.adapter.createOrder).not.toHaveBeenCalled();
+  });
+
+  it('vigente el último día del viaje, sigue', async () => {
+    const b = bank();
+
+    await b.service.createOrder(TENANT, USER, conPasaporte('2026-09-10'), KEY_A);
 
     expect(b.adapter.createOrder).toHaveBeenCalledTimes(1);
   });

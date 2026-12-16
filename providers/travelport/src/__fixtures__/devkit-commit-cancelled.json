@@ -1,0 +1,196 @@
+{
+  "ReservationResponse": {
+    "@type": "ReservationResponse",
+    "Reservation": {
+      "@type": "Reservation",
+      "Identifier": {
+        "authority": "Travelport",
+        "value": "ad3f1638-c751-4bba-a685-5ff805f6c569"
+      },
+      "Traveler": [
+        {
+          "@type": "Traveler",
+          "birthDate": "1986-11-11",
+          "gender": "Male",
+          "passengerTypeCode": "ADT",
+          "id": "travelerRefId_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "9388facb-91a0-4513-b0cc-fb4cfbef2341"
+          },
+          "PersonName": {
+            "@type": "PersonName",
+            "Given": "TESTFIRST",
+            "Surname": "TESTLAST"
+          },
+          "Telephone": [
+            {
+              "@type": "TelephoneDetail",
+              "countryAccessCode": "1",
+              "phoneNumber": "123456789",
+              "id": "telephone_1",
+              "cityCode": "ORD",
+              "role": "Home"
+            }
+          ],
+          "Email": [
+            {
+              "emailType": "TO",
+              "value": "TravelerOne@gmail.com"
+            }
+          ],
+          "TravelDocument": [
+            {
+              "@type": "TravelDocumentDetail",
+              "docNumber": "A123123",
+              "docType": "Passport",
+              "expireDate": "2035-12-01",
+              "issueCountry": "US",
+              "birthDate": "1986-11-11",
+              "Gender": "Male",
+              "PersonName": {
+                "@type": "PersonName",
+                "Given": "TESTFIRST",
+                "Surname": "TESTLAST"
+              }
+            }
+          ]
+        }
+      ],
+      "FormOfPayment": [
+        {
+          "@type": "FormOfPaymentCash",
+          "id": "formOfPayment_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "1735de39-fab1-4e8b-ac72-e1f36382a40c"
+          }
+        }
+      ],
+      "Receipt": [
+        {
+          "@type": "ReceiptConfirmation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "54f7ded3-4ab9-4186-a912-69904cfbc763"
+          },
+          "Confirmation": {
+            "@type": "ConfirmationHold",
+            "Locator": {
+              "source": "1G",
+              "creationDate": "2025-12-01",
+              "value": "DVYPNV"
+            }
+          }
+        },
+        {
+          "@type": "ReceiptCancellation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "48f47b15-cb25-4a80-a352-dac52b702c8a"
+          },
+          "Cancellation": {
+            "@type": "CancellationHold",
+            "Locator": {
+              "source": "AA",
+              "value": "JHYJYI"
+            }
+          }
+        },
+        {
+          "@type": "ReceiptPayment",
+          "dateTime": "2025-12-01T12:30:00Z",
+          "id": "receipt_1",
+          "ReceiptRef": "receipt_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "25f15e86-5d87-416e-a03f-ab98dc637e8d"
+          },
+          "Document": [
+            {
+              "@type": "DocumentTicket",
+              "Number": "0019905444793",
+              "TravelerIdentifierRef": {
+                "passengerTypeCode": "ADT",
+                "id": "travelerRefId_1",
+                "value": "85aa98e9-f78c-487e-8517-0bb25ab41319"
+              },
+              "Amount": {
+                "@type": "Amount",
+                "CurrencyCode": {
+                  "decimalPlace": 2,
+                  "value": "AUD"
+                },
+                "Base": 332,
+                "Taxes": {
+                  "@type": "TaxesDetail",
+                  "TotalTaxes": 48.4,
+                  "TaxInfo": [
+                    {
+                      "@type": "TaxInfo",
+                      "TaxCode": "XF",
+                      "Amount": 4.5,
+                      "TaxBreakdown": [
+                        {
+                          "@type": "TaxBreakdown",
+                          "AirportCode": "ORD",
+                          "Amount": 4.5
+                        }
+                      ]
+                    },
+                    {
+                      "@type": "TaxInfo",
+                      "TaxCode": "ZP",
+                      "Amount": 5.2,
+                      "TaxBreakdown": [
+                        {
+                          "@type": "TaxBreakdown",
+                          "AirportCode": "ORD",
+                          "Amount": 5.2
+                        }
+                      ]
+                    }
+                  ],
+                  "Tax": [
+                    {
+                      "taxCode": "AY",
+                      "value": 8.6
+                    },
+                    {
+                      "taxCode": "US",
+                      "value": 24.9
+                    },
+                    {
+                      "taxCode": "XF",
+                      "value": 6.9
+                    },
+                    {
+                      "taxCode": "ZP",
+                      "value": 8
+                    }
+                  ]
+                },
+                "Total": 380.4
+              },
+              "IssuingPCC": "PCC",
+              "FiledAmount": {
+                "currencyCode": "USD",
+                "decimalPlace": 2,
+                "value": 215.98
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "Result": {
+      "@type": "Result",
+      "Warning": [
+        {
+          "@type": "WarningDetail",
+          "SourceDescription": "ITIN CHANGE - FILED FARES CANCELLED"
+        }
+      ]
+    }
+  }
+}

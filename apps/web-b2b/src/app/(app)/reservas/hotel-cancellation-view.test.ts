@@ -8,6 +8,7 @@ import {
   type HotelCancellationEstimate,
 } from './hotel-cancellation-view';
 import type { OrderOperationView } from './cancel-retry-policy';
+import { formatMoney } from '../../../lib/flight-format';
 
 /**
  * U-17 y RF-25 del lado de la pantalla: la penalidad estimada antes de confirmar, siempre en el
@@ -72,9 +73,7 @@ describe('parseCancellationEstimate', () => {
 describe('penaltyViewOf — en el precio de venta, nunca el neto', () => {
   it('con cargo: la misma proporción del neto aplicada a la venta, con "≈"', () => {
     const view = penaltyViewOf(estimada(), VENTA);
-    expect(view.headline).toBe(
-      `≈ ${new Intl.NumberFormat('es', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(180)}`,
-    );
+    expect(view.headline).toBe(`≈ ${formatMoney(180_00, 'USD')}`);
     expect(view.tone).toBe('charged');
     expect(view.requiresAcknowledgement).toBe(true);
     expect(view.notes[0]).toMatch(/50 % del total/);
@@ -85,11 +84,11 @@ describe('penaltyViewOf — en el precio de venta, nunca el neto', () => {
 
   it('no reembolsable: el 100 % de la venta, con su monto en la casilla y segunda confirmación', () => {
     const view = penaltyViewOf(estimada({ basis: 'non-refundable', penalty: NETO }), VENTA);
-    expect(view.headline).toMatch(/^100 % · 360,00/);
+    expect(view.headline).toMatch(/^100 % · US\$\s360,00/);
     expect(view.requiresAcknowledgement).toBe(true);
     expect(view.fullCharge).toBe(true);
     expect(view.ackLabel).toMatch(
-      /^Entiendo que cancelar esta reserva cuesta el 100 % \(360,00\s(US\$|USD)\) y que no se recupera\.$/,
+      /^Entiendo que cancelar esta reserva cuesta el 100 % \((US\$|USD)\s360,00\) y que no se recupera\.$/,
     );
     expect(view.notes[0]).toMatch(/no reembolsable: cancelar cuesta el 100 %/);
     // La nota de la estimación no se repite con otras palabras.

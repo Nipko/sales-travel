@@ -11,6 +11,7 @@ import {
   type FindOfficesValues,
   type OfficeScheduleDay,
 } from './actions';
+import { clockLabel } from './office-hours';
 
 const inputClass = cn(
   'flex h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] shadow-[var(--shadow-xs)]',
@@ -87,10 +88,12 @@ export default function OficinasPage() {
         return;
       }
     } else {
-      const latN = Number(lat);
-      const lngN = Number(lng);
-      if (!Number.isFinite(latN) || !Number.isFinite(lngN)) {
-        setError('Escribe coordenadas válidas (lat y lng).');
+      const latN = coordenada(lat, 90);
+      const lngN = coordenada(lng, 180);
+      if (latN === null || lngN === null) {
+        setError(
+          'Escribe coordenadas válidas: latitud entre -90 y 90 y longitud entre -180 y 180.',
+        );
         return;
       }
       values.lat = latN;
@@ -344,11 +347,18 @@ function OfficeSchedule({ schedule }: { schedule: Record<string, OfficeScheduleD
           <div key={key} className="text-[11px]">
             <span className="font-medium text-[var(--color-fg)]">{DAY_LABELS[key] ?? key}</span>
             <span className="ml-1 text-[var(--color-fg-muted)]">
-              {day.opening}–{day.close}
+              {clockLabel(day.opening)}–{clockLabel(day.close)}
             </span>
           </div>
         ))}
       </div>
     </div>
   );
+}
+
+/** Vacío no es 0: `Number('')` mandaba la búsqueda a 0,0 (frente a África). */
+function coordenada(texto: string, limite: number): number | null {
+  if (texto.trim() === '') return null;
+  const n = Number(texto);
+  return Number.isFinite(n) && Math.abs(n) <= limite ? n : null;
 }

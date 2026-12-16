@@ -2,6 +2,7 @@ import { Clock, Inbox, Info, Network } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 import {
+  MOVEMENTS_PAGE,
   NETWORK_HOLDS_PAGE,
   currencyName,
   formatDateTime,
@@ -11,6 +12,7 @@ import {
   isNetworkMovement,
   movementLabel,
   movementTone,
+  movementsTruncated,
   networkHoldStatus,
   networkOriginLabel,
   reportStatus,
@@ -354,6 +356,17 @@ export function NetworkHoldTotals({
 }
 
 /** Aviso de que la lista de la red no tiene todas las reservas que suman los totales. */
+/** La lista de movimientos llegó al tope del API: lo dice, para que nadie la tome por completa. */
+export function MovementsTruncated({ movements }: { movements: readonly unknown[] }) {
+  if (!movementsTruncated(movements)) return null;
+  return (
+    <p className="flex items-start gap-1.5 text-xs text-[var(--color-fg-muted)]">
+      <Info aria-hidden="true" className="mt-px size-3.5 shrink-0" />
+      Se muestran los {MOVEMENTS_PAGE} movimientos más recientes.
+    </p>
+  );
+}
+
 export function NetworkHoldsTruncated({ holds }: { holds: Pick<NetworkHolds, 'truncated'> }) {
   if (holds.truncated !== true) return null;
   return (

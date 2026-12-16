@@ -6,16 +6,27 @@ import { GovernanceStore } from './governance.store.js';
 /**
  * La forma de pago pedida no está habilitada para el tenant. 403 con un mensaje que el vendedor
  * entiende: no es un error suyo ni del proveedor, es una decisión de la plataforma.
+ *
+ * Dice qué falta encender y dónde (CAMP-03): un proveedor nuevo y sus formas de pago nacen apagados
+ * en el gobierno y son dos interruptores, el del proveedor y el de la forma de pago, ambos en
+ * Plataforma → Gobierno (el del proveedor es el mismo que Proveedores → Activación). Sin eso el
+ * superadmin enciende el proveedor y no entiende por qué el vendedor sigue sin poder emitir.
  */
 export class PaymentMethodNotEnabledError extends ForbiddenException {
   constructor(
     readonly providerCode: string,
     readonly method: string,
+    /** El proveedor mismo está apagado para el tenant (además de, o en vez de, la forma de pago). */
+    readonly providerOff = false,
   ) {
     const p = governedProvider(providerCode);
+    const provider = p?.label ?? providerCode;
     const label = p?.paymentMethods.find((m) => m.code === method)?.label ?? method;
+    const what = providerOff
+      ? `el proveedor ${provider} y su forma de pago «${label}»`
+      : `la forma de pago «${label}» de ${provider}`;
     super(
-      `La forma de pago «${label}» no está habilitada para tu agencia en ${p?.label ?? providerCode}. Pide al administrador de la plataforma que la habilite.`,
+      `La forma de pago «${label}» no está habilitada para tu agencia en ${provider}. Pide al administrador de la plataforma que encienda ${what} para tu agencia en Plataforma → Gobierno.`,
     );
     this.name = 'PaymentMethodNotEnabledError';
   }
@@ -41,9 +52,10 @@ export class GovernancePaymentsService {
   }
 
   async assertEnabled(tenantId: string, providerCode: string, method: string): Promise<void> {
-    if (!(await this.isEnabled(tenantId, providerCode, method))) {
-      throw new PaymentMethodNotEnabledError(providerCode, method);
-    }
+    if (await this.isEnabled(tenantId, providerCode, method)) return;
+    const snapshot = await this.store.snapshotFor(tenantId);
+    const providerOff = !effective(snapshot.rows, { provider: providerCode, method: '' }).enabled;
+    throw new PaymentMethodNotEnabledError(providerCode, method, providerOff);
   }
 
   /** Las formas de pago del proveedor habilitadas para el tenant, con su ficha del catálogo. */

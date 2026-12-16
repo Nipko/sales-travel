@@ -70,14 +70,16 @@ gestión de personas ([15](./15-gestion-de-usuarios.md)).
 
   | Área        | Cambio                                                                               | Tipo (`kind`)                    |
   | ----------- | ------------------------------------------------------------------------------------ | -------------------------------- |
-  | Gobierno    | Crear, editar, archivar perfil; perfil de nodos nuevos; asignar perfil; regla a mano | `governance.*`                   |
+  | Gobierno    | Crear, editar, archivar, duplicar perfil; perfil de nodos nuevos; asignar; regla     | `governance.*`                   |
   | Proveedores | Levantar un apagado de emergencia; encender/apagar global o por nodo y quitar ajuste | `providers.*`                    |
   | Superadmins | Dar acceso, pasar a pleno/supervisado, quitar acceso                                 | `platform_admins.*`              |
   | Usuarios    | Suspender o reactivar una cuenta en toda la plataforma                               | `users.status`                   |
   | Red         | Corregir un nodo (estado, tipo, sucursal) y moverlo en la red                        | `tenants.update`, `tenants.move` |
 
   **Sin aprobación, a propósito:** _poner_ un apagado de emergencia y cerrar un circuito (sirven en
-  un incidente; esperar sería peor) y duplicar un perfil (no cambia ningún nodo).
+  un incidente; esperar sería peor). Cuando un supervisado pone un apagado, cada superadmin pleno
+  activo recibe un correo en el momento (QA-M-08, founder 2026-11-30). Duplicar un perfil pasó a
+  solicitud en la misma decisión: crea un perfil, como crear, y no es una emergencia.
   **Bloqueado para el supervisado:** cargar credenciales de proveedor (403
   `SUPERVISED_CANNOT_MANAGE_CREDENTIALS`): un secreto no espera en una cola.
 
@@ -88,6 +90,14 @@ gestión de personas ([15](./15-gestion-de-usuarios.md)).
 - **Defensa en profundidad:** la RLS de `platform_change_requests` (0092) deja leer a cualquier
   superadmin, pedir sólo a nombre propio y decidir sólo a un pleno (`is_platform_full_superadmin()`); un
   CHECK impide que la decida quien la pidió.
+- **Solicitudes con fecha y contexto (2026-12-11, CAMP-128..131):** una solicitud de más de 7 días no
+  se aprueba (409 `CHANGE_REQUEST_EXPIRED`); las pendientes de quien pierde el acceso de superadmin o
+  queda suspendido se cancelan solas (0113, triggers); «quitar el apagado de emergencia» guarda cuál
+  estaba activo y no borra uno nuevo (409 `KILL_SWITCH_CHANGED`). El resumen nombra la cuenta (correo y
+  rol) y el nodo, y el motivo del solicitante va aparte, tras «· Motivo del solicitante:».
+- **Soporte sobre cuentas de plataforma:** resetear 2FA, forzar clave, cerrar sesiones, desbloquear,
+  liberar el puesto o cerrar una sesión de alguien con rol de plataforma no se hace desde las rutas de
+  soporte de un nodo (403 `PlatformRoleManagedElsewhereError`): se gestiona desde Superadmins.
 
 ## 4. Auditoría de lo que hace la plataforma
 

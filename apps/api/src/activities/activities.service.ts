@@ -80,7 +80,11 @@ export interface ActivityPrebookOutcome {
 
 export interface ActivityBookOutcome {
   reservationId: string;
-  status: 'SUCCESS' | 'PROCESSING';
+  /**
+   * `UNKNOWN`: Despegar contestó sin un estado que conozcamos. No es un rechazo —puede haber
+   * reservado—: queda como orden pendiente, igual que en hoteles, hasta verificarla.
+   */
+  status: 'SUCCESS' | 'PROCESSING' | 'UNKNOWN';
   pnr?: string;
   /** `false`: la reserva está hecha en Despegar pero no quedó como orden (quedó el rastro). */
   recorded: boolean;

@@ -13,6 +13,7 @@ import { currentContext } from '../request-context/request-context.js';
 import {
   CurrentSessionRevokeError,
   MfaAccountLockedError,
+  EmailVerificationExpiredError,
   MfaChallengeExpiredError,
   MfaCodeInvalidError,
   PasswordResetRequiredError,
@@ -286,7 +287,7 @@ export class AuthService {
     try {
       userId = await this.jwt.verifyEmailToken(token);
     } catch {
-      throw new UnauthorizedException('invalid or expired verification token');
+      throw new EmailVerificationExpiredError();
     }
     await this.db.db
       .updateTable('users')
@@ -339,8 +340,11 @@ export class AuthService {
       .where('email', '=', dto.email)
       .executeTakeFirst();
 
-    // Lockout: si la cuenta está bloqueada, ni siquiera verificamos el password.
+    // Lockout: con la cuenta bloqueada la contraseña no cuenta, pero se compara igual contra el
+    // hash de relleno. Respondiendo al instante, el tiempo decía «esta cuenta existe y está
+    // bloqueada» frente a los ~250 ms de una que no existe.
     if (user?.locked_until && user.locked_until.getTime() > Date.now()) {
+      await this.password.verify(dto.password, await this.getDummyHash());
       await this.audit.emit({
         eventType: 'auth.login.blocked',
         actorUserId: user.id,

@@ -18,6 +18,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { RequireRecentMfa } from '../auth/decorators/require-recent-mfa.decorator.js';
 import { assertRecentMfa } from '../auth/recent-mfa.js';
+import { invalidatePendingResetTokens } from '../auth/password-reset.service.js';
 import { SessionService } from '../auth/session.service.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, MembershipStatus, Role } from '../database/database.types.js';
@@ -152,13 +153,13 @@ export class AdminController implements OnModuleInit {
   onModuleInit(): void {
     this.supervision.register(USER_STATUS_CHANGE_KIND, {
       schema: SetUserStatusSchema,
-      summary: (body) =>
-        `Usuarios: ${body.status === 'suspended' ? 'suspender' : 'reactivar'} la cuenta ${body.userId}`,
+      summary: async (body, actor) =>
+        `Usuarios: ${body.status === 'suspended' ? 'suspender' : 'reactivar'} la cuenta ${await this.supervision.describeUser(actor, body.userId)}`,
       execute: (actor, body) => this.setUserStatus(actor, body),
     });
     this.supervision.register(TENANT_CHANGE_KINDS.update, {
       schema: UpdateTenantInput,
-      summary: (i) =>
+      summary: async (i, actor) =>
         `Red: ${[
           i.body.status === undefined
             ? null
@@ -173,12 +174,13 @@ export class AdminController implements OnModuleInit {
               : 'quitar la marca de sucursal',
         ]
           .filter((x) => x !== null)
-          .join(', ')} el nodo ${i.tenantId}${i.body.reason ? ` — ${i.body.reason}` : ''}`,
+          .join(', ')} el nodo ${await this.supervision.describeTenant(actor, i.tenantId)}`,
       execute: (actor, i) => this.updateTenant(actor, i.tenantId, i.body),
     });
     this.supervision.register(TENANT_CHANGE_KINDS.move, {
       schema: MoveTenantInput,
-      summary: (i) => `Red: mover el nodo ${i.tenantId} bajo ${i.body.parentTenantId}`,
+      summary: async (i, actor) =>
+        `Red: mover el nodo ${await this.supervision.describeTenant(actor, i.tenantId)} bajo ${await this.supervision.describeTenant(actor, i.body.parentTenantId)}`,
       execute: (actor, i) => this.moveTenant(actor, i.tenantId, i.body),
     });
   }
@@ -214,6 +216,10 @@ export class AdminController implements OnModuleInit {
     // al rol que se le quiere dar (para no conceder más autoridad de la propia).
     this.assertOutranks(actorRole, current.role);
     this.assertOutranks(actorRole, body.role);
+    await this.network.assertNodeRoleAllowed(userId, body.tenantId, body.role);
+    if (isAdminRole(current.role) || isAdminRole(body.role)) {
+      await this.supervision.assertMayManageAdmins(userId);
+    }
 
     // Degradar al último admin dejaría el nodo sin quien lo administre.
     if (isAdminRole(current.role) && !isAdminRole(body.role)) {
@@ -464,6 +470,7 @@ export class AdminController implements OnModuleInit {
     if (isPlatformRole(target.role)) throw new PlatformRoleManagedElsewhereError();
 
     this.assertOutranks(actorRole, target.role);
+    if (isAdminRole(target.role)) await this.supervision.assertMayManageAdmins(userId);
 
     // No dejar el nodo sin ningún admin activo: quedaría inadministrable salvo por soporte.
     if (body.status === 'suspended' && isAdminRole(target.role)) {
@@ -568,6 +575,7 @@ export class AdminController implements OnModuleInit {
     this.assertRemovable(actorRole, target.role);
 
     if (isAdminRole(target.role)) {
+      await this.supervision.assertMayManageAdmins(userId);
       // Un admin suspendido ya no cuenta entre los activos: quitarlo no le deja menos al nodo.
       if (target.status === 'active') {
         await this.assertNotLastAdmin(userId, body.tenantId, body.userId, 'quitarlo');
@@ -632,8 +640,9 @@ export class AdminController implements OnModuleInit {
    * Sólo superadmin: `users` es cross-tenant, así que un admin de red no debe poder
    * desactivar una identidad que quizá también opera en otra red.
    *
-   * Suspender cierra TODAS sus sesiones y revoca todas las invitaciones pendientes que emitió, en la
-   * misma transacción que el cambio y su evento. 404 si la cuenta no existe (antes respondía como si
+   * Suspender cierra TODAS sus sesiones, deja sin efecto sus enlaces para restablecer la contraseña
+   * y revoca todas las invitaciones pendientes que emitió, en la misma transacción que el cambio y
+   * su evento. 404 si la cuenta no existe (antes respondía como si
    * la hubiera suspendido y dejaba el evento); 409 si es el último superadmin activo.
    *
    * El estado anterior se lee con la fila tomada: después del commit, si de verdad cambió, la persona
@@ -683,6 +692,9 @@ export class AdminController implements OnModuleInit {
             'user_suspended',
             trx,
           );
+          // Un enlace para restablecer emitido antes seguiría sirviendo al reactivarla: quien lo
+          // tenga en el buzón entraría sin que nadie le haya enviado uno nuevo.
+          await invalidatePendingResetTokens(trx, body.userId);
           const revoked = await this.invitations.revokeOrphaned(trx, {
             inviterUserId: body.userId,
             actorUserId: actor,

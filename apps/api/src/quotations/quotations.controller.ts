@@ -10,6 +10,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { DatabaseService } from '../database/database.service.js';
@@ -22,6 +23,8 @@ import { BrandingService } from '../branding/branding.service.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import {
   CreateQuotationSchema,
+  ListLimitQuerySchema,
+  type ListLimitQuery,
   QuotationStatusSchema,
   UpdateQuotationCustomerSchema,
 } from './dto.js';
@@ -29,6 +32,8 @@ import { QuotationsService, type CreateQuotationDto } from './quotations.service
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { SalesOperation } from '../auth/decorators/sales-operation.decorator.js';
 import { SELLING_ROLES } from '../auth/roles.js';
+import { SellerRateLimit } from '../throttler/seller-rate-limit.guard.js';
+import { assertQuotationSendable } from './quotation-status.js';
 
 @Roles(...SELLING_ROLES)
 @Controller('quotations')
@@ -45,6 +50,10 @@ export class QuotationsController {
   @SalesOperation()
   @Post(':id/send-email')
   @HttpCode(200)
+  // Cada envío es un correo real desde el email de la agencia: sin tope, un vendedor (o un script
+  // con su sesión) quemaba la reputación del remitente. Por vendedor y no por IP: el panel llama
+  // desde su servidor y todos llegan con la misma IP.
+  @SellerRateLimit({ bucket: 'quotations-send-email', limit: 10, ttlMs: 60_000 })
   async sendEmail(
     @CurrentUser() userId: string | undefined,
     @Param('id') id: string,
@@ -53,6 +62,7 @@ export class QuotationsController {
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.quotations.findById(tenantId, id);
     if (!row) throw new NotFoundException();
+    assertQuotationSendable(row);
     if (!row.customer_email) {
       throw new BadRequestException('La cotización no tiene email de cliente. Guárdalo primero.');
     }
@@ -74,6 +84,11 @@ export class QuotationsController {
       html: mail.html,
       text: mail.text,
     });
+    // Enviada al cliente es «enviada»: sin esto todo quedaba en borrador y los filtros «Enviadas»,
+    // «Aceptadas» y «Rechazadas» de Cotizaciones guardadas nunca mostraban nada.
+    if (sent && row.status === 'draft') {
+      await this.quotations.updateStatus(tenantId, id, 'sent');
+    }
     return { sent, to: row.customer_email };
   }
 
@@ -90,11 +105,14 @@ export class QuotationsController {
   }
 
   @Get()
-  async list(@CurrentUser() userId: string | undefined) {
+  async list(
+    @CurrentUser() userId: string | undefined,
+    @Query(new ZodValidationPipe(ListLimitQuerySchema)) query: ListLimitQuery = { limit: 100 },
+  ) {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
-    const rows = await this.quotations.findAll(tenantId);
-    return { quotations: rows.map((r) => this.serialize(r)) };
+    const { rows, hasMore } = await this.quotations.findAll(tenantId, query.limit);
+    return { quotations: rows.map((r) => this.serialize(r)), hasMore };
   }
 
   @Get(':id')

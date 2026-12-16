@@ -58,14 +58,13 @@ function ResetForm() {
       >
         <div className="space-y-4">
           <FormSuccess message="Listo. Por seguridad cerramos todas las sesiones abiertas en otros dispositivos." />
-          <Link href="/login">
-            <Button
-              size="lg"
-              className="w-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] font-medium"
-            >
-              Iniciar sesión
-            </Button>
-          </Link>
+          <Button
+            asChild
+            size="lg"
+            className="w-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] font-medium"
+          >
+            <Link href="/login">Iniciar sesión</Link>
+          </Button>
         </div>
       </AuthShell>
     );
@@ -87,6 +86,7 @@ function ResetForm() {
             required
             autoFocus
             minLength={12}
+            maxLength={128}
             autoComplete="new-password"
             className="h-10 border-[var(--color-border)] bg-[var(--color-bg)] focus-visible:ring-[var(--color-primary)]/20 focus-visible:border-[var(--color-primary)] rounded-lg"
           />
@@ -102,6 +102,7 @@ function ResetForm() {
             type="password"
             required
             minLength={12}
+            maxLength={128}
             autoComplete="new-password"
             className="h-10 border-[var(--color-border)] bg-[var(--color-bg)] focus-visible:ring-[var(--color-primary)]/20 focus-visible:border-[var(--color-primary)] rounded-lg"
           />

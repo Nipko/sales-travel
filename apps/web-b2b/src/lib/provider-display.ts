@@ -1,4 +1,4 @@
-import { BedDouble, Compass, Cpu, Globe, Plane, type LucideIcon } from 'lucide-react';
+import { BedDouble, Compass, Cpu, Globe, Network, Plane, type LucideIcon } from 'lucide-react';
 
 /**
  * Cómo se PRESENTA cada proveedor: su nombre legible, su vertical y el color de su pastilla.
@@ -29,6 +29,14 @@ export const PROVIDER_METADATA: Readonly<Record<string, ProviderMeta>> = {
       'Conexión directa vía Bargain Finder Max REST/SOAP API. Permite búsqueda multifuente, retarificación y gestión de PNR en tiempo real.',
     icon: Compass,
     badgeClass: 'bg-red-50 text-red-700 border-red-200',
+  },
+  travelport: {
+    name: 'Travelport',
+    vertical: 'Vuelos (Galileo / Worldspan / Apollo)',
+    description:
+      'Conexión a Travelport TripServices (JSON Air v11): tarifas ATPCO y privadas de la oficina (PCC) de la agencia, con reserva, emisión y anulación GDS.',
+    icon: Network,
+    badgeClass: 'bg-sky-50 text-sky-700 border-sky-200',
   },
   'latam-ndc': {
     name: 'LATAM NDC',

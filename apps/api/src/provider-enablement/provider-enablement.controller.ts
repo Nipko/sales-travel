@@ -37,6 +37,7 @@ import {
   type PlatformProviderView,
   type TenantProvidersView,
 } from './provider-enablement.service.js';
+import { KillSwitchNoticeService } from './kill-switch-notice.service.js';
 import { ProviderHealthService, type ProviderHealthView } from './provider-health.service.js';
 
 /**
@@ -53,7 +54,13 @@ export const PROVIDER_CHANGE_KINDS = {
 } as const;
 
 const ClearKillSwitchInput = z
-  .object({ code: ProviderCodeParamSchema, dto: ClearKillSwitchSchema })
+  .object({
+    code: ProviderCodeParamSchema,
+    dto: ClearKillSwitchSchema,
+    // El apagado que había al pedirlo (`setAt`, o `null` si no había): al aprobar se levanta ése y
+    // no otro que alguien puso después. Opcional sólo por las solicitudes guardadas antes de esto.
+    activeSetAt: z.string().datetime().nullable().optional(),
+  })
   .strict();
 const SetGlobalInput = z
   .object({ code: ProviderCodeParamSchema, dto: SetProviderEnablementSchema })
@@ -95,14 +102,19 @@ export class ProviderEnablementController implements OnModuleInit {
     private readonly network: NetworkService,
     private readonly health: ProviderHealthService,
     private readonly supervision: SupervisionService,
+    private readonly killSwitchNotice: KillSwitchNoticeService,
   ) {}
 
   onModuleInit(): void {
     const k = PROVIDER_CHANGE_KINDS;
     this.supervision.register(k.clearKillSwitch, {
       schema: ClearKillSwitchInput,
-      summary: (i) => `Proveedores: levantar el apagado de emergencia de ${i.code}`,
-      execute: (actor, i) => this.health.clearKillSwitch(actor, i.code, i.dto.reason ?? null),
+      summary: (i) =>
+        `Proveedores: levantar el apagado de emergencia de ${i.code}${
+          i.activeSetAt ? ` (el puesto el ${i.activeSetAt})` : ''
+        }`,
+      execute: (actor, i) =>
+        this.health.clearKillSwitch(actor, i.code, i.dto.reason ?? null, i.activeSetAt),
     });
     this.supervision.register(k.setGlobal, {
       schema: SetGlobalInput,
@@ -120,7 +132,8 @@ export class ProviderEnablementController implements OnModuleInit {
     });
     this.supervision.register(k.setTenant, {
       schema: SetTenantInput,
-      summary: (i) => `Proveedores: ${onOff(i.dto.enabled)} ${i.code} en el nodo ${i.tenantId}`,
+      summary: async (i, actor) =>
+        `Proveedores: ${onOff(i.dto.enabled)} ${i.code} en el nodo ${await this.supervision.describeTenant(actor, i.tenantId)}`,
       execute: (actor, i) =>
         this.enablement.setTenant(actor, i.code, i.tenantId, {
           enabled: i.dto.enabled,
@@ -129,7 +142,8 @@ export class ProviderEnablementController implements OnModuleInit {
     });
     this.supervision.register(k.clearTenant, {
       schema: ClearTenantInput,
-      summary: (i) => `Proveedores: quitar el ajuste de ${i.code} en el nodo ${i.tenantId}`,
+      summary: async (i, actor) =>
+        `Proveedores: quitar el ajuste de ${i.code} en el nodo ${await this.supervision.describeTenant(actor, i.tenantId)}`,
       execute: (actor, i) => this.enablement.clearTenant(actor, i.code, i.tenantId),
     });
   }
@@ -155,7 +169,18 @@ export class ProviderEnablementController implements OnModuleInit {
     @Body(new ZodValidationPipe(SetKillSwitchSchema)) dto: SetKillSwitchDto,
   ): Promise<ProviderHealthView> {
     const actor = await this.assertSuperadmin(userId);
-    return this.health.setKillSwitch(actor, code, dto);
+    const view = await this.health.setKillSwitch(actor, code, dto);
+    // Sin puerta a propósito (QA-M-08): es un freno de emergencia. Si lo apagó un supervisado, los
+    // plenos se enteran en el momento; volver a prenderlo sí pasa por su aprobación.
+    if ((await this.supervision.standing(actor)) === 'supervised') {
+      this.killSwitchNotice.notify({
+        actorUserId: actor,
+        providerCode: code,
+        level: dto.level,
+        reason: dto.reason,
+      });
+    }
+    return view;
   }
 
   /** Levanta el apagado del panel. El de la variable PROVIDERS_DISABLED se quita desplegando (409). */
@@ -167,7 +192,12 @@ export class ProviderEnablementController implements OnModuleInit {
     @Body(new ZodValidationPipe(ClearKillSwitchSchema)) dto: ClearKillSwitchDto,
   ): Promise<ProviderHealthView> {
     const actor = await this.assertSuperadmin(userId);
-    await this.supervision.gate(actor, PROVIDER_CHANGE_KINDS.clearKillSwitch, { code, dto });
+    const activeSetAt = await this.health.activeKillSwitchSetAt(code);
+    await this.supervision.gate(actor, PROVIDER_CHANGE_KINDS.clearKillSwitch, {
+      code,
+      dto,
+      activeSetAt,
+    });
     return this.health.clearKillSwitch(actor, code, dto.reason ?? null);
   }
 

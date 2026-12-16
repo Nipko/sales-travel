@@ -1,0 +1,277 @@
+{
+  "ReservationResponse": {
+    "@type": "ReservationResponse",
+    "Reservation": {
+      "@type": "Reservation",
+      "Offer": [
+        {
+          "@type": "Offer",
+          "id": "offer_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "63d624d8-e1fd-4ebc-94d3-e8d269a97c78"
+          },
+          "ContentSource": "GDS",
+          "Product": [
+            {
+              "@type": "ProductAir",
+              "id": "product_1",
+              "FlightSegment": [
+                {
+                  "@type": "FlightSegment",
+                  "id": "FlightSegment_01",
+                  "sequence": 1,
+                  "Flight": {
+                    "@type": "FlightDetail",
+                    "duration": "PT5H",
+                    "carrier": "UA",
+                    "number": "2424",
+                    "id": "Flight_01",
+                    "Departure": {
+                      "@type": "Departure",
+                      "location": "DEN",
+                      "date": "2026-01-01",
+                      "time": "10:15:00"
+                    },
+                    "Arrival": {
+                      "@type": "Arrival",
+                      "location": "ATL",
+                      "date": "2026-01-01",
+                      "time": "15:15:00"
+                    },
+                    "AvailabilitySourceCode": "Q"
+                  }
+                }
+              ],
+              "PassengerFlight": [
+                {
+                  "@type": "PassengerFlight",
+                  "passengerQuantity": 1,
+                  "passengerTypeCode": "ADT",
+                  "FlightProduct": [
+                    {
+                      "@type": "FlightProduct",
+                      "segmentSequence": [1],
+                      "classOfService": "Z",
+                      "cabin": "First"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "Price": {
+            "@type": "PriceDetail",
+            "id": "PriceDetail_1",
+            "CurrencyCode": {
+              "value": "AUD"
+            },
+            "Base": 662,
+            "TotalTaxes": 73.2,
+            "TotalFees": 0,
+            "TotalPrice": 735.2,
+            "PriceBreakdown": [
+              {
+                "@type": "PriceBreakdownAir",
+                "quantity": 1,
+                "requestedPassengerType": "ADT",
+                "Amount": {
+                  "@type": "Amount",
+                  "currencySource": "Charged",
+                  "approximateInd": true,
+                  "CurrencyCode": {
+                    "decimalPlace": 2,
+                    "value": "AUD"
+                  },
+                  "Base": 662,
+                  "Taxes": {
+                    "@type": "TaxesDetail",
+                    "TotalTaxes": 73.2,
+                    "Tax": [
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "AY",
+                        "value": 8.6
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "US",
+                        "value": 49.7
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "XF",
+                        "value": 6.9
+                      },
+                      {
+                        "currencyCode": "AUD",
+                        "taxCode": "ZP",
+                        "value": 8
+                      }
+                    ]
+                  },
+                  "Total": 735.2
+                },
+                "FiledAmount": {
+                  "currencyCode": "USD",
+                  "decimalPlace": 2,
+                  "value": 430.87
+                }
+              }
+            ]
+          },
+          "TermsAndConditionsFull": [
+            {
+              "@type": "TermsAndConditionsFullAir",
+              "Identifier": {
+                "authority": "Travelport",
+                "value": "8732e693-f2b1-47a7-8989-d572fb795c46"
+              }
+            },
+            {
+              "@type": "TermsAndConditionsFullAir",
+              "ExpiryDate": "2025-12-02T23:59:00Z",
+              "PaymentTimeLimit": "2025-12-02T23:59:00Z"
+            }
+          ]
+        }
+      ],
+      "Traveler": [
+        {
+          "@type": "Traveler",
+          "birthDate": "1986-11-11",
+          "gender": "Male",
+          "passengerTypeCode": "ADT",
+          "id": "travelerRefId_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "7087a667-0443-495a-b993-5652d6acbb48"
+          },
+          "PersonName": {
+            "@type": "PersonName",
+            "Given": "TESTFIRST",
+            "Surname": "TESTLAST"
+          },
+          "Telephone": [
+            {
+              "@type": "TelephoneDetail",
+              "countryAccessCode": "1",
+              "phoneNumber": "123456789",
+              "id": "telephone_1",
+              "cityCode": "ORD",
+              "role": "Home"
+            }
+          ],
+          "Email": [
+            {
+              "emailType": "TO",
+              "value": "TravelerOne@gmail.com"
+            }
+          ],
+          "TravelDocument": [
+            {
+              "@type": "TravelDocumentDetail",
+              "docNumber": "A123123",
+              "docType": "Passport",
+              "expireDate": "2035-12-01",
+              "issueCountry": "US",
+              "birthDate": "1986-11-11",
+              "Gender": "Male",
+              "PersonName": {
+                "@type": "PersonName",
+                "Given": "TESTFIRST",
+                "Surname": "TESTLAST"
+              }
+            }
+          ]
+        }
+      ],
+      "Receipt": [
+        {
+          "@type": "ReceiptConfirmation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "bb9c3344-8ca8-4bc8-aea9-99d129d0579e"
+          },
+          "Confirmation": {
+            "@type": "ConfirmationHold",
+            "OfferStatus": {
+              "@type": "OfferStatusAir",
+              "StatusAir": [
+                {
+                  "flightRefs": ["Flight_01"],
+                  "code": "HK",
+                  "value": "Confirmed"
+                }
+              ]
+            },
+            "Locator": {
+              "source": "1G",
+              "creationDate": "2025-12-01",
+              "value": "DVYN6N"
+            }
+          }
+        },
+        {
+          "@type": "ReceiptConfirmation",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "f67c549c-3d6e-4a03-a7a6-fed5de88a665"
+          },
+          "Confirmation": {
+            "@type": "ConfirmationHold",
+            "Locator": {
+              "source": "UA",
+              "value": "PZJN75"
+            }
+          }
+        }
+      ],
+      "SpecialService": [
+        {
+          "@type": "SpecialService",
+          "id": "SpecialService_1",
+          "Identifier": {
+            "authority": "Travelport",
+            "value": "7bd49e3c-9f38-4b4e-bc01-77c3e05b0834"
+          },
+          "AppliesTo": {
+            "@type": "AppliesToOfferProductSegment",
+            "OfferIdentifier": {
+              "offerRef": "offer_1"
+            },
+            "ProductIdentifier": {
+              "productRef": "product_1"
+            },
+            "SegmentSequenceList": [1]
+          },
+          "Status": {
+            "value": "Confirmed"
+          },
+          "TravelerIdentifier": {
+            "TravelerRef": "travelerRefId_1",
+            "Identifier": {
+              "authority": "Travelport",
+              "value": "7087a667-0443-495a-b993-5652d6acbb48"
+            }
+          },
+          "Quantity": 1,
+          "FreeText": "UA/FIRSTORBUS",
+          "SSRCode": "BFFF"
+        }
+      ],
+      "ReservationDisplaySequence": {
+        "@type": "ReservationDisplaySequence",
+        "DisplaySequence": [
+          {
+            "@type": "DisplaySequence",
+            "displaySequence": 1,
+            "OfferRef": "offer_1",
+            "ProductRef": "product_1",
+            "Sequence": 1
+          }
+        ]
+      }
+    }
+  }
+}

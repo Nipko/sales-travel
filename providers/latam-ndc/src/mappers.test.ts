@@ -17,6 +17,7 @@ import { mapOrderCreateResponse } from './ordercreate/response.mapper';
 import { mapOrderCancelResponse, mapOrderRetrieveResponse } from './ordermanage/response.mappers';
 
 const TENANT = '00000000-0000-4000-8000-000000000001';
+const CANCEL_PATH = '/ndc/v192/order/cancel/bnpl';
 const fixture = (name: string): unknown =>
   parseLatamXml(readFileSync(join(__dirname, '__fixtures__', name), 'utf8'));
 const xml = (body: string): unknown =>
@@ -392,6 +393,38 @@ describe('OrderRetrieve', () => {
     expect(view.documents?.[0]?.status).toBe('VOIDED');
   });
 
+  it('H-09: una reserva sin pago cancelada vuelve CLOSED sin tiquetes y se lee cancelada', () => {
+    // Forma de la lectura del sandbox tras /order/cancel/bnpl (2026-11-26): sin aviso, sin
+    // TicketDocInfo y sin plazo de pago.
+    const view = mapOrderRetrieveResponse(
+      xml(`<IATA_OrderViewRS><Response>
+      <Order>
+        <BookingRef><BookingEntity/><BookingID>TOTCAJ</BookingID></BookingRef>
+        <OrderID>LA0350308IEYA</OrderID>
+        <OrderItem><OrderItemID>FLIGHT_X</OrderItemID></OrderItem>
+        <OwnerCode>LA</OwnerCode>
+        <StatusCode>CLOSED</StatusCode>
+        <TotalPrice><TotalAmount CurCode="BRL">588.70</TotalAmount></TotalPrice>
+      </Order>
+    </Response></IATA_OrderViewRS>`),
+    );
+    expect(view.status).toBe('cancelled');
+    expect(view.documents).toEqual([]);
+  });
+
+  it('H-09: un EMD solo no cuenta como emitida', () => {
+    const view = mapOrderRetrieveResponse(
+      xml(`<IATA_OrderViewRS><Response>
+      <Order><OrderID>LA0000004MNOP</OrderID><StatusCode>CLOSED</StatusCode></Order>
+      <TicketDocInfo><Ticket>
+        <Coupon><CouponStatusCode>OK</CouponStatusCode></Coupon>
+        <TicketDocTypeCode>EMD</TicketDocTypeCode><TicketNumber>0459990000009</TicketNumber>
+      </Ticket></TicketDocInfo>
+    </Response></IATA_OrderViewRS>`),
+    );
+    expect(view.status).toBe('cancelled');
+  });
+
   it('«Order Id not found» es found:false; cualquier otro error se lanza', () => {
     const notFound = mapOrderRetrieveResponse(
       xml(
@@ -411,8 +444,18 @@ describe('OrderRetrieve', () => {
 
 describe('Pago (OrderChange)', () => {
   it('CLOSED → ticketed: nunca el código crudo de LATAM', () => {
-    const r = mapOrderChangePaymentResponse(xml(PAID));
+    const r = mapOrderChangePaymentResponse(xml(PAID), 200);
     expect(r).toMatchObject({ success: true, status: 'ticketed', orderId: 'LA0000001ABCD' });
+  });
+
+  it('H-09: CLOSED tras nuestro pago es ticketed aunque el tiquete todavía no venga', () => {
+    const r = mapOrderChangePaymentResponse(
+      xml(`<IATA_OrderViewRS><Response>
+      <Order><OrderID>LA0000005QRST</OrderID><StatusCode>CLOSED</StatusCode></Order>
+    </Response></IATA_OrderViewRS>`),
+      200,
+    );
+    expect(r).toMatchObject({ success: true, status: 'ticketed' });
   });
 
   it('FROZEN es un pago rechazado', () => {
@@ -420,6 +463,7 @@ describe('Pago (OrderChange)', () => {
       xml(
         '<IATA_OrderViewRS><Response><Order><OrderID>LA4</OrderID><StatusCode>FROZEN</StatusCode></Order></Response></IATA_OrderViewRS>',
       ),
+      200,
     );
     expect(r.success).toBe(false);
     expect(r.error).toMatch(/rechazó el pago/);
@@ -433,6 +477,8 @@ describe('Cancelación', () => {
       <OrderCancelProcessing><MarketingMessage><Desc><DescText>VOID completed successfully</DescText></Desc></MarketingMessage></OrderCancelProcessing>
       <OrderRefID>LA0000003IJKL</OrderRefID>
     </Response></IATA_OrderCancelRS>`),
+      200,
+      CANCEL_PATH,
     );
     expect(r).toEqual({ success: true, warnings: [] });
   });
@@ -445,6 +491,8 @@ describe('Cancelación', () => {
         <PaymentInfo><Amount CurCode="COP">1250000.00</Amount><PaymentStatusCode>REFUNDED</PaymentStatusCode></PaymentInfo>
       </TicketDocInfo>
     </Response></IATA_OrderCancelRS>`),
+      200,
+      CANCEL_PATH,
     );
     expect(r).toEqual({
       success: true,
@@ -458,6 +506,8 @@ describe('Cancelación', () => {
       xml(
         '<IATA_OrderCancelRS><Error><Code>409107014</Code><DescText>Use OrderRetrieve</DescText></Error></IATA_OrderCancelRS>',
       ),
+      409,
+      CANCEL_PATH,
     );
     expect(r.success).toBe(false);
     expect(r.error).toContain('409107014');
@@ -471,6 +521,7 @@ describe('OrderCreate', () => {
       <Error><Code>400112028</Code><DescText>Missing passenger gender</DescText></Error>
       <Error><Code>400112093</Code><DescText>Missing EmailAddress</DescText></Error>
     </IATA_OrderViewRS>`),
+      400,
     );
     expect(r.outcome).toBe('FAILED');
     expect(r.issues.map((i) => i.type)).toEqual(['400112028', '400112093']);
@@ -482,6 +533,7 @@ describe('OrderCreate', () => {
       <Order><OrderID>LA0000002EFGH</OrderID><StatusCode>OPENED</StatusCode></Order>
       <Warning><Code>70K</Code><DescText>A reprice has occurred. The new price is: 3650000.0</DescText></Warning>
     </Response></IATA_OrderViewRS>`),
+      200,
     );
     expect(r.outcome).toBe('CONFIRMED');
     expect(r.issues).toEqual([expect.objectContaining({ severity: 'WARNING', type: 'REPRICE' })]);

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   ForbiddenException,
@@ -76,10 +77,10 @@ export class CrmTasksController {
 
     const superadmin = await this.network.isSuperadmin(userId);
     if (!superadmin && !(await this.network.canManageTenant(userId, tenantId))) {
-      throw new ForbiddenException('not authorized to manage this tenant');
+      throw new ForbiddenException('No administras este nodo.');
     }
     if (body.fromUserId === body.toUserId) {
-      throw new ForbiddenException('el origen y el destino son el mismo usuario');
+      throw new BadRequestException('El origen y el destino son la misma persona.');
     }
 
     return this.tasks.reassignPortfolio(tenantId, body.fromUserId, body.toUserId);

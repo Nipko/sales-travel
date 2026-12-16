@@ -1,12 +1,22 @@
 'use client';
 
-import { ArrowLeft, Check, Copy, FileDown, Loader2, MessageCircle, Printer } from 'lucide-react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  FileDown,
+  Loader2,
+  MessageCircle,
+  Printer,
+  RotateCcw,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { Button } from '../../../../components/ui/button';
 import { cn } from '../../../../lib/cn';
 import { updatePackageAction } from '../actions';
+import { canTransition, reopenPatch } from './package-status';
 
 const STATUS_LABEL: Record<string, string> = {
   draft: 'Borrador',
@@ -19,11 +29,14 @@ const STATUS_LABEL: Record<string, string> = {
 export function QuoteActions({
   packageId,
   status,
+  shownStatus,
   showBreakdown,
   whatsappText,
 }: {
   packageId: string;
   status: string;
+  /** El estado a mostrar (vencida incluida); decide qué transiciones se ofrecen. */
+  shownStatus: string;
   showBreakdown: boolean;
   whatsappText: string;
 }) {
@@ -43,7 +56,7 @@ export function QuoteActions({
 
   function sendWhatsapp() {
     window.open(`https://wa.me/?text=${encodeURIComponent(whatsappText)}`, '_blank', 'noopener');
-    if (status === 'draft') patch({ status: 'sent' });
+    if (status === 'draft' && canTransition(shownStatus, 'sent')) patch({ status: 'sent' });
   }
 
   async function copy() {
@@ -68,16 +81,27 @@ export function QuoteActions({
           <span
             className={cn(
               'rounded-full px-2.5 py-1 text-xs font-medium',
-              status === 'accepted'
+              shownStatus === 'accepted'
                 ? 'bg-[var(--color-success)]/15 text-[var(--color-success)]'
-                : status === 'sent'
+                : shownStatus === 'sent'
                   ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
                   : 'bg-[var(--color-surface-muted)] text-[var(--color-fg-muted)]',
             )}
           >
-            {STATUS_LABEL[status] ?? status}
+            {STATUS_LABEL[shownStatus] ?? shownStatus}
           </span>
-          {status !== 'accepted' ? (
+          {canTransition(shownStatus, 'draft') ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={pending}
+              onClick={() => patch(reopenPatch(shownStatus, Date.now()))}
+            >
+              <RotateCcw /> Volver a borrador
+            </Button>
+          ) : null}
+          {canTransition(shownStatus, 'accepted') ? (
             <Button
               type="button"
               variant="secondary"

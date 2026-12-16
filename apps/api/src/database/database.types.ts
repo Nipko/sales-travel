@@ -469,7 +469,14 @@ export interface HotelRoomContentFetchTable {
   fetched_at: Generated<Timestamp>;
 }
 
-export type QuotationStatus = 'draft' | 'sent' | 'accepted' | 'expired' | 'cancelled';
+export type QuotationStatus =
+  | 'draft'
+  | 'sent'
+  | 'accepted'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled'
+  | 'booked';
 export type OrderStatus = 'pending' | 'confirmed' | 'ticketed' | 'cancelled' | 'failed';
 
 export interface QuotationsTable {
@@ -659,6 +666,11 @@ export interface FlightOrderTrackingTable {
   /** 0085: lo mismo para el aviso de 2 h. */
   deadline_alert_2h_failures: Generated<number>;
   last_read_at: Timestamp | null;
+  /**
+   * 0105: cuándo el barrido tomó por última vez la relectura de conciliación (plazo vencido, salida
+   * pasada o creación atascada). Candado y ritmo; NULL: nunca.
+   */
+  lifecycle_checked_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   updated_at: Generated<Timestamp>;
 }
@@ -1007,6 +1019,10 @@ export interface TenantBookingPermissionsTable {
 export interface MarkupRulesTable {
   id: Generated<string>;
   tenant_id: string;
+  /** Nodo que configuró la regla, ancestro-o-igual de `tenant_id` (0111). */
+  owner_tenant_id: string;
+  /** Moneda del monto de una regla `fixed`; NULL en `percentage` (0111). */
+  currency: string | null;
   vertical: string;
   rule_type: string;
   value_minor: number;

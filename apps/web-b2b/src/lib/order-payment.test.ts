@@ -163,6 +163,12 @@ describe('respuestas del API', () => {
     });
   });
 
+  it('el texto técnico de LATAM no llega al vendedor', () => {
+    expect(
+      paymentLinkOutcomeOf(200, { success: false, error: 'LATAM error 400: Invalid payer email' }),
+    ).toEqual({ ok: false, message: PAYMENT_MESSAGES.sendFailed });
+  });
+
   it('403 y 409 llegan con su texto', () => {
     const habilitar = 'La forma de pago payment_link no está habilitada para tu red.';
     expect(paymentLinkOutcomeOf(403, { statusCode: 403, message: habilitar })).toEqual({

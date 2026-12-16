@@ -1,10 +1,13 @@
 import {
+  BadRequestException,
+  ConflictException,
   ExceptionFilter,
   Catch,
   ArgumentsHost,
   HttpException,
   HttpStatus,
   Logger,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { tenantHierarchyHttpError } from './database/tenant-hierarchy-errors.js';
@@ -34,6 +37,98 @@ function machineReason(
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** SQLSTATE de Postgres para un texto que no se puede convertir al tipo pedido (p. ej. `uuid`). */
+const PG_INVALID_TEXT_REPRESENTATION = '22P02';
+
+/**
+ * Un id de ruta mal formado (`/orders/abc`) que llegó hasta la base: Postgres lo rechaza con 22P02 al
+ * convertirlo a `uuid`. Es un error del cliente, no nuestro: 400 `INVALID_ID` (docs/qa/01 QA-H-01).
+ * Antes salía como 500 «error inesperado» en ~16 rutas.
+ *
+ * Sólo si la ruta trae un parámetro que NO es UUID: un 22P02 con todos los parámetros bien formados
+ * es un bug del servidor y sigue siendo 500, para que no se esconda.
+ */
+function malformedIdHttpError(exception: unknown, request: Request): HttpException | undefined {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  if ((exception as { code?: unknown }).code !== PG_INVALID_TEXT_REPRESENTATION) return undefined;
+  // También la query: `?tenantId=abc` llegaba igual a la base (QA-H-36).
+  const values = [
+    ...Object.values((request.params ?? {}) as Record<string, unknown>),
+    ...Object.values((request.query ?? {}) as Record<string, unknown>),
+  ];
+  if (!values.some((v) => typeof v === 'string' && !UUID.test(v))) return undefined;
+  return new BadRequestException({
+    error: 'Bad Request',
+    message: 'El identificador no es válido.',
+    reason: 'INVALID_ID',
+  });
+}
+
+/** SQLSTATE de Postgres para una fila que choca con un índice único. */
+const PG_UNIQUE_VIOLATION = '23505';
+
+/**
+ * Un índice único que frenó un alta o un cambio (el mismo documento dos veces, una carrera entre dos
+ * pedidos iguales): es un conflicto con lo que ya existe, no un error nuestro. Sale 409 genérico sin
+ * el texto de Postgres, que cita el índice y los valores repetidos. Los servicios que conocen el
+ * índice responden antes con un mensaje propio; esto es la red para los que no.
+ */
+function uniqueViolationHttpError(exception: unknown): HttpException | undefined {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  if ((exception as { code?: unknown }).code !== PG_UNIQUE_VIOLATION) return undefined;
+  return new ConflictException({
+    error: 'Conflict',
+    message: 'Ya existe un registro con esos datos. Revisa si ya estaba cargado.',
+    reason: 'DUPLICATE_RECORD',
+  });
+}
+
+/**
+ * Los errores del parser del cuerpo (body-parser) no son HttpException: traen `type` y `status`.
+ * Un cuerpo demasiado grande o un JSON roto es un error del cliente, y salía como 500 (QA-H-35).
+ */
+function bodyParserHttpError(exception: unknown): HttpException | undefined {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  const { type, status } = exception as { type?: unknown; status?: unknown };
+  if (typeof type !== 'string' || typeof status !== 'number') return undefined;
+  if (type === 'entity.too.large')
+    return new PayloadTooLargeException({
+      error: 'Payload Too Large',
+      message: 'El contenido enviado es demasiado grande.',
+      reason: 'PAYLOAD_TOO_LARGE',
+    });
+  if (status >= 400 && status < 500)
+    return new HttpException(
+      {
+        error: 'Bad Request',
+        message: 'No pudimos leer los datos enviados.',
+        reason: 'MALFORMED_BODY',
+      },
+      status,
+    );
+  return undefined;
+}
+
+/**
+ * Nest (routes-resolver `mapExternalException`) envuelve el SyntaxError de body-parser en un
+ * `BadRequestException(err.message)` antes de llegar acá: el error crudo que mira
+ * `bodyParserHttpError` nunca aparece y salía el texto del parser en inglés («Expected
+ * double-quoted property name in JSON at position 19», TRV-09). Se reconoce por su forma: el cuerpo
+ * por defecto de Nest con un mensaje de JSON.parse.
+ */
+const JSON_PARSE_MESSAGE =
+  /in JSON at position|Unexpected (token|end of JSON input|non-whitespace)|is not valid JSON|Bad control character|Unterminated string in JSON/;
+
+function wrappedJsonParseError(exception: HttpException): HttpException | undefined {
+  if (exception.getStatus() !== 400) return undefined;
+  const body = exception.getResponse();
+  if (typeof body !== 'object' || body === null) return undefined;
+  const { message, error } = body as { message?: unknown; error?: unknown };
+  if (error !== 'Bad Request' || typeof message !== 'string') return undefined;
+  if (!JSON_PARSE_MESSAGE.test(message)) return undefined;
+  return bodyParserHttpError({ type: 'entity.parse.failed', status: 400 });
+}
 
 /** Las marcas que dicen si se puede repetir una reserva. Sólo `true`: su ausencia es "no". */
 const RECONCILIATION_FLAGS = ['duplicateRequest', 'retryForbidden', 'reconciliationRequired'];
@@ -82,11 +177,21 @@ export class AllExceptionsFilter implements ExceptionFilter {
     // valida la base con SQLSTATE propio: un nodo en un lugar que la matriz no admite, una cartera
     // que toca quien no la financia o una retención que la red no cubre, es un 409 o un 403 con
     // motivo, no un 500.
+    if (exception instanceof HttpException) {
+      const parse = wrappedJsonParseError(exception);
+      if (parse !== undefined && parse !== exception) {
+        this.catch(parse, host);
+        return;
+      }
+    }
     if (!(exception instanceof HttpException)) {
       const translated =
         tenantHierarchyHttpError(exception) ??
         walletHoldHttpError(exception) ??
-        portfolioHttpError(exception);
+        portfolioHttpError(exception) ??
+        bodyParserHttpError(exception) ??
+        malformedIdHttpError(exception, host.switchToHttp().getRequest<Request>()) ??
+        uniqueViolationHttpError(exception);
       if (translated !== undefined) {
         this.catch(translated, host);
         return;
@@ -160,6 +265,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return 'No tienes una membresía activa para acceder. Pide acceso al administrador de tu agencia.';
     if (m === 'unauthorized') return 'Tu sesión expiró o no iniciaste sesión. Vuelve a ingresar.';
     if (m === 'forbidden') return 'No tienes permiso para realizar esta acción.';
+    // RolesGuard y algunos controladores: llegaba en inglés a quien le bajaron el rol con la
+    // pantalla abierta.
+    if (m.includes('insufficient role') || m.includes('admin role required'))
+      return 'Tu rol no permite esta acción. Si te cambiaron el rol, vuelve a cargar la página.';
     // El 429 de @nestjs/throttler dice "ThrottlerException: Too Many Requests": con `===` llegaba
     // en inglés a la pantalla (Equipo lo muestra tal cual).
     if (m === 'too many requests' || m.endsWith(': too many requests'))

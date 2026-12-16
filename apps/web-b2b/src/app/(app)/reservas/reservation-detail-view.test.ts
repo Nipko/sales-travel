@@ -202,11 +202,28 @@ describe('reservationActions — la principal a la vista, el resto en el menú',
     );
   });
 
-  it('cancelada: sólo reenviar la confirmación', () => {
+  it('cancelada: nada, ni reenviar la confirmación (la API sólo la manda de confirmadas o emitidas)', () => {
     expect(reservationActions(order({ status: 'cancelled' }), free)).toEqual({
       primary: null,
-      secondary: ['resend'],
+      secondary: [],
     });
+  });
+
+  it('pendiente: no ofrece pagar aunque el proveedor lo admita (el API sólo cobra una confirmada)', () => {
+    const pendiente = order({
+      status: 'pending',
+      capabilities: { retrieve: true, cancel: true, pay: true, services: false, reshop: false },
+    });
+    const actions = reservationActions(pendiente, free);
+    expect(actions.primary).not.toBe('pay');
+    expect(actions.secondary).not.toContain('pay');
+    expect(reservationActions({ ...pendiente, status: 'confirmed' }, free).primary).toBe('pay');
+  });
+
+  it('pendiente: no ofrece reenviar la confirmación', () => {
+    expect(reservationActions(order({ status: 'pending' }), free).secondary).not.toContain(
+      'resend',
+    );
   });
 
   it('emitida: no se cancela (eso es anular tiquetes)', () => {

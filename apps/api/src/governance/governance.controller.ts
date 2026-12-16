@@ -49,6 +49,7 @@ export const GOVERNANCE_CHANGE_KINDS = {
   createProfile: 'governance.profile.create',
   updateProfile: 'governance.profile.update',
   archiveProfile: 'governance.profile.archive',
+  duplicateProfile: 'governance.profile.duplicate',
   setDefault: 'governance.profile.default',
   assignProfile: 'governance.profile.assign',
   setRule: 'governance.rule.set',
@@ -56,16 +57,20 @@ export const GOVERNANCE_CHANGE_KINDS = {
 
 const UpdateProfileInput = z.object({ id: UuidParamSchema, dto: UpdateProfileSchema }).strict();
 const ProfileIdInput = z.object({ id: UuidParamSchema }).strict();
+const DuplicateProfileInput = z
+  .object({ id: UuidParamSchema, dto: DuplicateProfileSchema })
+  .strict();
 const SetDefaultInput = z.object({ id: UuidParamSchema, dto: SetDefaultSchema }).strict();
 const AssignProfileInput = z
   .object({ tenantId: UuidParamSchema, dto: AssignProfileSchema })
   .strict();
 
-function ruleTarget(dto: SetRuleDto): string {
+/** Sin el motivo: lo agrega la supervisión, separado del texto del sistema. */
+function ruleTarget(dto: SetRuleDto, tenantLabel: string | null): string {
   const item = dto.method === '' ? dto.provider : `${dto.provider}.${dto.method}`;
-  const scope = dto.tenantId === null ? 'global' : `nodo ${dto.tenantId}`;
+  const scope = tenantLabel === null ? 'global' : `nodo ${tenantLabel}`;
   const action = dto.enabled === null ? 'quitar la regla' : dto.enabled ? 'encender' : 'apagar';
-  return `Gobierno: ${action} ${item} (${scope})${dto.reason ? ` — ${dto.reason}` : ''}`;
+  return `Gobierno: ${action} ${item} (${scope})`;
 }
 
 /**
@@ -103,6 +108,12 @@ export class GovernanceController implements OnModuleInit {
       summary: (i) => `Gobierno: archivar el perfil ${i.id}`,
       execute: (actor, i) => this.governance.archiveProfile(actor, i.id),
     });
+    // QA-M-08 (founder, 2026-11-30): duplicar crea un perfil nuevo, como crear; no es emergencia.
+    this.supervision.register(k.duplicateProfile, {
+      schema: DuplicateProfileInput,
+      summary: (i) => `Gobierno: duplicar el perfil ${i.id} como «${i.dto.name}»`,
+      execute: (actor, i) => this.governance.duplicateProfile(actor, i.id, i.dto.name),
+    });
     this.supervision.register(k.setDefault, {
       schema: SetDefaultInput,
       summary: (i) =>
@@ -111,15 +122,21 @@ export class GovernanceController implements OnModuleInit {
     });
     this.supervision.register(k.assignProfile, {
       schema: AssignProfileInput,
-      summary: (i) =>
-        i.dto.profileId === null
-          ? `Gobierno: quitarle el perfil al nodo ${i.tenantId}`
-          : `Gobierno: asignar el perfil ${i.dto.profileId} al nodo ${i.tenantId}`,
+      summary: async (i, actor) => {
+        const node = await this.supervision.describeTenant(actor, i.tenantId);
+        return i.dto.profileId === null
+          ? `Gobierno: quitarle el perfil al nodo ${node}`
+          : `Gobierno: asignar el perfil ${i.dto.profileId} al nodo ${node}`;
+      },
       execute: (actor, i) => this.governance.assignProfile(actor, i.tenantId, i.dto.profileId),
     });
     this.supervision.register(k.setRule, {
       schema: SetRuleSchema,
-      summary: ruleTarget,
+      summary: async (dto, actor) =>
+        ruleTarget(
+          dto,
+          dto.tenantId === null ? null : await this.supervision.describeTenant(actor, dto.tenantId),
+        ),
       execute: (actor, dto) => this.applyRule(actor, dto),
     });
   }
@@ -164,6 +181,7 @@ export class GovernanceController implements OnModuleInit {
     @Body(new ZodValidationPipe(DuplicateProfileSchema)) dto: DuplicateProfileDto,
   ): Promise<ProfileView> {
     const actor = await this.assertSuperadmin(userId);
+    await this.supervision.gate(actor, GOVERNANCE_CHANGE_KINDS.duplicateProfile, { id, dto });
     return this.governance.duplicateProfile(actor, id, dto.name);
   }
 

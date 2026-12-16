@@ -1,0 +1,2363 @@
+{
+  "$comentario": "Estado de cada caso del plan (docs/qa/01). Sólo los que cambiaron respecto del plan. Fases: por_crear, parcial, falla, corregido, pasa. arreglo: rama | mac | vps. Hallazgos: por_confirmar, confirmado, descartado, corregido, en_mac, en_vps. Infra: falta, en_curso, listo. Regenerar: node tools/qa/tablero.mjs",
+  "ambientes": {
+    "mac": "pruebas.planetour.cloud (Mac mini)",
+    "vps": "producción (VPS Hostinger)"
+  },
+  "infra": {
+    "INF-1": {
+      "estado": "listo",
+      "nota": "Proyecto «api» de Playwright (e2e/api): pega a la API real con una persona por rol, sin navegador.",
+      "donde": "apps/web-b2b/e2e/api"
+    },
+    "INF-3": {
+      "estado": "listo",
+      "nota": "Mailpit en la Mac (8025) y en el stack E2E local (58025), aceptando cualquier credencial: la API sólo arma el SMTP con usuario y clave, y por eso hasta ahora ningún correo llegaba a Mailpit. Helpers ultimoCorreo/correosPara/hayBuzon.",
+      "donde": "apps/web-b2b/e2e/support/correo.ts"
+    },
+    "INF-2": {
+      "estado": "listo",
+      "nota": "18 personas api-*@e2e.test: una por rol, más bloqueo, suspendido, dos nodos, membresía suspendida, nodo suspendido y contraseña por cambiar (e2e/env/seed.sql).",
+      "donde": "apps/web-b2b/e2e/env/seed.sql"
+    },
+    "INF-5": {
+      "estado": "listo",
+      "nota": "atrasar()/vencer() mueven en la base la fecha que decide el vencimiento (retos de 2FA, enlaces de restablecer, invitaciones, cotizaciones, sesiones, bloqueos), con lista cerrada de columnas.",
+      "donde": "apps/web-b2b/e2e/support/reloj.ts"
+    },
+    "INF-6": {
+      "estado": "listo",
+      "nota": "Job «E2E (arnés HTTP y panel)» en CI (ubuntu-24.04, ~7 min) contra el stack sin proveedores; deploy.yml espera a que el CI del mismo commit termine en verde (ci-gate), probado con el deploy de b335927f. Desde la tanda 14, el panel de CI corre compilado (next build + start): next dev cortaba a veces la respuesta de una server action (F1). Tiempos de los tests de integración pesados ajustados al runner (invitaciones simultáneas, export de 5.001 reservas).",
+      "donde": ".github/workflows/ci.yml, .github/workflows/deploy.yml"
+    },
+    "INF-4": {
+      "estado": "listo",
+      "nota": "Vuelos y hoteles listos. fake-flights: SMR sin vuelos, ADZ caído, segunda oferta +5 % al revalidar; apellido RECHAZO/PARCIAL/INCIERTO/OCUPADO. fake-hotels: Medellín (MDE) con FK-1 estable (OK y no reembolsable), FK-2 sólo paquete, FK-3 cargos en el hotel, FK-4 sube/baja 5 % en la revalidación del Book; apellido RECHAZO/INCIERTO/PENDIENTE; 7 adultos = búsqueda de 40 s; tope 2 niños por habitación. Su cuenta es una fila de provider_accounts del consolidador (seed.sql), sin secreto. Sólo con FAKE_PROVIDERS=1 y APP_VERSION=e2e. Autos: AgentCarsProviderFactory entrega FakeCarsAdapter (apps/api/src/providers-fake/fake-cars.ts) con Bogotá, Medellín y Santa Marta (sin autos), tres autos en USD (el SUV +5 % al elegirlo, el compacto paga en destino) y apellido RECHAZO/INCIERTO/ESPERA; onHold queda en espera y se activa.",
+      "donde": "apps/api/src/providers-fake"
+    },
+    "INF-7": {
+      "estado": "listo",
+      "donde": "tools/latam/capture.mjs",
+      "nota": "tools/latam/capture.mjs graba la venta sin pago contra el sandbox (sólo con LATAM_API_URL de sandbox) y redacta lo que manda. Desde la tanda 46: --pax (2ADT1CHD1INF), --return-days (ida y vuelta), --services (ServiceList de la oferta y de la orden), --payment-link y --cancel-retries. Se corre en el contenedor de la API de la Mac."
+    }
+  },
+  "casos": {
+    "TRV-01": {
+      "cobertura": "parcial",
+      "nota": "Hecha la mitad «niega» (cada grupo de rutas rechaza a quien no corresponde). Falta la mitad «permite» con cuerpos válidos.",
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/trv-permisos.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac"
+    },
+    "TRV-02": {
+      "cobertura": "parcial",
+      "nota": "Sin sesión y token inventado → 401; sesión reemplazada → 401 SESSION_REPLACED; logout-all revoca todas en la base.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/trv-permisos.api.ts, apps/web-b2b/e2e/api/cuentas-especiales.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "TRV-03": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/trv-permisos.api.ts, apps/web-b2b/e2e/api/trv-mfa-reciente.api.ts",
+      "nota": "Admin sin MFA → 403 MFA_ENROLLMENT_REQUIRED; con MFA pero sesión sin verificar (mfa_verified_at nulo) → 401 MFA_STEP_UP_REQUIRED."
+    },
+    "TRV-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/mfa-condicional-y-reintentos.api.ts",
+      "nota": "Superadmin pleno y supervisado en las rutas de venta: trv-permisos. Con una membresía de vendedor en agencia A y ese nodo activo: búsqueda, orden y cotización → 403 PLATFORM_ROLE_CANNOT_SELL (el guard mira si es usuario de plataforma en cualquier nodo).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-08": {
+      "fase": "pasa",
+      "arreglo": "vps",
+      "nota": "QA-H-01 corregido. Reservas de hotel inexistentes ahora 404 (QA-H-30, parte del 502).",
+      "prueba": "apps/web-b2b/e2e/api/trv-08-ids-malformados.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac"
+    },
+    "SUP-20": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/supervision-y-panel.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac",
+      "arreglo": "vps"
+    },
+    "TRV-15": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/supervision-y-panel.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac",
+      "arreglo": "vps",
+      "nota": "Probado con 5 acciones de muestra; el chequeo vive en el middleware y cubre todo /api/*."
+    },
+    "VUE-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/validaciones.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac",
+      "arreglo": "vps"
+    },
+    "CHK-09": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/validaciones.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "Probado en la Mac: Zod rechaza cada campo inválido del pasajero. Falta probar por HTTP la edad contra el tipo (necesita una oferta válida: Ola 4, INF-4)."
+    },
+    "RED-09": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/validaciones.api.ts",
+      "fecha": "2026-11-26",
+      "corrida": "mac",
+      "arreglo": "vps"
+    },
+    "AUT-05": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/cars/cars-book-net-price.test.ts, apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "fecha": "2026-11-28",
+      "hallazgo": "QA-H-29",
+      "nota": "El Book reserva con el neto que la API guardó en la selección; el del cuerpo sólo se compara. HTTP con la arrendadora falsa: un total tocado (1 USD) o el de la búsqueda → 409 CAR_PRICE_MISMATCH; el de la selección reserva.",
+      "corrida": "mac"
+    },
+    "TRV-06": {
+      "cobertura": "parcial",
+      "nota": "Nuevo hueco: reservas de Despegar sin dueño en la plataforma (QA-H-30)."
+    },
+    "CLI-09": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "nota": "QA-H-31: lo de B no se lee ni se edita desde A, y ya no se puede colgar una oportunidad, interacción o tarea del cliente, la oportunidad o el vendedor de B (400 FOREIGN_REFERENCE)."
+    },
+    "CLI-07": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "Fechas inválidas y filtros raros ya no dan 500 (QA-H-33). Falta el límite de tareas >200 y el filtro de etapa con 400 explícito."
+    },
+    "COT-05": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "Aislamiento probado: GET, PATCH status y PATCH customer de una cotización de B desde A → 404, y no cambia. Falta la mitad «permite» (editar la propia)."
+    },
+    "PAQ-04": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "QA-H-32/33: aislamiento, cliente ajeno, fechas imposibles, regreso antes de ida y más de 12 ítems → 400/404; la moneda se normaliza a mayúsculas. Falta editar, agregar y quitar ítems propios."
+    },
+    "AGE-06": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "fecha": "2026-11-27",
+      "hallazgo": "QA-H-38",
+      "prueba": "apps/web-b2b/e2e/api/logos.api.ts, apps/api/src/storage/blobs.controller.test.ts",
+      "corrida": "mac",
+      "nota": "Subir el logo y leerlo sin sesión por su URL (image/png, nosniff, cross-origin); texto, SVG con script, >512 KB y vacío se rechazan; una clave que no es de marca da 404."
+    },
+    "BYO-07": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa"
+    },
+    "RED-10": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "API: borrar una regla de otro nodo → 403/404 y la regla sigue (QA-H-37). Falta la mitad del panel (confirmación y error visible, QA-H-11)."
+    },
+    "RED-13": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "nota": "Sin tenantId 403, UUID malo 400 (QA-H-36), nodo de otra red 403."
+    },
+    "TRV-14": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "nota": "API: CSP default-src none + frame-ancestors none, X-Frame-Options DENY, Referrer-Policy strict-origin-when-cross-origin, HSTS 2 años con preload, Cache-Control no-store. Panel: CSP, DENY y Referrer ya estaban; su HSTS lo pone Caddy en el VPS."
+    },
+    "ACC-34": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa"
+    },
+    "NFR-05": {
+      "prueba": "apps/web-b2b/e2e/api/aislamiento-y-modulos.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "nota": "5 MB → 413 (antes 500) y la API sigue respondiendo; JSON roto → 400. Límite del cuerpo en 1 MB para que entren logos de 512 KB."
+    },
+    "SUP-13": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "Validación (nombre 2–80, proveedor del catálogo, ítems repetidos, >200, campos extra), nombre único sin importar mayúsculas, duplicar, asignar, no archivar en uso, archivado no se edita ni asigna. Falta la puerta del supervisado (TRV-12)."
+    },
+    "CLI-04": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "nota": "El upsert por documento (con espacios y minúsculas) devuelve el mismo viajero y no duplica; otra agencia con el mismo documento tiene el suyo."
+    },
+    "CLI-05": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "API: q 2–120 y limit 1–25 → 400 fuera de rango; B no encuentra viajeros de A. Falta el directorio del panel."
+    },
+    "CLI-08": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "QA-H-40/41: traspaso a otra agencia → 400, a sí mismo → 400, un vendedor → 403. Falta tareas e interacciones."
+    },
+    "CLI-06": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "arreglo": "vps",
+      "cobertura": "parcial",
+      "nota": "QA-H-39: una oportunidad asignada la ven el vendedor y el admin, el vendedor la mueve de etapa, y no puede asignar a otro (403). Falta el valor estimado del panel (QA-H-20)."
+    },
+    "EQU-03": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "nota": "Invitar como superadmin → 400; como consolidador o a otra agencia → 403; un vendedor no invita."
+    },
+    "SQL-01": {
+      "prueba": "apps/web-b2b/e2e/api/gobierno-crm-y-equipo.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "Probado por API: un admin no asciende a consolidador ni a superadmin ni invita con esos roles. Falta el test de integración directo de enforce_platform_role_scope."
+    },
+    "ACC-04": {
+      "prueba": "apps/web-b2b/e2e/api/cuentas-especiales.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "API: 5 contraseñas malas → 401 cada una; la correcta después → 401; locked_until a ~15 min y evento auth.login.blocked. Falta el TOTP contando junto y el mensaje del panel."
+    },
+    "ACC-21": {
+      "prueba": "apps/web-b2b/e2e/api/cuentas-especiales.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "nota": "Usuario suspendido → 401. Único nodo suspendido: entra por diseño (el panel explica) pero no opera (403 en clientes, cotizaciones, CRM). Membresía suspendida en A con B activa: entra a B y no puede cambiar a A (403)."
+    },
+    "ACC-33": {
+      "prueba": "apps/web-b2b/e2e/api/cuentas-especiales.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa",
+      "cobertura": "parcial",
+      "nota": "API: a un nodo sin membresía → 403; a B → token nuevo con tid de B y el viejo da 401. Falta la cookie del panel."
+    },
+    "ACC-32": {
+      "prueba": "apps/web-b2b/e2e/api/cuentas-especiales.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "fase": "pasa"
+    },
+    "EQU-10": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "nota": "Forzar el cambio pide step-up (403 MFA_RECENT_REQUIRED con el 2FA viejo), cierra sus sesiones y el ingreso da 403 PASSWORD_RESET_REQUIRED."
+    },
+    "SQL-02": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/database/security-definer.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "hallazgo": "QA-H-42",
+      "nota": "claim_pending_invitation: vigente una sola vez; vencida, revocada, usada o hash inexistente no. El invitador sin rango y el nodo suspendido ya los cubría membership-revocation.integration.test.ts (canje). El canje viejo de 0028 se borró (QA-H-42)."
+    },
+    "SQL-03": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/portfolios/wallets-rls.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "nota": "Ya cubierto: wallets-rls, wallets-per-currency, network-holds-rls y deposit-report-queue prueban las guardas (cupo, depósitos, libro inmutable, saldo sólo por las funciones de 0060)."
+    },
+    "SQL-04": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/tenants/membership-revocation.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "nota": "Ya cubierto: suspender corta las sesiones del nodo y su subárbol, no las de otros nodos; reactivar no toca sesiones."
+    },
+    "SQL-07": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/database/security-definer.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "nota": "Escribirlo sobre NULL vale; cambiarlo o ponerlo en NULL falla, también como dueño de la tabla; cambiar otra columna no lo toca."
+    },
+    "AGE-08": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/network/red-sql.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "hallazgo": "QA-H-43",
+      "nota": "Herencia campo a campo, lo más cercano gana, un ancestro suspendido no presta su marca; el nombre comercial no se hereda (QA-H-43, corregido en 0100)."
+    },
+    "SQL-05": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/network/red-sql.integration.test.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "nota": "applicable_markup_rules: cadena de arriba abajo y por prioridad, sin las de sub-agencias ni hermanas, sin inactivas ni otra vertical, «all» entra. tenants_enforce_hierarchy y tenants_maintain_path ya los cubría tenant-hierarchy.integration.test.ts (67 casos)."
+    },
+    "SQL-06": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/network/red-sql.integration.test.ts",
+      "corrida": "mac",
+      "hallazgo": "QA-H-44",
+      "nota": "resolve_tenant_branding, resolve_tenant_by_host, governance_chain (cadena con profundidad, sin la hermana, sólo lo global para un nodo inexistente) y governance_bootstrap (una sola vez, como app_user, reglas por nodo) contra la base; audit_direct_change en platform-supervision.integration.test.ts; is_admin_user borrada.",
+      "fecha": "2026-11-27"
+    },
+    "CTA-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/perfil-y-limites.api.ts",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "nota": "10 cambios pasan, el 11.º es 429 «Demasiados intentos» y no se aplica."
+    },
+    "POS-14": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/orders/orders.payment-link.test.ts",
+      "corrida": "mac",
+      "nota": "Compuertas (403/404/409/400, gobierno apagado o sin cablear → 403), cuerpo estricto y lo que queda escrito: operación siempre, evento sólo si salió y nunca el correo del pagador. Por HTTP con un PNR real espera INF-4/INF-7.",
+      "fecha": "2026-11-27"
+    },
+    "ACC-18": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/auth/auth-premium.integration.test.ts",
+      "corrida": "mac",
+      "nota": "Permiso inventado → 401 SEAT_RELEASE_EXPIRED; dejar de administrar entre el 409 y el clic → 403 y el permiso queda gastado; sesión ajena al cupo → 409 sin liberar a nadie; sesión elegida ya cerrada → entra con el puesto libre, sin evento de liberación.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-21": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/platform-admins/platform-admins.schemas.test.ts, apps/web-b2b/src/lib/platform-admins.test.ts",
+      "hallazgo": "QA-H-26",
+      "nota": "La nota de decisión es 3–500 en la API y en el panel, con un mensaje que lo dice entero. Sólo aprobar pide 2FA reciente; rechazar y cancelar no cambian nada y no lo piden (probado por metadatos).",
+      "fecha": "2026-11-27"
+    },
+    "SUP-22": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/platform-admins/platform-supervision.integration.test.ts",
+      "hallazgo": "QA-H-27",
+      "nota": "Antes de dejar la solicitud se mira la cuenta: sin cuenta activa → 404, suspendida aunque se pida crearla → 404, uno mismo → 403; no queda solicitud.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-25": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/platform-admins/platform-supervision.integration.test.ts, apps/web-b2b/src/lib/platform-admins.test.ts",
+      "nota": "Listado por páginas de 100 con `before` (fecha, id): 102 solicitudes del mismo instante salen todas, una vez. El panel muestra «Ver más antiguas» cuando la página vino llena.",
+      "fecha": "2026-11-27"
+    },
+    "SAB-02": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/providers-sabre/sabre.factory.test.ts",
+      "hallazgo": "QA-H-17",
+      "nota": "`refund` se sigue aceptando (no tumba un despliegue que ya la escribió), pero el arranque avisa que no enciende nada y no sale entre las encendidas. El reembolso espera D9.",
+      "fecha": "2026-11-27"
+    },
+    "TRV-07": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/database/tablas-sin-rls.integration.test.ts",
+      "hallazgo": "QA-H-45",
+      "nota": "Lista cerrada de tablas sin RLS forzada (una nueva hace fallar el test); catálogos de sólo lectura para app_user (airports corregido en 0101); toda consulta Kysely a tenants/users/password_reset_tokens/consumed_tokens filtra, salvo 3 barridos del sistema y 2 rutas de superadmin nombradas. El SQL crudo no lo cubre el escaneo.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-14": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/gobierno-pagos.api.ts",
+      "corrida": "mac",
+      "hallazgo": "QA-H-46",
+      "nota": "Regla a mano en la agencia A: la forma desaparece de las opciones de pago de A y de su sub-agencia (con el origen «Agencia E2E A»), B no se entera; perfil asignado a B la apaga allí; cobrar con la forma apagada → 403 antes del proveedor; todo vuelve al deshacerlo. Sólo el lado que niega.",
+      "fecha": "2026-11-27"
+    },
+    "ACC-09": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/reto-mfa.api.ts, apps/web-b2b/src/app/login/login-state.test.ts",
+      "corrida": "mac",
+      "nota": "Reto vencido → 401 MFA_CHALLENGE_EXPIRED «venció» sin sumar fallos a la cuenta; el panel lo lleva a «la verificación venció» y vuelve a la contraseña.",
+      "fecha": "2026-11-27"
+    },
+    "POS-02": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/web-b2b/e2e/api/listados.api.ts, apps/web-b2b/src/lib/list-limit.test.ts",
+      "hallazgo": "QA-H-15",
+      "nota": "Reservas y cotizaciones dicen `hasMore` y aceptan `limit` 1–1000 (400 fuera de rango o con otro parámetro); con 101 sembradas la más vieja no sale en la primera página y sí con limit=1000, al final y sin repetidas. El panel muestra «Ver más … anteriores». No revisado en el navegador.",
+      "fecha": "2026-11-27"
+    },
+    "BYO-06": {
+      "fase": "parcial",
+      "prueba": "apps/api/src/providers-tbo/tbo-hotels.factory.test.ts, apps/web-b2b/src/lib/provider-forms.test.ts",
+      "hallazgo": "QA-M-05",
+      "nota": "TBO: el panel sólo ofrece el alta a plataforma y consolidador, y la fábrica no opera con la cuenta de una agencia (ni heredada de otra agencia). Despegar no tiene esa restricción: decisión pendiente (QA-M-05).",
+      "fecha": "2026-11-27"
+    },
+    "NFR-03": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/lifecycle/graceful-shutdown.test.ts",
+      "nota": "Con una app Nest y servidor HTTP reales: la SIGTERM deja terminar la petición y la saga en curso, detiene los workers, atiende con Connection: close lo que llega por keep-alive y cierra la base recién al final; plazo vencido → sale con 1. No probado con la señal de Docker sobre el contenedor.",
+      "fecha": "2026-11-27"
+    },
+    "JOB-03": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/orders/post-sale-sweeper.test.ts, apps/api/src/cars/cars-pending-sweep.scheduler.test.ts",
+      "nota": "Sin Redis (o con Redis caído) el barrido corre con temporizador: al minuto del arranque y cada 15 min; autos cada 30 min; una corrida lenta no se solapa.",
+      "fecha": "2026-11-27"
+    },
+    "JOB-05": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/provider-enablement/kill-switch.store.test.ts, apps/api/src/search/search-cache.adapter.test.ts, apps/api/src/auth/seats.integration.test.ts",
+      "nota": "Kill-switch releído cada 10 s (una lectura que falla no enciende nada, una lenta no pisa a la nueva); caché de búsqueda en memoria si Redis falla; last_seen con refresco perezoso.",
+      "fecha": "2026-11-27"
+    },
+    "INI-06": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/reports/reports.service.test.ts",
+      "hallazgo": "QA-M-06",
+      "nota": "El stub responde available:false sin inventar números. Construir el reporte es QA-M-06.",
+      "fecha": "2026-11-27"
+    },
+    "SAB-13": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "prueba": "apps/api/src/providers-sabre/cert-run/scenarios.test.ts",
+      "nota": "INVALID_COMBINATION (H-05, sobre CreateBookingRequest.agency) entra en los rechazos ciertos del arnés: ya no sale como «createBooking en duda». El producto no clasifica por tipo.",
+      "fecha": "2026-11-27"
+    },
+    "SAB-14": {
+      "fase": "parcial",
+      "prueba": "providers/sabre/src/shop/response.mapper.test.ts",
+      "nota": "La de mano con provisionType B ya se mapea; lo que no llega en CERT es la que viene en utaDescs, y no hay captura de esa forma. Falta una corrida de shop en CERT que la guarde como fixture; los cargos (baggageChargeDescs) no tienen lugar en el Offer canónico todavía.",
+      "fecha": "2026-11-27"
+    },
+    "SAB-22": {
+      "fase": "parcial",
+      "prueba": "providers/sabre/src/ancillaries/remove.response.mapper.test.ts, providers/sabre/src/booking-phase.e2e.test.ts",
+      "nota": "Tests nuevos de remove.response.mapper (quitado, sin confirmar, no pedido, avisos, rechazo, forma) y del adapter de price (respuesta vacía, aviso de forma de pago). Faltan las fixtures capturadas en CERT (create, get emitida, cancel, flightCheck, void, errores), que esperan H-07.",
+      "fecha": "2026-11-27"
+    },
+    "HOT-17": {
+      "fase": "pasa",
+      "prueba": "apps/api/src/hotels/despegar-hotels-errors.test.ts, apps/api/src/providers-despegar/despegar-hotels.mappers.test.ts",
+      "nota": "Cada código de HotelDO (PRODUCT_GONE, INVALID_PREBOOK_ID, NOT_ENOUGH_BALANCE…) con su mensaje, 429 como cupo, y el mapeo; los tests viven en apps/api, no en el paquete (que no tiene runner).",
+      "fecha": "2026-11-27"
+    },
+    "ACC-22": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f48-claves-y-codigos.e2e.ts",
+      "nota": "H (correo.api.ts): misma respuesta, enlace sólo al que existe, 6.º → 429. E (f48): «Restablecer contraseña» muestra el mismo aviso para un correo que existe y otro que no.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "ACC-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/correo.api.ts",
+      "corrida": "mac",
+      "nota": "Cuenta bloqueada → restablecer con el enlace del correo la desbloquea y entra con la nueva; el mismo enlace no sirve dos veces.",
+      "fecha": "2026-11-27"
+    },
+    "ACC-24": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-04",
+      "prueba": "apps/web-b2b/src/app/restablecer/actions.test.ts",
+      "nota": "Una de 129+ se rechaza en el formulario con su motivo, sin llegar a la API.",
+      "fecha": "2026-11-27"
+    },
+    "ACC-25": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f54-verificar-invitaciones-y-reportes.e2e.ts",
+      "nota": "H: el enlace vencido da 401 EMAIL_VERIFICATION_EXPIRED en castellano. E (f54): sin token «Enlace inválido: falta el token.»; token que no sirve muestra ese mensaje; el mismo enlace dos veces dice «¡Correo verificado!» las dos (idempotente).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AGE-03": {
+      "fase": "pasa",
+      "hallazgo": "QA-H-06",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts",
+      "nota": "Un vendedor ve «sin acceso» en Ajustes.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "RED-07": {
+      "fase": "pasa",
+      "hallazgo": "QA-H-09",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts",
+      "nota": "Un vendedor ve «sin acceso» en Mi Red.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "AGE-07": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-08",
+      "prueba": "apps/web-b2b/src/app/(app)/configuracion/page.tsx",
+      "nota": "El campo de dominio propio, que no guardaba nada, es ahora un aviso.",
+      "fecha": "2026-11-27"
+    },
+    "RED-11": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-11",
+      "prueba": "apps/web-b2b/src/app/(app)/red/page.tsx",
+      "nota": "Borrar regla pide confirmar y muestra el error; el simulador muestra el suyo. Sin prueba de navegador todavía.",
+      "fecha": "2026-11-27"
+    },
+    "COT-02": {
+      "fase": "pasa",
+      "hallazgo": "QA-H-18",
+      "prueba": "apps/web-b2b/e2e/tests/f33-pantallas-corregidas.e2e.ts",
+      "nota": "Pestaña «Canceladas».",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CLI-02": {
+      "fase": "pasa",
+      "hallazgo": "QA-H-19",
+      "prueba": "apps/web-b2b/e2e/tests/f33-pantallas-corregidas.e2e.ts",
+      "nota": "Nacimiento y género vacíos al abrir el alta; nacionalidad visible.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CLI-03": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-19",
+      "prueba": "apps/web-b2b/src/app/(app)/clientes/ClientesClient.tsx",
+      "nota": "Editar en la ficha; Eliminar sólo para quien administra (la API lo exige).",
+      "fecha": "2026-11-27"
+    },
+    "INI-04": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-21",
+      "prueba": "apps/web-b2b/src/app/(app)/page.tsx",
+      "nota": "Los mismos nombres de rol que Equipo.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-02": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-22",
+      "prueba": "apps/web-b2b/src/app/(app)/admin/tenants/layout.tsx",
+      "nota": "/admin/tenants mira a la persona superadmin.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-06": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-23",
+      "prueba": "apps/web-b2b/src/app/(app)/admin/plataforma/sistema/anuncios/_components/announcements.render.test.ts",
+      "nota": "Un vencido no ofrece Editar.",
+      "fecha": "2026-11-27"
+    },
+    "SUP-19": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-24",
+      "prueba": "apps/web-b2b/src/lib/change-request-notice.test.ts",
+      "nota": "La solicitud pendiente se avisa como información en las cuatro pantallas.",
+      "fecha": "2026-11-27"
+    },
+    "AGE-05": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-07",
+      "prueba": "apps/api/src/tenants/branding.schemas.test.ts",
+      "nota": "La API rechaza un teléfono de soporte que la reserva de hotel no puede usar.",
+      "fecha": "2026-11-27"
+    },
+    "ACC-15": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f32-cambio-de-clave.e2e.ts",
+      "nota": "Aviso al ingresar, enlace en el correo, contraseña nueva y entra.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "ACC-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts",
+      "nota": "Los campos son required: el navegador frena el envío y no sale ninguna llamada; el mensaje propio queda de respaldo en el servidor.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "ACC-12": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts, apps/web-b2b/src/lib/safe-next.test.ts",
+      "nota": "Ingresar con next=//otro-sitio lleva al inicio del panel; las demás formas (\\, /api, /login, largo, control) en safe-next.test.ts.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "ACC-13": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts",
+      "nota": "Con sesión, /login?next= lleva directo a la ruta propia.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "ACC-14": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f30-acceso.e2e.ts, apps/web-b2b/src/lib/session-reasons.test.ts",
+      "nota": "Inactividad con minutos, otro dispositivo y liberada muestran su aviso; uno inventado, ninguno.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "ACC-27": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f31-invitacion.e2e.ts",
+      "nota": "Invitación por API, enlace del buzón, nombre sin letras y contraseñas distintas rechazados, alta con cuenta y membresía vendedor.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "VUE-16": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f33-pantallas-corregidas.e2e.ts",
+      "nota": "El superadmin ve en /cotizaciones que no vende.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CHK-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f40-venta-falsa.e2e.ts",
+      "nota": "De la búsqueda a la reserva confirmada con el proveedor falso, cronometrado (< 2 min, F27); corre en CI en cada PR.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CHK-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f40-venta-falsa.e2e.ts",
+      "nota": "La tarifa que sube al revalidar avisa «El precio cambió» y reserva con «Aceptar y reservar».",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CHK-15": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f40-venta-falsa.e2e.ts",
+      "nota": "Rechazo cierto (el formulario vuelve), incierto (no vuelve, «Creación incierta») y parcial (a conciliar, lleva a la reserva). Confirmada en CHK-02. PENDING sin perilla todavía.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "CHK-16": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-14",
+      "prueba": "apps/web-b2b/src/app/(app)/cotizaciones/[id]/create-order-reconciliation.test.ts",
+      "nota": "Un 501 ya no se lee como creación incierta. El falso no produce 501: probado a nivel de unidad.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "POS-17": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-16",
+      "prueba": "apps/web-b2b/src/app/(app)/reservas/page.tsx",
+      "nota": "Repricing también en el detalle. El falso no recotiza: sin prueba de navegador.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "VUE-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f34-busquedas.e2e.ts, apps/web-b2b/src/app/(app)/cotizaciones/_components/search-form-model.test.ts",
+      "nota": "Sin origen, el formulario lo pide y no busca; cada regla en la prueba del modelo.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "HOT-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f34-busquedas.e2e.ts, apps/web-b2b/src/app/(app)/hoteles/actions.test.ts",
+      "nota": "Sin destino, lo pide; las reglas en la acción.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "LAT-08": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "providers/latam-ndc/src/real-fixtures.test.ts",
+      "nota": "Respuestas reales del sandbox (tools/latam/capture.mjs, redactadas): 153 ofertas canónicas válidas, revalidación sin cambio, reserva BNPL confirmada, relectura con el localizador de 6 letras, cancelación BNPL y un rechazo real (400112020). Faltan el error de pago y el reshop reales."
+    },
+    "CHK-05": {
+      "fase": "parcial",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/venta-falsa.api.ts",
+      "nota": "H con el proveedor falso: la tarifa que cambió sin aceptarse → 409 «precio cambió», sin reserva. La mitad E (la UI revalida y vuelve a preguntar) en f40-venta-falsa (CHK-04)."
+    },
+    "CHK-06": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/venta-falsa.api.ts",
+      "nota": "Un total tocado en el navegador no se reserva a ese precio: el proveedor revalida desde lo que dio (el falso, como uno real) y el servidor responde 409 o pone el total."
+    },
+    "CHK-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/checkout-y-postventa.api.ts",
+      "nota": "HTTP: cantidad distinta → 400 (venta-falsa); niño de 5 años para una búsqueda de 8 → 400 «La edad de un niño según su fecha de nacimiento no coincide…»; niño de 13 → 400 «El pasajero 2 no tiene la edad de su tipo (CHD)…» en passengers.1.birthdate.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-14": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-67",
+      "prueba": "apps/web-b2b/e2e/tests/f60-doble-clic-y-reenviar.e2e.ts",
+      "nota": "H (venta-falsa.api.ts): la misma Idempotency-Key en paralelo deja una orden. E (f60): doble clic en «Reservar» del resumen → una sola reserva y su ficha confirmada.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-20": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/venta-falsa.api.ts",
+      "nota": "`payment` en el cuerpo → 400."
+    },
+    "TRV-11": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/transversales-y-origen.api.ts",
+      "nota": "HTTP: ajustes y depósitos sin clave o no UUID → 400; misma clave y datos → no suma dos veces; misma clave con otro monto → 409 PORTFOLIO_IDEMPOTENCY_KEY_REUSED. Depósitos informados igual (uno solo por clave). hotels/book sin clave o no UUID → 400 antes del proveedor. Órdenes: venta-falsa.api.ts (la repetida es 409 duplicateRequest con el id, no la respuesta guardada). /cars/book no usa clave.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "POS-03": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/venta-falsa.api.ts",
+      "nota": "El número del documento sale por sus últimos 4 en la lista y en el detalle (public-order-passengers.ts); el número entero no cruza el borde HTTP."
+    },
+    "POS-06": {
+      "fase": "parcial",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/venta-falsa.api.ts",
+      "nota": "H con el falso: cancelar una confirmada la deja cancelled; cancelarla otra vez → 4xx. Falta la liberación de la retención (el falso no retiene cartera) y la mitad E."
+    },
+    "NFR-01": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f40-venta-falsa.e2e.ts, apps/web-b2b/e2e/tests/f10-f12-vuelo-real.e2e.ts",
+      "nota": "Con el proveedor falso en CI (CHK-02/F27, cronometrado < 2 min en cada PR) y con Sabre CERT en la Mac (F12 @real)."
+    },
+    "TRV-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/mfa-condicional-y-reintentos.api.ts",
+      "nota": "Las 12 marcadas: trv-mfa-reciente.api.ts. Las condicionales: mandar el enlace de restablecer a un admin con el 2FA envejecido → 403 MFA_RECENT_REQUIRED y con step-up → 200 (a un vendedor no lo pide: EQU-09); quitar a un admin: EQU-08. El cambio de rol no pide 2FA reciente (así está hecho).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-12": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/trv-supervisado.api.ts",
+      "hallazgo": "QA-M-08",
+      "nota": "Los 17 cambios con puerta: el supervisado deja solicitud (409 CHANGE_REQUEST_PENDING) y nada se aplica (nodo y cuenta sin cambios). Encender el kill-switch y duplicar un perfil no tienen puerta: pregunta abierta QA-M-08."
+    },
+    "CAR-01": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f50-carteras-financiador.e2e.ts",
+      "nota": "H (carteras.api.ts): JPY, moneda inventada y motivo corto → 400; repetida → PORTFOLIO_ALREADY_ENABLED. E (f50): admin-a habilita una moneda libre de su sub-agencia; cupo con separadores y motivo corto muestran su mensaje; el select sólo ofrece monedas no habilitadas (la repetida no se puede pedir desde la UI).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f50-carteras-financiador.e2e.ts",
+      "nota": "H: monto 0, sin clave o clave no UUID → 400; la misma clave no suma dos veces. E (f50): separadores de miles, signo, cero, 3 decimales y vacío con su mensaje; «Confirma el depósito» antes de acreditar.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-03": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/carteras.api.ts",
+      "nota": "Ajuste de cero → 400; débito y crédito se registran. El «fuera de rango» sólo existe al liberar retenciones; el débito sin tope es la pregunta QA-M-09."
+    },
+    "CAR-05": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/carteras.api.ts",
+      "nota": "El admin de otra agencia y el vendedor de la agencia no ven ni depositan en las carteras de la agencia A (403/404)."
+    },
+    "EQU-06": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo.api.ts",
+      "nota": "No a sí mismo; el agency_admin no da tenant_admin ni su mismo rango; el admin no toca al jefe; la vista previa cuenta las invitaciones que se revocan y degradar las revoca; con un solo admin activo no se degrada (403)."
+    },
+    "EQU-07": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo.api.ts",
+      "nota": "Suspender cierra su sesión en el nodo (401 después) y revoca sus invitaciones; reactivar; aviso de suspensión y de reactivación en Mailpit; el último admin activo no se suspende; a sí mismo no."
+    },
+    "EQU-08": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo.api.ts",
+      "cobertura": "parcial",
+      "nota": "Baja blanda (la fila queda con removed_at), cierra sesiones; después quitar, reactivar o cambiar rol → 409 MEMBERSHIP_REMOVED; quitar a un admin con 2FA viejo → 403 MFA_RECENT_REQUIRED y con step-up sale. Falta: rol de plataforma no removible (sólo por unidad)."
+    },
+    "EQU-09": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "cobertura": "parcial",
+      "nota": "3 enlaces en 15 min, el 4.º → 429 PASSWORD_RESET_RATE_LIMITED; la respuesta nunca trae el enlace; con el acceso al nodo suspendido → 409 MEMBERSHIP_SUSPENDED. Falta el botón deshabilitado en Equipo (navegador)."
+    },
+    "EQU-11": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "nota": "Desbloquear una cuenta bloqueada (unlocked:true, después false); cerrar todas sus sesiones (401 después); sobre uno mismo, 403."
+    },
+    "EQU-12": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "cobertura": "parcial",
+      "nota": "Restablecer el 2FA del admin pide step-up; deja sin factor y sin sesiones, y el siguiente ingreso exige enrolarse. Falta el botón deshabilitado si no tiene 2FA (navegador): la API responde 200 con hadMfa:false."
+    },
+    "EQU-13": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "cobertura": "parcial",
+      "nota": "Con cupo, el medidor lista la sesión; liberar la de otro lo deja afuera (401) y repetir da 404; la propia no; un vendedor no ve los puestos. Falta el medidor en pantalla."
+    },
+    "EQU-15": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "nota": "Step-up exigido; text/csv con Correo, Nombre, Nodo, Rol, Estado en el nodo, 2FA; sólo correos de miembros del nodo; un admin de otra red → 403."
+    },
+    "ACC-10": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f36-confianza-y-sesiones.e2e.ts",
+      "nota": "«Recordar este equipo» viene marcado; con la sesión vencida, el siguiente ingreso desde ese navegador entra sin código."
+    },
+    "ACC-11": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f36-confianza-y-sesiones.e2e.ts",
+      "cobertura": "parcial",
+      "nota": "Quitado por el usuario desde Seguridad, el siguiente ingreso vuelve a pedir el código. Falta: por cambio de contraseña y por desactivar el 2FA."
+    },
+    "CTA-10": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f36-confianza-y-sesiones.e2e.ts",
+      "cobertura": "parcial",
+      "nota": "Quitar este equipo (con confirmación) lo saca de la lista y el siguiente ingreso pide el código. «Quitar todos» sólo aparece con 2+ equipos: no probado."
+    },
+    "CTA-09": {
+      "fase": "corregido",
+      "fecha": "2026-11-30",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f36-confianza-y-sesiones.e2e.ts",
+      "hallazgo": "QA-M-10",
+      "cobertura": "parcial",
+      "nota": "Una sesión por persona; la sección «Sesión actual» lo avisa y «Cerrar sesión» lleva al login.",
+      "arreglo": "vps"
+    },
+    "ACC-28": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f35-invitacion-cuenta.e2e.ts",
+      "nota": "Cuenta existente sin sesión: «Ingresar para aceptar» → login → vuelve a /invitacion → «Aceptar invitación» → membresía activa; abierta otra vez ya no se acepta."
+    },
+    "ACC-29": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f35-invitacion-cuenta.e2e.ts",
+      "nota": "Con la sesión de otra cuenta: «Esta invitación es para otra cuenta», sin «Aceptar», y «Salir e ingresar con la cuenta invitada» lleva al login. La sesión de la invitada la acepta (ACC-28)."
+    },
+    "ACC-31": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f35-invitacion-cuenta.e2e.ts",
+      "nota": "Cuenta nueva invitada como admin (por el tenant_admin): al ingresar cae en el gate de 2FA, también yendo directo a /cotizaciones."
+    },
+    "EQU-04": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "cobertura": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/equipo-soporte.api.ts",
+      "nota": "Por HTTP: invitar dos veces al mismo correo → 409 INVITATION_ALREADY_PENDING con el id de la pendiente; reenviarla no abre otra; un correo que ya es miembro → 409. Falta el aviso con «Reenviar» en Equipo (navegador)."
+    },
+    "VUE-05": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f41-formulario-checkout.e2e.ts",
+      "cobertura": "parcial",
+      "nota": "Infantes ≤ adultos (el «+» se apaga; bajar adultos baja infantes), un niño pide su edad, tope de 9 con el «+» apagado y el aviso. Falta: infantes con asiento ≤ infantes."
+    },
+    "CHK-08": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f41-formulario-checkout.e2e.ts",
+      "cobertura": "parcial",
+      "nota": "«Faltan N datos para reservar» e «Ir al primero» (foco en Nombre); nacimiento con año < 1900, fecha que no existe y futura, cada una con su mensaje. Falta: pasaporte sin vencimiento."
+    },
+    "CHK-10": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f41-formulario-checkout.e2e.ts",
+      "nota": "Dos pasajeros con el mismo documento: el resumen lo dice y no se reserva (sigue en la cotización)."
+    },
+    "CHK-12": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f41-formulario-checkout.e2e.ts",
+      "cobertura": "parcial",
+      "nota": "Email inválido y teléfono de 3 dígitos → «Facturación: completa email válido, teléfono.» y no reserva. Falta: país ISO, «Guardar facturación» y el tercero que factura."
+    },
+    "POS-01": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f42-lista-de-reservas.e2e.ts",
+      "hallazgo": "QA-H-48",
+      "cobertura": "parcial",
+      "nota": "Dos reservas del proveedor falso (confirmada y cancelada): búsqueda por pasajero y por número, «Sin resultados», chips Canceladas/Confirmadas/Todas, y ?orden= abre el detalle. Falta: chips de vertical y «Por vencer»."
+    },
+    "ACC-16": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
+      "nota": "Con el único puesto de e2e-agencia-cupo ocupado, un vendedor ve «No hay puestos libres», «El único puesto de Agencia E2E Cupo está en uso.», «Volver a intentar» (vuelve al formulario) y ni el nombre ni el correo de quien ocupa el puesto."
+    },
+    "ACC-17": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
+      "nota": "El admin del nodo ve la fila de quien ocupa el puesto, confirma «¿Desconectar a …?» y entra (al gate de MFA, que activa); quien quedó afuera vuelve a /login?motivo=liberada con «vuelve a ingresar cuando haya un puesto libre»."
+    },
+    "ACC-26": {
+      "fase": "pasa",
+      "fecha": "2026-12-10",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
+      "nota": "«Reenviar correo» dice «Te enviamos un correo de verificación.» y el correo llega a Mailpit; el 6.º reenvío del minuto se frena con aviso; el enlace muestra «¡Correo verificado!» y el banner desaparece. Tanda 47: navega a la ruta del enlace, no al host público del ambiente (en la Mac, detrás de Cloudflare Access)."
+    },
+    "CTA-03": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
+      "nota": "Un vendedor activa la verificación en dos pasos desde Seguridad: QR + clave manual, contraseña + código, 10 códigos de recuperación; «Listo» está deshabilitado hasta marcar «Los guardé»."
+    },
+    "CTA-05": {
+      "fase": "pasa",
+      "fecha": "2026-11-27",
+      "corrida": "mac",
+      "prueba": "apps/web-b2b/e2e/tests/f43-cupo-mfa-y-verificacion.e2e.ts",
+      "nota": "«Cambiar de teléfono» pide contraseña + código de la app actual y da otra clave; abandonado, Seguridad muestra «Empezaste a cambiar de teléfono y no terminaste.» y la app vieja sigue entrando; terminado, la clave vieja se rechaza en el login y la nueva entra. El api no acepta dos códigos del mismo paso de 30 s aunque sean de claves distintas (el mensaje ya dice que se espere el siguiente)."
+    },
+    "RED-05": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-50",
+      "prueba": "apps/web-b2b/e2e/api/nodo-correo-y-marca.api.ts",
+      "nota": "Por HTTP: con adminEmail llega «Te invitaron a …» con /invitacion?token; si el correo heredado falla, el nodo se crea igual con status invited_email_failed y la invitación guardada; adminPassword → 400. En el navegador (f44) un admin ya no ve «Email admin»: el formulario explica que su rol no alcanza.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "BYO-10": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-49",
+      "prueba": "apps/web-b2b/e2e/tests/f44-red-marca-y-equipo.e2e.ts",
+      "nota": "f44: requeridos, 465 → secure:true, 1025 → secure:false y la prueba llega a Mailpit. HTTP: el hijo hereda el correo heredable (resolve inherited) y la prueba sale con ese remitente; sin herencia usa el del sistema. La API no valida host/usuario/clave del correo: una cuenta incompleta se ignora y se usa el del sistema.",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "AGE-04": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-49",
+      "prueba": "apps/web-b2b/e2e/tests/f44-red-marca-y-equipo.e2e.ts",
+      "nota": "HTTP: #abc, #12345g, sin # y 8 dígitos → 400; http:// → 400; logoUrl null lo quita sin tocar colores. f44: vista previa con los colores, --color-primary/--color-accent tras recargar, «Quitar logo»; devuelve la marca original al terminar. Tanda 47: en la Mac (panel compilado por http) page.request no manda las cookies Secure y la marca no se devolvía; ahora lee y devuelve con fetch desde la página (e2e/support/panel.ts).",
+      "fecha": "2026-12-10",
+      "corrida": "mac"
+    },
+    "EQU-14": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f44-red-marca-y-equipo.e2e.ts",
+      "nota": "filtro, rol, suspendidos=ocultos y orden viajan en la URL y sobreviven a recargar; «Quitar filtros» los limpia; búsqueda y vacío. La búsqueda NO va en la URL (así está hecho).",
+      "fecha": "2026-11-27",
+      "corrida": "mac"
+    },
+    "AUT-08": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-51",
+      "prueba": "apps/web-b2b/e2e/api/autos-validaciones.api.ts",
+      "nota": "HTTP: distancia ≤0 o no numérica, sin lugar, lat/lng vacías, fuera de rango, source de 3 letras y fecha que no es AAAA-MM-DD → 400. f45: los mensajes del panel. La UI no tiene campo de país (source): sólo se prueba por HTTP.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-01": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-52",
+      "prueba": "apps/web-b2b/e2e/tests/f45-autos-proveedores-procesos-ficha.e2e.ts",
+      "nota": "f45 desde Proveedores (GDS): Sabre vacío → «Revisa 3 campos…», foco y aria-invalid en EPR, PCC corto; Despegar sin API key; LATAM sin credenciales; AgentCars con Base URL inválida; cancelar con datos pide «Descartar cambios»; TBO lo carga el consolidador; nada se guarda. Desde Mi Red usa la misma hoja.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "JOB-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f45-autos-proveedores-procesos-ficha.e2e.ts",
+      "nota": "f45 siembra dos conciliaciones (40 h y 2 h): la vieja muestra «Atrasada» junto a «Correcta», la reciente no. El umbral es 36 h.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "EQU-16": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f45-autos-proveedores-procesos-ficha.e2e.ts",
+      "nota": "f45 con vendedor-a: «Sesiones abiertas (n)», la invitación pendiente que envió y actividad de a 30 con «Cargar más». Cerrar una sesión ajena no se prueba aquí para no tumbar la sesión guardada de vendedor-a.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "PAQ-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f46-paquetes-inicio-carteras.e2e.ts",
+      "nota": "f46: sin servicio, sin destino, sin origen, sin fechas y 10 pasajeros de vuelo, cada uno con su mensaje. «Indica cuántos viajan» no se alcanza desde la UI (siempre hay 1 adulto). La API no repite el tope de 9 ni exige un servicio: son validaciones sólo del panel (la reserva de vuelo sí lo valida, QA-H-12).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "PAQ-05": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-53",
+      "prueba": "apps/web-b2b/e2e/tests/f46-paquetes-inicio-carteras.e2e.ts",
+      "nota": "f46: «Copiar texto» y WhatsApp (wa.me/?text=, sin número) llevan el mismo texto; WhatsApp pasa el borrador a Enviada; «Imprimir» abre la impresión; «Marcar aceptada»; la lista muestra Borrador/Vencida/Aceptada y el detalle de la vencida ya dice Vencida.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "INI-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f46-paquetes-inicio-carteras.e2e.ts",
+      "nota": "f46: «Ventas del mes» una línea por moneda con su código, sin repetir monedas. El estado de falla («—» y «Sin datos») lo cubre page.render.test.ts: el pedido es del servidor (RSC) y el navegador no lo puede interceptar.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-13": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f46-paquetes-inicio-carteras.e2e.ts",
+      "nota": "f46: depósito USD y ajuste COP sembrados por el consolidador; el filtro de moneda muestra sólo los de cada una; admin-a (financia a su sub-agencia) ve «Reservas de tu red»; vendedor-a no. La cartera EUR de la agencia A queda muy negativa por los ajustes sin tope de carteras.api.ts en cada corrida (QA-M-09).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-09": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-54",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-contacto.api.ts",
+      "nota": "HTTP: correo sin dominio, prefijo de 4 dígitos o con letras, teléfono de 3/21 caracteres, sin dígitos o con letras → 400 en su campo; un contacto válido pasa el borde. El formulario del panel no se alcanza sin hoteles falsos (INF-4): sus mensajes los cubre guest-form-view.test.ts.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-08": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts, apps/web-b2b/e2e/tests/f61-hoteles-falsos.e2e.ts",
+      "nota": "HTTP: nombre con números o dos huéspedes iguales → 400 GUESTS_INVALID con rooms.0.guests.N.campo. f61: «El nombre no puede tener números.» y José/Jose → «Hay otro huésped con el mismo nombre y apellido…» en su campo, sin reservar.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-19": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-55",
+      "prueba": "apps/web-b2b/e2e/tests/f47-teclado-y-monedas.e2e.ts",
+      "nota": "f47: combobox de ruta (flechas marcan opción, Enter elige, Escape cierra con el foco en el campo), calendario (Enter abre, Escape cierra y devuelve el foco, flechas mueven el día, PageDown, Enter elige), menú «Acciones» (Enter, flechas, Escape vuelve al botón) y confirmación (foco en «Cancelar», Tab atrapado, Escape devuelve el foco al menú). El combobox no tiene Home/End (opcional en APG).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-20": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f47-teclado-y-monedas.e2e.ts",
+      "nota": "f47 copia una venta COP de vendedor-a en USD: Inicio muestra una línea por moneda, Reportes ofrece COP y USD y el resumen de la plataforma una tarjeta «Ventas confirmadas en …» por moneda. Revisado el código: reportes, resumen, carteras y Mi Red agrupan por moneda en el SQL y en el panel. Tanda 47: ya no supone una venta COP confirmada de vendedor-a; clona su última orden como COP y USD confirmadas y las borra.",
+      "fecha": "2026-12-10",
+      "corrida": "mac"
+    },
+    "ACC-23": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f48-claves-y-codigos.e2e.ts",
+      "nota": "f48: sin token → «Enlace inválido» con «Pide uno nuevo»; corta, larga (sin los límites nativos) y distintas con su mensaje; éxito con aviso de sesiones cerradas; el mismo enlace otra vez y uno vencido por SQL → «El enlace ya se usó o venció»; entra con la nueva. Tras un error el formulario vacía las dos contraseñas.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CTA-08": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f48-claves-y-codigos.e2e.ts",
+      "nota": "f48: actual errada, nueva corta, distintas e igual a la actual, cada una con su mensaje; con éxito la sesión sigue y otro navegador entra con la nueva. No pide 2FA reciente (no es ruta @RequireRecentMfa).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CTA-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f48-claves-y-codigos.e2e.ts",
+      "nota": "f48: regenerar pide el código de la app (uno errado → mensaje), da 10 códigos distintos, «Listo» sólo tras «Los guardé»; un código viejo no entra; el aviso dice 3, 1 y 0 (umbral LOW_RECOVERY_CODES = 3) con «Generar códigos nuevos».",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CTA-01": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
+      "nota": "f49 con perfil@: vacío, 121, invisible (U+200B) y sin letras, cada uno con su mensaje y aria-invalid; espacios y tabuladores se normalizan; el correo no se edita; el menú de la cuenta muestra el nombre nuevo.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CTA-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
+      "nota": "f49 con desactiva@: sin contraseña no se manda (required), código errado → «La contraseña o el código no son correctos.», con contraseña y código queda Desactivada y la sesión sigue. admin-a ve «Obligatoria para tu rol» sin botón.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AGE-01": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-56",
+      "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
+      "nota": "f49: nombre de 1 y 121 caracteres con mensaje en castellano antes de mandar; nombre con espacios de más se guarda normalizado; país, moneda e idioma se releen tras recargar; slug deshabilitado; devuelve los valores originales. Tanda 47: misma causa que AGE-04 con la configuración; ahora con fetch desde la página.",
+      "fecha": "2026-12-10",
+      "corrida": "mac"
+    },
+    "EQU-02": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-57",
+      "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
+      "nota": "f49: admin-a sólo ofrece Vendedor y Cliente; persona@agencia → «escribe un correo válido…»; la invitación llega a Mailpit («Te invitaron a …»).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "EQU-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f49-perfil-agencia-e-invitaciones.e2e.ts",
+      "nota": "f49: «Reenviar» manda un enlace nuevo y el viejo muestra «Invitación no válida»; «Revocar» con confirmación deja sin efecto el nuevo.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f50-carteras-financiador.e2e.ts",
+      "nota": "f50: cupo igual al actual → error; cupo nuevo con «Confirma el cupo»; suspender con motivo y reactivar, cada uno con su aviso.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f50-carteras-financiador.e2e.ts",
+      "nota": "f50 con sub-admin@ (admin de e2e-subagencia): sin referencia y con fecha futura → sus mensajes; informar deja «Depósito informado.» y el item pendiente.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f50-carteras-financiador.e2e.ts",
+      "nota": "f50: admin-a aprueba uno con comentario (se acredita y desaparecen sus botones) y rechaza otro (motivo de 2 → error; luego válido); la agencia ve «Aprobado» con el comentario y «Rechazado» con el motivo. El 409 «ya fue resuelto» no se alcanza desde la UI (los botones sólo salen en pendientes).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "RED-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/red-y-credenciales.api.ts",
+      "nota": "HTTP: sub-agencia bajo consolidador y cualquier hijo bajo una sub-agencia → 409 TENANT_PARENT_TYPE; consolidador o sucursal por un no superadmin → 403 TENANT_SUPERADMIN_ONLY; sub-agencia bajo agencia → 201. f51: Mi Red ofrece «Sub-agencia bajo Agencia E2E A» y nada bajo la sub-agencia. TENANT_DEPTH_LIMIT no se alcanza creando nodos (el nivel 4 es siempre una sub-agencia, que ya falla por tipo).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "RED-03": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-58",
+      "prueba": "apps/web-b2b/e2e/api/red-y-credenciales.api.ts",
+      "nota": "HTTP: slug repetido → 409 TENANT_SLUG_TAKEN «Ese slug ya lo usa otro nodo de la red.»; slug con mayúsculas o espacios, nombre de 1, de 121 o sólo espacios → 400 en su campo, en castellano. f51: el slug se arma del nombre y uno escrito a mano con mayúsculas vuelve con el motivo.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "RED-12": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/red-y-credenciales.api.ts",
+      "nota": "HTTP: category=credentials sólo trae ProviderCredentialsUpdated, network sólo Tenant*, categoría inválida → 400, limit=1 + before pagina, admin de otra red → 403. f51: el diálogo «Actividad de la red» con filtros aria-pressed.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/red-y-credenciales.api.ts",
+      "nota": "HTTP: ni la lista ni resolve traen credenciales; credentials_enc no contiene el secreto en claro.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-03": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-59",
+      "prueba": "apps/web-b2b/e2e/api/red-y-credenciales.api.ts",
+      "nota": "HTTP: keep en cuenta nueva → 400; keep + credenciales → 400; keep conserva credentials_enc byte a byte (credentialsChanged false); credenciales nuevas lo cambian (true). El aviso del formulario ya no pide recargarlas.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f52-consola-de-plataforma.e2e.ts",
+      "nota": "f52: Resumen guarda ?periodo=7d y lo relee tras recargar; Salud y Estado cargan con su tabla y su titular.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f52-consola-de-plataforma.e2e.ts",
+      "nota": "f52: la categoría Proveedores va en la URL y muestra el apagado de emergencia; la API rechaza 93+ días, fechas al revés y categoría inválida con mensaje en castellano.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f52-consola-de-plataforma.e2e.ts",
+      "nota": "f52: título corto y fin igual al inicio con su mensaje; cancelar con datos pide descartar; un aviso de información y uno crítico se ven en el panel del vendedor; «Ocultar aviso» esconde el primero y sigue oculto al recargar; el crítico no tiene botón; archivarlo con confirmación lo saca.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-10": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f52-consola-de-plataforma.e2e.ts",
+      "nota": "f52 con Sabre: motivo corto y código errado con su mensaje (el botón queda aria-disabled hasta escribir el código); «solo ventas» por 1 hora deja el aviso en la ficha y en «Requiere tu atención»; «Reanudar proveedor» lo levanta.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-12": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f52-consola-de-plataforma.e2e.ts",
+      "nota": "f52 con Sabre: «Agregar excepción» para Agencia E2E A en Deshabilitado y vuelta a Heredar, cada una con su aviso. El stack E2E no registra AgentCars como proveedor de plataforma.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f53-consola-reservas-depositos-usuarios.e2e.ts",
+      "nota": "f53: búsqueda de 1 carácter avisa «al menos 2»; por correo del cliente trae la reserva; la ficha avisa que queda en la auditoría; «Requieren atención» (?atencion=1) trae una pendiente de 31 min.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-08": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f53-consola-reservas-depositos-usuarios.e2e.ts",
+      "nota": "f53 con una reserva del falso: motivo de 3 → error; reenviar confirmación llega a Mailpit; consultar al proveedor; cancelar sólo con el n.º de orden correcto. «Reintentar» no se alcanza con el falso (pide una cancelación fallida reintentable).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-09": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f53-consola-reservas-depositos-usuarios.e2e.ts",
+      "nota": "f53: agencia B (la financia Planetour) informa dos depósitos por HTTP; desde la cola se aprueba uno y se rechaza otro (motivo de 2 → error); «Aprobados» va en la URL y lo muestra.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-11": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f53-consola-reservas-depositos-usuarios.e2e.ts",
+      "nota": "f53: 5 búsquedas a ADZ abren el circuito del falso; la ficha dice «No responde: circuito abierto»; «Cerrar circuito» con motivo corto → error; con motivo lo cierra y el botón desaparece.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-15": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f53-consola-reservas-depositos-usuarios.e2e.ts",
+      "nota": "f53: «Sin 2FA» queda presionado; búsqueda por correo; suspender en toda la plataforma con confirmación y código de la app (step-up); reactivar. Los filtros no van en la URL.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "ACC-30": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f54-verificar-invitaciones-y-reportes.e2e.ts",
+      "nota": "f54: vencida y ya usada → «Invitación no válida» y el accept da 400; con el formulario abierto y la membresía de quien invitó suspendida por SQL → «Esta invitación ya no es válida, pide una nueva.» (INVITATION_NO_LONGER_VALID). Suspender o degradar por la API revoca las invitaciones en la misma transacción (cubierto en las pruebas de integración de la API).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CTA-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f54-verificar-invitaciones-y-reportes.e2e.ts",
+      "nota": "f54 con enrola@: contraseña errada en la primera activación → mensaje en el campo con aria-invalid; al 5.º intento «Demasiados intentos fallidos…» y locked_until queda 15 minutos adelante.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "INI-02": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f54-verificar-invitaciones-y-reportes.e2e.ts",
+      "nota": "f54: el superadmin en / termina en /admin/plataforma/estado.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "INI-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f54-verificar-invitaciones-y-reportes.e2e.ts",
+      "nota": "f54 con vendedor-a: período en hora de Bogotá, KPI, tablas por mes, vertical y vendedor en COP y CSV (encabezado y filas por vertical). Un vendedor ve toda la agencia, no sólo lo suyo (así está hecho). Las dos monedas por separado: f47.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "COT-04": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts",
+      "nota": "HTTP: sin email del cliente → 400 «La cotización no tiene email de cliente. Guárdalo primero.»; con email → sent:true y llega «[PRUEBA] Tu cotización de vuelo #N · BOG → MDE». f55: el panel avisa «Cotización enviada a …». «Sin SMTP» no se alcanza en el stack (siempre está Mailpit); sent:false lo cubre el aviso del panel.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-13": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f55-compartir-cotizacion.e2e.ts",
+      "nota": "f55: sin email ni teléfono de facturación, email y WhatsApp quedan aria-disabled con su motivo; con ellos, el correo llega a Mailpit y WhatsApp abre wa.me/<número>?text=… con «Te envío cotización #».",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-12": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts, apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: motivo corto → 400; la propia agencia → 403 BOOKING_PERMISSIONS_FINANCIER_REQUIRED; el consolidador bloquea, la sub-agencia lo hereda y se vuelve a permitir. Mitad E con el falso de hoteles: bloqueadas por el consolidador, una no reembolsable aceptada → 403 NON_REFUNDABLE_BLOCKED.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CAR-08": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-60",
+      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts",
+      "nota": "HTTP: hold-booking sólo retiene el total de la reserva (otro monto → 400 en tuteo). PORTFOLIO_FUNDS_INSUFFICIENT por el checkout no se alcanza con el falso: sólo Sabre liquida contra la cartera (settlement network-wallet). Queda para Sabre CERT.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-17": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/cotizacion-y-retencion.api.ts",
+      "nota": "HTTP: cartera suspendida → 409 PORTFOLIO_INACTIVE «…está suspendida…» sin retener. Por el checkout el falso no retiene (sólo Sabre), así que «sin saldo», «suspendida» y «red sin moneda» en la UI quedan para Sabre CERT.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-09": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-61",
+      "prueba": "apps/web-b2b/e2e/api/errores-red-y-legadas.api.ts",
+      "nota": "HTTP: Zod → 400 con statusCode, error, message «Revisa los datos ingresados — …» y fields, sin stack; JSON roto → 400 MALFORMED_BODY «No pudimos leer los datos enviados.»; ruta inexistente → 404. El 500 sin stack lo cubre all-exceptions.filter.test.ts (ninguna ruta lo provoca a propósito).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "RED-06": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-62",
+      "prueba": "apps/web-b2b/e2e/api/errores-red-y-legadas.api.ts",
+      "nota": "HTTP con el consolidador: /tenants/network trae su subárbol y no agencia B, la suspendida ni la plataforma; usuarios, ventas, auditoría, carteras y cuentas de agencia B → 403 con mensaje en castellano o su reason. No hay un segundo consolidador en el seed: lo ajeno es lo que cuelga de la plataforma.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-04": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-62",
+      "prueba": "apps/web-b2b/e2e/api/errores-red-y-legadas.api.ts",
+      "nota": "HTTP con AgentCars en nodos nuevos: sin cuenta → 404 en castellano; la del padre activa y heredable se hereda; deshabilitada no; la propia activa gana (inherited false); la propia en sandbox no cuenta y vuelve a la del padre. El correo heredable: BYO-10.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "EQU-17": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/errores-red-y-legadas.api.ts",
+      "nota": "HTTP: una cuenta legada armada por SQL (alta 2026-09-01, invitada por un admin, sin password_changed_at) aparece en la lista; require-reset pide step-up, 0 y 51 cuentas → 400 en castellano; forzarla deja password_reset_required_at y la segunda vez se omite. El diálogo del panel no se prueba en el navegador.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "ACC-19": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f56-sesion-inactiva-y-otro-equipo.e2e.ts",
+      "nota": "f56 con inactivo@: con last_seen_at 31 minutos atrás (el nodo tiene 30) la siguiente página lleva a /login?motivo=inactividad y lo explica.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "ACC-20": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f56-sesion-inactiva-y-otro-equipo.e2e.ts",
+      "nota": "f56 con doble@: entrar en un segundo navegador saca al primero a /login?motivo=otro-dispositivo con «Tu sesión se abrió en otro dispositivo.» y el consejo de cambiar la contraseña. La sesión única aplica a todo usuario que no es de plataforma (no hay política por nodo).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-18": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-63",
+      "prueba": "apps/web-b2b/e2e/api/superadmins-y-nodos.api.ts",
+      "nota": "HTTP: el supervisado pide dar acceso → 409 con changeRequestId; no puede aprobar (FULL_SUPERADMIN_REQUIRED); el pleno no cancela la ajena (NOT_REQUESTER); nota de 2 → 400; aprobar con step-up aplica el cambio; otra vez → CHANGE_REQUEST_NOT_PENDING; el supervisado cancela la suya. No hay vencimiento de solicitudes (así está hecho). El aviso de Agencias y Usuarios ya es información.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-17": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/superadmins-y-nodos.api.ts",
+      "nota": "HTTP: cambiar el acceso propio → 403 SELF_PLATFORM_ADMIN_CHANGE; correo sin cuenta → 404 USER_NOT_FOUND; createAccount crea la cuenta y llega «Activa tu cuenta · PlaneTour»; pasarla a supervisado (platform_supervised) y quitarle el acceso. El panel de Superadmins no se prueba en el navegador.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-16": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/superadmins-y-nodos.api.ts",
+      "nota": "HTTP: el impacto cuenta membresías y sesiones vivas; sobre uno mismo → 403 «no puedes suspender tu propio usuario»; cuenta inexistente → 404. La suspensión con step-up y la reactivación en el navegador: f53 (SUP-15).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-23": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f57-agencias-y-nodo.e2e.ts",
+      "nota": "f57: Agencias busca por slug sin importar mayúsculas y avisa «Ningún nodo coincide»; el alta trae CO/COP/es. HTTP: suspender sin motivo o con 3 caracteres → 400; impacto; suspender y reactivar; la plataforma → 409 TENANT_PLATFORM_LOCKED.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "SUP-24": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f57-agencias-y-nodo.e2e.ts",
+      "nota": "f57: «Tarifas de vuelo en otra moneda» pide confirmar al encender y al apagar y avisa cada cambio (se devuelve al estado original). HTTP: se lee lo guardado; nodo inexistente → 404. Proveedores y gobierno del nodo: SUP-12 y TRV-12.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-17": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-64",
+      "prueba": "apps/web-b2b/e2e/tests/f58-axe-y-375-admin.e2e.ts",
+      "nota": "F25 (rutas de venta) + f58 (9 de administración con admin-a y 12 de plataforma con superadmin): a 375 px sin scroll horizontal y con margen en el título. Equipo no tenía margen y se corrigió.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-18": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-75",
+      "prueba": "apps/web-b2b/e2e/tests/f58-axe-y-375-admin.e2e.ts",
+      "nota": "F26 (rutas de venta) + f58 (21 de administración y plataforma), temas claro y oscuro, escritorio y móvil: color-contrast salió de la línea base (a11y-baseline.json); sólo queda scrollable-region-focusable en / móvil. Tanda 47: el contraste oscuro de la Mac fallaba por la marca que dejaba AGE-04; con la marca limpia pasa (QA-M-12 para colores sin contraste).",
+      "fecha": "2026-12-10",
+      "corrida": "mac"
+    },
+    "BYO-11": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-65",
+      "prueba": "apps/web-b2b/e2e/tests/f59-busqueda-sin-proveedores.e2e.ts",
+      "nota": "HTTP: LATAM y Sabre sin credenciales salen unavailable/no-credentials con su motivo. f59: con el falso apagado para la agencia, el vacío dice «3 proveedores no se consultaron» con cada motivo. Sólo en el vacío: con vuelos en pantalla no se muestra.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-14": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/busqueda-proveedores.api.ts",
+      "nota": "HTTP: apagado para la agencia → skipped/platform-disabled con «Deshabilitado por la plataforma para esta agencia.» (caché ≤10 s); el apagado de emergencia «solo ventas» corta la búsqueda en el acto (502 «temporalmente deshabilitado», el falso es el único activo) y al levantarlo vuelve.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-15": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-66",
+      "prueba": "apps/web-b2b/e2e/api/busqueda-proveedores.api.ts",
+      "nota": "HTTP: con search_quota_per_hour = 1 (sólo por SQL: no hay pantalla) la segunda búsqueda → 403 «Se alcanzó el límite de 1 búsqueda por hora…». No trae reason.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-13": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/busqueda-proveedores.api.ts",
+      "nota": "HTTP: el falso caído (ADZ) → 502 con su motivo; el circuito lo cubre SUP-11. «Los demás responden y el caído aparece con su motivo» necesita un segundo proveedor activo (LATAM o Sabre con credenciales de prueba): queda para R; lo cubren las pruebas unitarias de search.service y provider-fanout.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AGE-02": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/busqueda-proveedores.api.ts",
+      "nota": "HTTP: las tarifas salen en la moneda de la agencia (COP en A, PEN en B). El descarte de ofertas en otra moneda no se alcanza con el falso (cotiza en la moneda pedida): lo cubre search.currency.test.ts; falta con un proveedor real.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "POS-15": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-68",
+      "prueba": "apps/web-b2b/e2e/api/checkout-y-postventa.api.ts",
+      "nota": "HTTP: reenviar llega «[PRUEBA] Reserva registrada #N · PNR …» con el aviso de reserva de prueba; de una cancelada → 409. f60: la ficha lo ofrece en «Más acciones» mientras está confirmada y ya no al cancelarla.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-22": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/checkout-y-postventa.api.ts",
+      "nota": "HTTP: una reserva del falso (tarifa de prueba, marcada por el servidor) no manda el correo automático (Mailpit en 0 a los 5 s). La rama «confirmada y no de prueba sí lo manda» no se alcanza en el stack (todo el falso es de prueba): la cubre orders.controller.test-content.test.ts; falta con un proveedor real.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/checkout-y-postventa.api.ts",
+      "nota": "HTTP: cuenta AgentCars del consolidador ligada por SQL a una reserva confirmada de agencia A: dejar de heredar y deshabilitar → 409 PROVIDER_ACCOUNT_IN_USE con activeOrders 1 y su mensaje; sin la reserva se deshabilita.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-10": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/transversales-y-origen.api.ts",
+      "nota": "HTTP: por IP (/invitations/preview 20/min) la 21.ª → 429 «Demasiados intentos. Espera un momento…» con Retry-After; por vendedor (/search/seat-map 30/min, cuenta antes de validar) la 31.ª → 429 con Retry-After 1–60, y otro vendedor sigue libre. Otros límites: ACC-22 (5/min), CTA-02 (10/min). El 429 no trae reason (así está hecho).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "TRV-13": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/transversales-y-origen.api.ts",
+      "nota": "HTTP: UserProfileUpdated, portfolio.deposit.recorded y tenant.provider_disclosure.updated con actor, nodo y sin claves sensibles en el payload. Otros eventos ya se miran en sus casos (auth.login.blocked, ProviderCredentialsUpdated, credentialsChanged). Falta recorrer el resto de acciones del plan.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CLI-01": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/transversales-y-origen.api.ts",
+      "nota": "HTTP: persona sin nacimiento, género ni nacionalidad → 400 «requerido para una persona» en cada campo; empresa sin apellido sí; creada, el documento vuelve completo y en la base queda NULL en claro, cifrado (sin el número en el hex) y con su hash. Email, teléfono y nombres van en claro (así está diseñado).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "BYO-09": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/transversales-y-origen.api.ts",
+      "nota": "HTTP: Mostrar/Ocultar/Heredar en agencia A cambia showProviderInResults de la búsqueda (oculto por defecto); ocultar en el consolidador bloquea la rama (own true, effective false, lockedByAncestor); admin de otra red → 403. Ocultar no filtra ofertas: sólo esconde la etiqueta. Se devuelven los valores originales.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-18": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/mfa-condicional-y-reintentos.api.ts",
+      "nota": "Perilla nueva OCUPADO del falso (sentToProvider false, como la cola de Sabre llena): 429 «La reserva no se envió a la aerolínea…», el intento queda fallido sin PNR y la reserva siguiente sale.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "POS-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/mfa-condicional-y-reintentos.api.ts",
+      "nota": "Una cancelación fallida antes de llegar al proveedor (insertada por SQL: el falso no la produce) sale retryable en /operations y el reintento cancela la reserva; una sin verificar → 409 «…está prohibido reenviar el write.». El botón «Reintentar» del historial no se prueba en el navegador.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "NFR-04": {
+      "fase": "parcial",
+      "nota": "/api/health responde 503 {status:'fail', checks:{db:'fail'}} si el ping a la base falla (health.controller). Probarlo exige apagar el Postgres del stack, que tumba todas las pruebas en paralelo y quizá la API (el pool no tiene manejador de error): queda como prueba manual. El deploy espera /api/health (deploy.yml).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-05": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: con 3 niños en una habitación, fake-hotels (tope 2) sale skipped/occupancy-limits «Admite hasta 2 niños por habitación.» y los demás proveedores siguen.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-10": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP con el falso: sólo paquete → 409 PACKAGE_ONLY_RATE; cargos en el hotel y no reembolsable sin aceptar → 400; total aceptado distinto → 409 ACCEPTED_TOTAL_MISMATCH; aceptados → 201; PreBook a < 30 s de vencer (perilla 7 adultos, búsqueda de 40 s) → 409 PREBOOK_EXPIRED.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-11": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts, apps/web-b2b/e2e/tests/f61-hoteles-falsos.e2e.ts",
+      "nota": "HTTP: SUBE → 409 PRICE_INCREASED con details (acceptedTotal, currentTotal, prebookRef) y con el precio nuevo reserva; BAJA → 201 con PRICE_DECREASED. f61: «Acepto el precio nuevo de …» y «Reserva confirmada» por 682.500,00 COP.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "HOT-12": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/hoteles-falsos.api.ts",
+      "nota": "HTTP: la misma Idempotency-Key → 409 duplicateRequest con la orden de la primera y una sola orden; PENDIENTE e INCIERTO → 202 pending; RECHAZO → 201 failed provider-rejected. Falta ver en el navegador el «Verificando con el proveedor…» de un 202.",
+      "fecha": "2026-11-28",
+      "corrida": "mac",
+      "hallazgo": "QA-H-69",
+      "arreglo": "vps"
+    },
+    "AUT-01": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "Con la arrendadora falsa: sugerencias sin tildes (medellin → MDE), tres autos por la búsqueda, Santa Marta → lista vacía; en el navegador Bogotá de la lista y prepago trae los dos prepagos. Falta devolver en otro lugar y las fechas/horas pasadas en el formulario.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-02": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "nota": "HTTP: edad 0 o 120, correo sin dominio y apellido vacío → 400 en su campo. Falta en el navegador el aviso de conductor joven y la cuenta regresiva de 15 min.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-03": {
+      "fase": "parcial",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-70",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "HTTP: al momento → orden confirmada; en espera (onHold) y «on request» → pendiente; la de espera se activa (Confirmed). Rechazo de la arrendadora → 502 «no aceptó la reserva… No quedó hecha» (antes hablaba de la búsqueda); sin respuesta → «pudo quedar hecha». f62: «Confirmar ahora» → «Reserva confirmada». Falta que «en espera» no se ofrezca a < 48 h.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-04": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts",
+      "nota": "HTTP: el SUV falso sube al elegirlo y reservar con el precio de la búsqueda → 409 CAR_PRICE_MISMATCH con el cotizado. Falta ver en el navegador el Antes/Ahora/Diferencia.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "AUT-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/autos-falsos.api.ts, apps/web-b2b/e2e/tests/f62-autos-falsos.e2e.ts",
+      "nota": "HTTP: consultar por apellido (en minúsculas) y código, activar la de espera, cancelar (la orden queda cancelada); otra agencia con el mismo código → 404 «No encontramos esa reserva entre las de tu agencia». f62: «Gestionar reserva» la consulta y la cancela («Cancelada», «Reserva cancelada.»).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-02": {
+      "fase": "parcial",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-71",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "Con el falso: paso 1 «Ida y vuelta desde», «Elegir ida», paso 2 con «Cambiar ida» y el aviso de que el proveedor no ancla, «Elegir vuelta y continuar» → cotización con los dos trayectos. La mitad R (Anchored Search de Sabre) sigue pendiente de CERT. La fecha larga del trayecto decía «Jueves, 28 De Enero De 2027» (QA-H-71).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-03": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "El tramo 2 (y el 3 al agregarlo) sale de donde llegó el anterior; mismo origen y destino → «El tramo 2 tiene el mismo origen y destino.»; el calendario del tramo 2 no ofrece días antes del 1 y mover el 1 después → «El tramo 2 no puede salir antes que el tramo 1.»; «Quitar el tramo 3»; la búsqueda trae vuelos.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "VUE-09": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "«Más barato» pone primero el de escala y «Más rápido» el directo; el filtro Directo deja 1 vuelo y Cualquiera vuelve a 2; «Por hora de salida» queda presionado. Faltan aerolíneas, franjas, duración, equipaje, aeropuertos excluidos y precio máximo (el falso trae una sola aerolínea).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-03": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f63-vuelos-ida-vuelta-y-multidestino.e2e.ts",
+      "nota": "Al abrir la cotización revalida y dice «Precio confirmado». Falta que pasados 5 min «Reservar» revalide antes de reservar.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "CHK-21": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f64-cotizacion-vencida-y-postventa-hotel.e2e.ts",
+      "nota": "Vigencia del proveedor vencida y tarifa que el proveedor ya no tiene: «Precio expirado», «Precio vencido el …» y «La tarifa ya no está disponible en el proveedor. Vuelve a buscar.»; reservar igual no crea orden. El falso devuelve ahora 410 con motivo (antes un 500 «error inesperado»).",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "POS-16": {
+      "fase": "parcial",
+      "prueba": "apps/web-b2b/e2e/tests/f64-cotizacion-vencida-y-postventa-hotel.e2e.ts",
+      "nota": "Con el hotel falso: la ficha baja voucher-hotel-N.pdf, «Cancelar reserva» muestra «Penalidad estimada · Sin cargo», confirma «Reserva cancelada. El proveedor confirmó la cancelación.» y la ficha pasa a «Cancelada» (HCN «No disponible»). La mitad R (TBO) sigue bloqueada por Q-31.",
+      "fecha": "2026-11-28",
+      "corrida": "mac"
+    },
+    "INI-01": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f65-panel-hoy.e2e.ts",
+      "nota": "Con reservas del vuelo falso y fechas movidas en la base: plazo de emisión vencido (primero, y lleva a la reserva), plazo de menos de 24 h, más de 30 min en creación, reserva fallida, cotización por vencer y cartera COP suspendida aparecen en «Hoy». El vacío lo cubre la prueba unitaria (en el stack siempre falla algún proveedor real). Proveedor en pausa: no hay cómo pausarlo desde la prueba.",
+      "fecha": "2026-11-29",
+      "corrida": "mac"
+    },
+    "CAR-11": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-H-72",
+      "prueba": "apps/web-b2b/e2e/tests/f66-cartera-cancelar-y-liberar.e2e.ts",
+      "nota": "Como admin de la agencia, sobre un vuelo falso retenido y pendiente: «Cancelar y liberar» → «Cancelación confirmada por el proveedor y saldo retenido liberado.», el saldo vuelve y la orden queda cancelada; si el proveedor no contesta (NOCANCELA) → «No pudimos confirmar cómo quedó la reserva… Revisa la reserva en Mis Reservas antes de reintentar.» y el saldo sigue retenido. «Reservas retenidas» salía siempre vacía (QA-H-72), los vuelos decían «Pasajeros» (QA-H-73) y la cancelación sin respuesta se informaba como rechazo cierto (QA-H-74).",
+      "fecha": "2026-11-29",
+      "corrida": "mac"
+    },
+    "CHK-11": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f67-clientes-en-checkout.e2e.ts",
+      "nota": "Con el vuelo falso: «Buscar cliente registrado» llena nombre, apellido y documento y marca «Cliente registrado», y la reserva sale sin duplicar al cliente; el pasajero tecleado queda en Clientes con «Guardar pasajeros y facturador en Clientes» puesto; con Clientes sin contestar, la reserva sale igual y nadie queda guardado.",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "HOT-06": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f68-hoteles-tramos-y-vencimiento.e2e.ts",
+      "nota": "Cartagena falsa con 105 hoteles: la lista de a 20 con «Mostrar 20 más», «Ver más hoteles» trae los 5 que faltan y dice «Consultamos los 105», el orden por precio pone primero al más barato y al más caro, el filtro de 5 estrellas y la vista «Mapa» con su enlace. La sesión de tramos vencida vive en la memoria del API: la cubren hotel-paging.test.ts y el render del pie.",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "HOT-07": {
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/tests/f68-hoteles-tramos-y-vencimiento.e2e.ts",
+      "nota": "Con el reloj del navegador adelantado: «Tarifas vigentes por 2x:xx», a los 20 minutos «Quedan menos de 7 minutos para reservar estas tarifas.» y a los 27 «Las tarifas vencieron.»; la tarifa elegida sigue en el checkout a los 50 minutos y a los 61 dice «No encontramos la tarifa elegida.». El hotel falso no ponía vencimiento en sus tarifas (TBO sí): ahora la búsqueda + 27 min.",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "PAQ-02": {
+      "fase": "corregido",
+      "prueba": "apps/web-b2b/e2e/tests/f69-paquete-falso-con-auto.e2e.ts",
+      "nota": "Vuelo + hotel + auto con los falsos: el auto en USD entra convertido a COP, cotización con las tres secciones y PDF.",
+      "fecha": "2026-11-30",
+      "corrida": "mac",
+      "arreglo": "vps",
+      "hallazgo": "QA-M-11"
+    },
+    "COT-03": {
+      "fase": "corregido",
+      "arreglo": "vps",
+      "hallazgo": "QA-M-04",
+      "prueba": "apps/web-b2b/e2e/api/cot-03-estados.api.ts",
+      "nota": "Flujo con reapertura: transiciones válidas pasan, las que ya no valen dan 409, «booked» no se pide a mano; f67 verifica que la reserva confirmada deja la cotización reservada.",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "SAB-10": {
+      "fase": "pasa",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (book-cancel --pax), providers/sabre/src/booking-phase.e2e.test.ts",
+      "hallazgo": "",
+      "nota": "CERT desde la Mac con el rodeo de H-07: 1ADT1CHD, 1ADT1INF y 2ADT1CHD1INF reservados y cancelados (PNDHUX, PWJQMU, PNEBHB). Antes fallaban: con niño Flight Check no cotizaba (H-09) y con infante Sabre rechazaba el documento (H-10); corregidos en la tanda 46. Repetir sin el rodeo cuando cierre H-07 (SAB-09).",
+      "arreglo": "vps"
+    },
+    "SAB-17": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (seatmap, book-with-seat)",
+      "nota": "Get Seats v3 responde en 10 rutas. Casi no hay asientos sin cargo en CERT: LA y JA ninguno; H2 sí, pero con el plazo de pago vencido (H-08); AV sí, pero AV no confirma en CERT. La reserva con asiento queda sin probar contra Sabre (la cubren los tests del ACL). Cambio de equipo sin probar."
+    },
+    "SAB-19": {
+      "fase": "pasa",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "apps/api/src/providers-sabre/cert-run (book-modify)",
+      "nota": "PNR TLAWVO: pasaporte + WCHR aplicados y verificados al releer; el viajero frecuente (número inventado) lo rechaza LA con LOYALTY_NOT_ACCEPTED y la plataforma lo deja FAILED con pending [loyalty] sin deshacer lo aplicado; cancelado."
+    },
+    "SAB-18": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Mueve dinero en CERT (emite y anula). No se corrió: con el rodeo de H-07 la emisión quedó en duda en SAB-13 (PNR SXGFHO, docs/sabre/12). Antes, mirar SXGFHO en Sabre Red."
+    },
+    "SAB-20": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Mueve dinero en CERT (emite y anula). No se corrió: con el rodeo de H-07 la emisión quedó en duda en SAB-13 (PNR SXGFHO, docs/sabre/12). Antes, mirar SXGFHO en Sabre Red."
+    },
+    "LAT-07": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "arreglo": "vps",
+      "prueba": "tools/latam/capture.mjs --pax 2ADT1CHD1INF --return-days 7, providers/latam-ndc/src/http/latam-http.client.test.ts",
+      "nota": "Sandbox: búsqueda (2.373 ofertas ida y vuelta), revalidación, reserva, relectura y cancelación con 2ADT+1CHD+1INF, en solo ida y en ida y vuelta; también 2ADT, 1ADT1CHD y 1ADT1INF. OrderCreate de la familia ida y vuelta tardaba 34 s y el cliente cortaba a los 30 s: la venta quedaba «pendiente de conciliación». Corregido en la tanda 46 (75 s para OrderCreate) y repetido dos veces en la Mac. Falta: LATAM no informa el desglose por pasajero (docs/sabre/16 §5)."
+    },
+    "LAT-06": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "tools/latam/capture.mjs --cancel-retries 4",
+      "nota": "No se reprodujo el 409 al cancelar: 12 cancelaciones BNPL seguidas en el sandbox respondieron bien al primer intento, en 13-15 s. El capturador queda listo para medirlo (--cancel-retries) cuando vuelva a aparecer."
+    },
+    "LAT-05": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "La tarjeta digitada de LATAM quedó apagada por decisión del founder (QA-H-46, tanda 44): el pago va por el enlace de LATAM (LAT-09). Este caso sólo vuelve si se reactiva la tarjeta."
+    },
+    "SAB-09": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Espera que Sabre active «Store Passenger Type In PNR» en la oficina de reserva (H-07)."
+    },
+    "SAB-11": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "Espera el cierre de H-07: verificar marca y fare basis por tramo sin el rodeo."
+    },
+    "HOT-03": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "La cuenta de test de TBO sólo trae tarifas de paquete con aéreo (docs/tbo/10 Q-31)."
+    },
+    "AUT-09": {
+      "fase": "bloqueado",
+      "fecha": "2026-12-01",
+      "nota": "AgentCars rechaza la IP de la Mac hasta que la registren."
+    },
+    "LAT-09": {
+      "fase": "parcial",
+      "corrida": "mac",
+      "fecha": "2026-12-01",
+      "prueba": "tools/latam/capture.mjs --payment-link",
+      "nota": "El sandbox no da una respuesta estable al pedir el enlace: 200 sin cuerpo en 4 corridas (la plataforma lo lee como «no se pudo enviar») y 500 en otras 2, sin cambio en la orden ni plazo de pago al releer. Con eso no se puede saber si el 200 vacío es un envío aceptado: preguntar a LATAM qué devuelve el endpoint cuando acepta, antes de tocar el mapper. Las órdenes se cancelaron."
+    },
+    "TVP-01": {
+      "cobertura": "completa",
+      "nota": "Upsert por API del consolidador con las variables de /sandbox; superadmin enciende travelport en e2e-consolidador; resolve desde la agencia A.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-02": {
+      "cobertura": "completa",
+      "nota": "Búsqueda BOG→MIA a 45 días desde la agencia A: proveedor ok, ofertas con environment test.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-03": {
+      "cobertura": "completa",
+      "nota": "offer-price de la primera tarifa de Travelport responde con precio.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    },
+    "TVP-04": {
+      "cobertura": "completa",
+      "nota": "Orden de 1 ADT con pasaporte: PNR JJ7JPD en preproducción, cancelada por la API; afterAll cancela si algo falla.",
+      "fase": "pasa",
+      "prueba": "apps/web-b2b/e2e/api/travelport-real.api.ts",
+      "fecha": "2026-11-30",
+      "corrida": "mac"
+    }
+  },
+  "hallazgos": {
+    "QA-H-01": {
+      "estado": "en_vps",
+      "nota": "16 rutas daban 500 con un id mal formado; ahora 400 INVALID_ID. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+      "fecha": "2026-11-26"
+    },
+    "QA-H-30": {
+      "estado": "en_vps",
+      "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
+      "fecha": "2026-11-30"
+    },
+    "QA-H-25": {
+      "estado": "en_vps",
+      "fecha": "2026-11-26",
+      "nota": "El supervisado ahora recibe 403 SUPERVISED_GOVERNANCE_NEEDS_APPROVAL si manda perfil de gobierno al crear un nodo; lo asigna después desde Gobierno, que pasa por la puerta. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-03": {
+      "estado": "en_vps",
+      "fecha": "2026-11-26",
+      "nota": "Era más grande que 2 rutas: ninguna de las 85 acciones del panel validaba el origen salvo unas pocas. Ahora lo hace el middleware para todo /api/* (403 CROSS_ORIGIN). Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-12": {
+      "estado": "en_vps",
+      "fecha": "2026-11-26",
+      "nota": "Tope de 9 pasajeros en total en PaxCountSchema (búsqueda y orden). Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-13": {
+      "estado": "en_vps",
+      "fecha": "2026-11-26",
+      "nota": "El servidor valida cada pasajero (nombre, fecha, género, país ISO, documento, vencimiento) y la edad contra el tipo el día del viaje. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-10": {
+      "estado": "en_vps",
+      "fecha": "2026-11-26",
+      "nota": "Zod en las 4 rutas de pricing; además, un tenantId mal formado daba 500. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-29": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "La API guarda el neto de cada selección (CarSelectionStore, por nodo y uniqid, 15 min) y el Book reserva con ese: un neto distinto en el cuerpo es 409 CAR_PRICE_MISMATCH, sin selección 409 CAR_SELECTION_EXPIRED, otro auto 409 CAR_SELECTION_MISMATCH. Probado con dobles (cars-book-net-price.test.ts); por HTTP sigue bloqueado hasta que AgentCars registre la IP de la Mac. Desplegado en el VPS el 2026-11-27 (0bc7b228)."
+    },
+    "QA-H-02": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Helmet configurado en la API (CSP, DENY, Referrer, HSTS preload) y Cache-Control no-store global. En el VPS Caddy ya ponía HSTS, DENY y Referrer: el riesgo real era menor. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-31": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado en la Mac (3 referencias cruzadas aceptadas con 201). Arreglo: crm-references.ts revisa con la RLS del pedido que cliente, oportunidad, paquete, orden y vendedor sean de la agencia. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-32": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado: cliente de B, 2027-02-31 y regreso antes de la ida pasaban con 201. Corregido en el schema y en el servicio. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-33": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado (Postgres: invalid input syntax for timestamp «0NaN-…»). Zod valida la fecha antes. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-34": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado: los SVG con onclick, href javascript tardío y script tras 512 bytes pasaban la firma y llegaban a guardarse. Ahora se revisa el archivo entero y los href. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-35": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado: PayloadTooLargeError → 500. Filtro traduce 413/400 del parser y el límite sube a 1 MB. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-36": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado en /tenants/network/sales. El filtro de QA-H-01 mira también la query. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-37": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado: 200 {deleted:false}. Ahora 404. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-38": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "La API sirve los logos (GET /api/blobs/tenants/<uuid>/<logo|favicon>-<hash>.<ext>, público, nosniff, CORP cross-origin, CSP sandbox, caché inmutable); el directorio es del usuario app en la imagen y vive en el volumen `blobs` (prod y Mac); en prod la URL es absoluta (api.planetour.cloud) para que sirva en PDFs y correos. Probado en logos.api.ts. En el VPS el 2026-11-27 (0cc1ffda): la ruta responde."
+    },
+    "QA-M-01": {
+      "fecha": "2026-11-27",
+      "estado": "propuesta",
+      "nota": "Propuesta para la Ola 3."
+    },
+    "QA-M-02": {
+      "estado": "corregido",
+      "fecha": "2026-11-27",
+      "nota": "Hecho con la API sirviendo los blobs en vez de Caddy (mismas cabeceras) y un volumen persistente. MinIO/S3 sigue siendo otro adaptador del mismo puerto, cuando se aprovisione."
+    },
+    "QA-M-03": {
+      "fecha": "2026-11-30",
+      "estado": "en_vps",
+      "nota": "Una sola definición de fecha en packages/validation (CalendarDateSchema, DateInputSchema, isCalendarDate) usada por autos, hoteles, paquetes, clientes y órdenes: hoteles y autos ya no aceptan «2027-02-31»."
+    },
+    "QA-M-04": {
+      "fecha": "2026-11-30",
+      "estado": "en_vps",
+      "nota": "Flujo con reapertura (founder): estados nuevos «rechazada» y «reservada». El API valida las transiciones (409 QUOTATION_STATUS_TRANSITION con las salidas válidas) y la base también (0104, trigger); una orden confirmada pasa su cotización a reservada, que nadie pide a mano."
+    },
+    "QA-H-39": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado: crear una oportunidad asignada daba 500 «new row violates row-level security». Los dos servicios pasan el usuario al contexto, como ya hacían las tareas. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-40": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "Confirmado leyendo 0034 y probado: el destino ahora tiene que ser miembro activo del nodo. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-41": {
+      "fecha": "2026-11-27",
+      "estado": "en_vps",
+      "nota": "403 CRM_ASSIGN_REQUIRES_ADMIN y 400 en el traspaso a sí mismo. Desplegado en el VPS el 2026-11-27 (ad573ccc)."
+    },
+    "QA-H-42": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "0099 borra accept_invitation y find_pending_invitation, da EXECUTE explícito a app_user y se lo quita a PUBLIC en toda SECURITY DEFINER. security-definer.integration.test.ts vigila que ninguna quede abierta a PUBLIC ni huérfana. Desplegado en el VPS el 2026-11-27 (0bc7b228)."
+    },
+    "QA-H-43": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "0100: el nombre comercial es el propio o el nombre legal; logo, colores, soporte y web se siguen heredando. Probado en red-sql.integration.test.ts. Desplegado en el VPS el 2026-11-27 (0101bebc)."
+    },
+    "QA-H-44": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "0100 la borra; la guarda de huérfanas ahora ignora los comentarios del código. Desplegado en el VPS el 2026-11-27 (0101bebc)."
+    },
+    "QA-H-17": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "`refund` en SABRE_OPERATIONS: el arranque avisa que no enciende nada. Probado en sabre.factory.test.ts. Desplegado en el VPS el 2026-11-27 (aa43cdd0)."
+    },
+    "QA-H-26": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Nota de decisión 3–500 en API y panel, mensaje completo. Desplegado en el VPS el 2026-11-27 (aa43cdd0)."
+    },
+    "QA-H-27": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "assertGrantable antes de la puerta de supervisión: el correo inexistente falla al pedir, no al aprobar. Desplegado en el VPS el 2026-11-27 (aa43cdd0)."
+    },
+    "QA-H-45": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "0101: REVOKE INSERT/UPDATE/DELETE/TRUNCATE de airports para app_user. Probado en tablas-sin-rls.integration.test.ts. Desplegado en el VPS el 2026-11-27 (aa43cdd0)."
+    },
+    "QA-H-15": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "limit 1–1000 + hasMore en /orders y /quotations; «Ver más» en Reservas y Cotizaciones guardadas. Desplegado en el VPS el 2026-11-27 (65d0ac7e)."
+    },
+    "QA-H-46": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla."
+    },
+    "QA-M-05": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue."
+    },
+    "QA-M-06": {
+      "estado": "propuesta",
+      "fecha": "2026-11-30",
+      "nota": "Decidido por el founder: se hace después de Sabre/LATAM CERT, con el pricing waterfall completo (override del consolidador + markup de la agencia + comisión del vendedor)."
+    },
+    "QA-M-07": {
+      "estado": "propuesta",
+      "fecha": "2026-11-27",
+      "nota": "Cuando una agencia pase las 1000 reservas o cotizaciones."
+    },
+    "QA-H-04": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "/restablecer valida el tope de 128 en el formulario y en la acción: ya no sale «enlace usado o venció». En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-05": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "/verificar: la API responde 401 EMAIL_VERIFICATION_EXPIRED en español. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-06": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "/configuracion muestra «sin acceso» a quien no administra y, al guardar, el motivo del servidor. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-07": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "La API rechaza el teléfono de soporte que la reserva de hotel no puede usar (con + y código de país); la pista del panel lo dice. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-08": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "El campo de dominio propio, que no guardaba nada, se reemplaza por un aviso: la API todavía no administra dominios. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-09": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "/red muestra «sin acceso» a quien no administra. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-11": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Borrar una regla de pricing pide confirmar y muestra el error; el simulador muestra el suyo. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-14": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Un 501 al crear es un rechazo cierto con su mensaje, no «Creación incierta». En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-16": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Repricing también en el detalle de la reserva. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-18": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Pestaña «Canceladas» en Cotizaciones guardadas. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-19": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Clientes: nacimiento, género y nacionalidad visibles y sin relleno; Editar en la ficha y Eliminar para quien administra. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-20": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "El valor estimado de la oportunidad se manda en centavos. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-21": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Inicio usa los mismos nombres de rol que Equipo. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-22": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "/admin/tenants mira a la persona superadmin, como /admin/plataforma. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-23": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Un anuncio vencido ya no ofrece Editar (sí Archivar). En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-24": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "El 409 de solicitud pendiente se avisa como información en Proveedores, Gobierno, Agencias y Usuarios. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-28": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "«Tarifas en otra moneda» pide confirmar antes de encender o apagar. En el VPS el 2026-11-27 (4342cf92)."
+    },
+    "QA-H-47": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Rojo fijo sobre el fondo pasado al token --color-danger (que tiene su valor de modo oscuro) en 7 pantallas; los que van sobre bg-red-50 se quedan. F26 sin violaciones nuevas."
+    },
+    "QA-M-08": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`)."
+    },
+    "QA-M-09": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento."
+    },
+    "QA-M-10": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "«Dispositivos con sesión abierta» pasó a «Sesión actual»: el equipo, desde cuándo, el aviso de que ingresar en otro equipo la cierra y «Cerrar sesión»."
+    },
+    "QA-H-48": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Los cuatro modales usan useModalBehavior: role=\"dialog\", aria-modal, título como nombre, foco atrapado y Escape; la X de Clientes tiene nombre. f42 lo prueba."
+    },
+    "QA-H-49": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "Field/FormField atan la etiqueta al campo con useId; los colores de Marca tienen nombre y los botones de cada fila de Mi Red dicen «de <nodo>». f44 los usa por su etiqueta."
+    },
+    "QA-H-50": {
+      "estado": "en_vps",
+      "fecha": "2026-11-27",
+      "nota": "canInviteNodeAdmin (mismo criterio que initialAdminRole): si el rol no alcanza, el formulario no ofrece el campo y explica a quién pedirlo. f44 lo prueba con admin-a."
+    },
+    "QA-H-51": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El panel trata vacío como faltante y exige el rango; la API ignora `lat=`/`lng=` vacíos y valida ±90/±180 (prueba unitaria y autos-validaciones.api.ts)."
+    },
+    "QA-H-52": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "aria-label «Agencia» en el selector."
+    },
+    "QA-H-53": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "shownStatus() en package-quote.ts: lista y detalle usan la misma regla (prueba unitaria y f46)."
+    },
+    "QA-H-54": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "refine de al menos 4 dígitos en contact.phone.number (prueba unitaria y hoteles-contacto.api.ts)."
+    },
+    "QA-H-55": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El botón de la fila queda aria-disabled y no abre mientras corre algo, como el de la ficha; f47 lo prueba con el teclado."
+    },
+    "QA-H-56": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El panel valida 2–120 sobre el nombre normalizado y anuncia el resultado (status/alert); la API recorta y responde en castellano; el subdominio tiene aria-label."
+    },
+    "QA-H-57": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "InviteUserSchema: email con trim y mensaje propio."
+    },
+    "QA-H-58": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "CreateTenantSchema con trim y mensajes propios."
+    },
+    "QA-H-59": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El aviso explica que las credenciales vacías se conservan."
+    },
+    "QA-H-60": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "«Actualiza la reserva antes de retener saldo.» (total y moneda)."
+    },
+    "QA-H-61": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El filtro reconoce el BadRequestException que arma Nest con un mensaje de JSON.parse y responde MALFORMED_BODY (pruebas unitarias y errores-red-y-legadas.api.ts)."
+    },
+    "QA-H-62": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "«No administras este nodo.», «No puedes ver la red de ese nodo.», «Falta el nodo (tenantId).», «No eres miembro de ese nodo.», «Ese nodo no está en tu red.» y el 404 de resolve en castellano."
+    },
+    "QA-H-63": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "suspend-node-dialog usa announcedPending y la fila de Usuarios avisa con toast.info."
+    },
+    "QA-H-64": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Contenedor mx-auto max-w-6xl px-4 py-6, como Usuarios de la plataforma (f58)."
+    },
+    "QA-H-65": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "UnreachedProvidersNote en el vacío de /cotizaciones (f59)."
+    },
+    "QA-H-66": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Singular para cuota 1."
+    },
+    "QA-H-67": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "reserveFromBar no hace nada mientras reserva (f60 con doble clic)."
+    },
+    "QA-H-68": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Reenviar sólo en confirmadas o emitidas (prueba unitaria y f60); «Falta 1 dato» en singular."
+    },
+    "QA-H-69": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "El total de POST /hotels/book sale como número también en las confirmadas y fallidas (hoteles-falsos.api.ts)."
+    },
+    "QA-H-70": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Prueba unitaria en agent-cars-errors.test.ts y HTTP en autos-falsos.api.ts."
+    },
+    "QA-H-71": {
+      "estado": "en_vps",
+      "fecha": "2026-11-28",
+      "nota": "Prueba unitaria en itinerary-timeline-view.test.ts."
+    },
+    "QA-H-72": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "f66 comprueba que /orders trae el total como número y que la reserva aparece en «Reservas retenidas»."
+    },
+    "QA-H-73": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "Prueba unitaria en held-orders.test.ts y f66."
+    },
+    "QA-H-74": {
+      "estado": "en_vps",
+      "fecha": "2026-11-29",
+      "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA)."
+    },
+    "QA-M-11": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP."
+    },
+    "QA-H-75": {
+      "estado": "en_vps",
+      "fecha": "2026-11-30",
+      "nota": "Naranja de marca en claro a L 0.54 (hover 0.5), rojo a 0.55, rótulos de la barra lateral a slate-400, tokens de superficie y primary-fg en Configuración y paquetes, variantes oscuras en Clientes y Proveedores, y `dark:` atado a la clase `.dark`. axe color-contrast: 0 nodos en 116 combinaciones (ruta × tema × escritorio/móvil)."
+    },
+    "QA-M-12": {
+      "estado": "propuesta",
+      "fecha": "2026-12-10",
+      "nota": "Visto en la Mac cuando AGE-04 dejaba la marca #1d4ed8 en la agencia A: el contraste oscuro fallaba en 5 pantallas. Con la marca limpia pasa (39/39)."
+    }
+  },
+  "ultimaCorrida": {
+    "ambiente": "mac",
+    "fecha": "2026-11-27T15:26:50.714Z",
+    "tests": 6,
+    "fallan": 0
+  }
+}

@@ -19,6 +19,7 @@ import { parseMemberships, resolveActiveMembership } from '../../lib/agencies';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { isAdminRole } from '../../lib/roles';
+import { NODE_KIND_LABEL } from '../../lib/tenant-network';
 import { shouldLandOnPlatformOverview } from '../../lib/platform-overview';
 import { PLATFORM_LANDING } from '../../lib/platform-status';
 import {
@@ -30,6 +31,7 @@ import { parseProviderStatus } from '../../lib/provider-status';
 import { getActiveTenant } from '../../lib/session';
 import { parseAgencyWallets } from '../../lib/wallets';
 import { canSell, viewerOf, type Viewer } from '../../lib/viewer';
+import { roleLabel } from './admin/usuarios/_components/roles';
 
 interface QuickAction {
   href: Route;
@@ -145,6 +147,11 @@ export default async function DashboardPage() {
   const wallets = walletsRes?.ok ? (parseAgencyWallets(walletsRes.data)?.portfolios ?? []) : [];
   const providers = providersRes?.ok ? parseProviderStatus(providersRes.data) : [];
   const today = todayItems(ops, wallets, providers, Date.now());
+  const activeType = resolveActiveMembership(memberships, activeTenantId)?.tenantType;
+  const activeKind =
+    activeType && activeType in NODE_KIND_LABEL
+      ? NODE_KIND_LABEL[activeType as keyof typeof NODE_KIND_LABEL]
+      : null;
   const primary = primaryAction(viewer);
   const PrimaryIcon = primary.icon;
 
@@ -153,10 +160,13 @@ export default async function DashboardPage() {
       {/* Header Sección */}
       <header className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-primary)]/10 px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-wider">
-            <Sparkles className="size-3" />
-            Consolidador Activo
-          </div>
+          {/* El tipo del nodo con que opera, no un «Consolidador» fijo para todos (CAMP-21). */}
+          {activeKind ? (
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--color-primary)]/10 px-2.5 py-0.5 text-[10px] font-bold text-[var(--color-primary)] uppercase tracking-wider">
+              <Sparkles className="size-3" />
+              {activeKind}
+            </div>
+          ) : null}
           <h1 className="text-2xl font-bold tracking-tight text-[var(--color-fg)] mt-1.5">
             Inicio
           </h1>
@@ -306,13 +316,8 @@ export default async function DashboardPage() {
                                 : 'bg-[var(--color-surface-muted)] text-[var(--color-fg-muted)] border-[var(--color-border)]'
                             }`}
                           >
-                            {m.role === 'superadmin'
-                              ? 'Super Admin'
-                              : m.role === 'tenant_admin'
-                                ? 'Administrador de Agencia'
-                                : m.role === 'admin'
-                                  ? 'Admin'
-                                  : 'Vendedor / Agente'}
+                            {/* El mismo nombre de cada rol que en Equipo (QA-H-21). */}
+                            {roleLabel(m.role)}
                           </span>
                         </td>
                         <td className="px-6 py-4.5">

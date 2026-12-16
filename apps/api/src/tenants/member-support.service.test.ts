@@ -100,6 +100,41 @@ async function motivo(p: Promise<unknown>): Promise<string> {
 }
 
 describe('MemberSupportService: el orden de la autorización', () => {
+  it('a un superadmin, ni el superadmin le da soporte: 403 y la acción no corre', async () => {
+    const { service, db, audit, notices } = banco({
+      routeRole: 'superadmin',
+      active: [
+        { tenant_id: NODO, role: 'vendedor' },
+        { tenant_id: OTRA_RED, role: 'superadmin' },
+      ],
+    });
+
+    expect(await motivo(service.resetMfa(ACTOR, NODO, TARGET))).toBe(
+      '403/PLATFORM_ROLE_MANAGED_ELSEWHERE',
+    );
+    expect(db.withRequestContext).toHaveBeenCalledTimes(2);
+    expect(audit.emitWithin).not.toHaveBeenCalled();
+    expect(notices.notify).not.toHaveBeenCalled();
+  });
+
+  it('assertNotPlatformAdmin: 403 con un rol de plataforma; si no, sigue', async () => {
+    const con = banco({ inRoute: undefined });
+    con.db.withRequestContext.mockReset();
+    con.db.withRequestContext.mockResolvedValueOnce([{ tenant_id: NODO, role: 'superadmin' }]);
+    expect(await motivo(con.service.assertNotPlatformAdmin(TARGET))).toBe(
+      '403/PLATFORM_ROLE_MANAGED_ELSEWHERE',
+    );
+    expect(con.db.withRequestContext).toHaveBeenCalledWith(
+      { userId: TARGET },
+      expect.any(Function),
+    );
+
+    const sin = banco();
+    sin.db.withRequestContext.mockReset();
+    sin.db.withRequestContext.mockResolvedValueOnce([{ tenant_id: NODO, role: 'tenant_admin' }]);
+    expect(await motivo(sin.service.assertNotPlatformAdmin(TARGET))).toBe('ok');
+  });
+
   it('sobre uno mismo es 403 sin consultar nada', async () => {
     const { service, network, db } = banco();
 

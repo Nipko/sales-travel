@@ -112,6 +112,23 @@ describe('atHotelCharges — lo que se paga en el hotel (U-07, RF-10)', () => {
     expect(charge?.room).toBeUndefined();
   });
 
+  it('con desglose, el total en destino no se lista además: sería el mismo cobro dos veces', () => {
+    const pack = tarifa('A', 100_00, 'despegar-hotels', {
+      price: {
+        total: { amountMinor: 100_00, currency: 'USD' },
+        taxesDetail: [],
+        chargeAtDestination: { amountMinor: 15_00, currency: 'USD' },
+      },
+      atPropertyCharges: [
+        {
+          description: 'Cargo en destino (TT)',
+          amount: { amountMinor: 15_00, currency: 'USD' },
+        },
+      ],
+    });
+    expect(atHotelCharges(pack).map((c) => c.description)).toEqual(['Cargo en destino (TT)']);
+  });
+
   it('sin cargos, lista vacía', () => {
     expect(atHotelCharges(tarifa('A', 100_00, 'tbo-hotels'))).toEqual([]);
   });

@@ -12,6 +12,8 @@ import { FlightSearchCriteriaSchema } from '@sales-travel/domain';
 export const OfferPriceBodySchema = z.object({
   offer: OfferSchema,
   searchCriteria: FlightSearchCriteriaSchema,
+  /** La cotización que se está revalidando: guarda la oferta que tarifó el servidor. */
+  quotationId: z.string().uuid().optional(),
 });
 export type OfferPriceBody = z.infer<typeof OfferPriceBodySchema>;
 

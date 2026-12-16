@@ -1,4 +1,4 @@
-import { isIsoCountryAlpha2, z } from '@sales-travel/validation';
+import { isCalendarDate, isIsoCountryAlpha2, z } from '@sales-travel/validation';
 import {
   FlightSearchCriteriaSchema,
   TRAVELER_DOCUMENT_TYPES,
@@ -6,8 +6,62 @@ import {
 } from '@sales-travel/domain';
 import { OfferSchema } from '@sales-travel/canonical';
 
-/** Objetos JSON de pasajeros que se persisten verbatim después de validar el sobre. */
-const jsonObject = z.record(z.unknown());
+/** `YYYY-MM-DD` que existe en el calendario (no 2024-02-30). */
+const isoDay = z.string().refine((v) => isCalendarDate(v), 'fecha AAAA-MM-DD que exista');
+
+/** Letras de cualquier idioma, espacios, apóstrofo, guion y punto; al menos una letra. */
+const personName = z
+  .string()
+  .trim()
+  .min(1, 'es obligatorio')
+  .max(60, 'máximo 60 caracteres')
+  .regex(/^[\p{L}\p{M}][\p{L}\p{M} '.-]*$/u, 'sólo letras, espacios, apóstrofo, guion o punto');
+
+const isoCountry = z
+  .string()
+  .trim()
+  .refine((v) => isIsoCountryAlpha2(v), 'país ISO 3166 de 2 letras');
+
+/**
+ * Un pasajero de vuelo (puerto `Passenger` de domain). Antes era `z.record(z.unknown())`: el
+ * servidor guardaba y mandaba al proveedor lo que llegara, y el formulario era la única defensa
+ * (docs/qa/01 QA-H-13). Se validan los campos que la plataforma conoce; los demás (`providerPaxId`,
+ * `loyaltyProgramAccount`…) siguen pasando para que los valide el ACL de cada proveedor.
+ *
+ * La edad contra el tipo (ADT/CHD/INF) depende de la fecha del viaje y la revisa
+ * `OrdersService.assertCreateRequestConsistency`.
+ */
+export const OrderPassengerSchema = z
+  .object({
+    paxId: z.string().trim().min(1).max(64),
+    requestedTravelerIndex: z.number().int().min(0).max(8).optional(),
+    paxType: z.enum(['ADT', 'CHD', 'INF']),
+    title: z.enum(['Mr', 'Mrs', 'Miss', 'Dr']).optional(),
+    givenName: personName,
+    surname: personName,
+    birthdate: isoDay
+      .refine((v) => v >= '1900-01-01', 'fecha de nacimiento anterior a 1900')
+      .refine((v) => v <= todayUtc(), 'la fecha de nacimiento no puede ser futura'),
+    gender: z.enum(['M', 'F']),
+    citizenshipCountryCode: isoCountry,
+    identityDoc: z
+      .object({
+        type: z.enum(['P', 'DNI', 'CC', 'CE']),
+        number: z
+          .string()
+          .trim()
+          .regex(/^[A-Za-z0-9-]{4,20}$/, 'entre 4 y 20 letras o números'),
+        issuingCountryCode: isoCountry,
+        issueDate: isoDay.optional(),
+        expiryDate: isoDay.refine((v) => v > todayUtc(), 'el documento está vencido').optional(),
+      })
+      .passthrough()
+      .refine((d) => d.type !== 'P' || d.expiryDate !== undefined, {
+        message: 'el pasaporte necesita fecha de vencimiento',
+        path: ['expiryDate'],
+      }),
+  })
+  .passthrough();
 
 /** Nueve pasajeros con asiento, por hasta dieciséis aviones (tramos y cambios de equipo). */
 const SEATS_MAX = 9 * 16;
@@ -37,7 +91,7 @@ export const CreateOrderSchema = z
   .object({
     offer: OfferSchema,
     searchCriteria: FlightSearchCriteriaSchema,
-    passengers: z.array(jsonObject).min(1).max(9),
+    passengers: z.array(OrderPassengerSchema).min(1).max(9),
     contactInfo: z
       .object({
         email: z.string().trim().email().max(200).optional(),
@@ -59,10 +113,56 @@ export const ReshopOrderSchema = z.object({
 });
 export type ReshopOrderInput = z.infer<typeof ReshopOrderSchema>;
 
+/**
+ * El pago que manda el panel. El monto y la moneda ya no se leen: los pone el servidor con el total
+ * del proveedor (antes cualquier cliente decidía cuánto se cobraba). Se aceptan para no romper un
+ * panel viejo, y se descartan.
+ */
 export const PayOrderSchema = z.object({
-  payment: z.record(z.unknown()),
+  payment: z
+    .object({
+      type: z.enum(['Credit Card', 'Cash', 'GOV']),
+      card: z
+        .object({
+          brandCode: z.enum(['VI', 'AX', 'CA', 'DC', 'TN', 'HC', 'EL', 'TP']),
+          holderName: z.string().trim().min(1).max(60),
+          number: z.string().regex(/^\d{13,19}$/),
+          expirationDate: z.string().regex(/^\d{4}$/),
+          securityCode: z
+            .string()
+            .regex(/^\d{3,4}$/)
+            .optional(),
+        })
+        .strict()
+        .optional(),
+      payer: z
+        .object({
+          name: z.string().trim().min(1).max(60),
+          surname: z.string().trim().min(1).max(60),
+          taxId: z.string().trim().max(30).optional(),
+        })
+        .strict()
+        .optional(),
+      amount: z.unknown().optional(),
+      currency: z.unknown().optional(),
+    })
+    .strict()
+    .refine((p) => p.type !== 'Credit Card' || p.card !== undefined, {
+      message: 'Faltan los datos de la tarjeta.',
+      path: ['card'],
+    }),
 });
 export type PayOrderInput = z.infer<typeof PayOrderSchema>;
+
+/**
+ * Cuántas filas trae un listado: las más nuevas primero, 100 de entrada y «Ver más» pide más
+ * (QA-H-15). Un tope y no un cursor: el panel relee la lista después de cada acción y así no pierde
+ * lo que ya había cargado. Más allá de 1000 hace falta buscar en el servidor.
+ */
+export const ListLimitQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(1000).default(100) })
+  .strict();
+export type ListLimitQuery = z.infer<typeof ListLimitQuerySchema>;
 
 /** Enviar el enlace de pago de LATAM: sólo a quién le llega. */
 export const PaymentLinkSchema = z.object({ email: z.string().trim().email().max(254) }).strict();
@@ -134,15 +234,6 @@ export type RemoveServicesInput = z.infer<typeof RemoveServicesSchema>;
 // ---------------------------------------------------------------------------------------------
 // Datos de los pasajeros de una reserva hecha (SAB-25)
 // ---------------------------------------------------------------------------------------------
-
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-/** `YYYY-MM-DD` que existe en el calendario (`2034-02-30` no). */
-function isCalendarDate(value: string): boolean {
-  if (!ISO_DATE.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
 
 /** Hoy en UTC, `YYYY-MM-DD`. Las fechas de documento no tienen hora. */
 function todayUtc(): string {

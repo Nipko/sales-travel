@@ -94,6 +94,37 @@ d('consolidator hierarchy + BYOC resolution', () => {
     expect(await resolveOwner(subagencyId)).toBe(subagencyId);
   });
 
+  it('con dos cuentas activas en el mismo nodo resuelve siempre la `default` (0110)', async () => {
+    const prov = `test-prov-tie-${sfx}`;
+    // `backup` se crea antes: sin el desempate por label, el orden de inserción podía ganar.
+    const labels = ['backup', 'default', 'zz-otra'];
+    for (const [i, label] of labels.entries()) {
+      await pool.query(
+        `INSERT INTO provider_accounts (tenant_id, provider_code, label, credentials_enc, is_inheritable, status, created_at)
+         VALUES ($1, $2, $3, $4, TRUE, 'active', now() - make_interval(mins => $5::int))`,
+        [consolidatorId, prov, label, enc, labels.length - i],
+      );
+    }
+    for (let i = 0; i < 5; i++) {
+      const { rows } = await pool.query<{ label: string }>(
+        `SELECT label FROM resolve_provider_account($1::uuid, $2)`,
+        [agencyId, prov],
+      );
+      expect(rows[0]?.label).toBe('default');
+    }
+    await pool.query(
+      `DELETE FROM provider_accounts WHERE provider_code = $1 AND label = 'default'`,
+      [prov],
+    );
+    // Sin `default`, la más antigua.
+    const { rows } = await pool.query<{ label: string }>(
+      `SELECT label FROM resolve_provider_account($1::uuid, $2)`,
+      [agencyId, prov],
+    );
+    expect(rows[0]?.label).toBe('backup');
+    await pool.query(`DELETE FROM provider_accounts WHERE provider_code = $1`, [prov]);
+  });
+
   it('returns no row when nothing is resolvable', async () => {
     const { rows } = await pool.query<{ id: string | null }>(
       `SELECT id FROM resolve_provider_account($1::uuid, $2)`,

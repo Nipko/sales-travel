@@ -26,7 +26,10 @@ export interface DeadlineAlertSweepReport {
   examined: number;
   /** Avisos tomados con el CAS de 0084 en esta corrida. */
   claimed: number;
-  /** De ésos, cuántos salieron por correo (y se cerraron con su `domain_event`). */
+  /**
+   * De ésos, cuántos salieron por correo (y se cerraron con su `domain_event`). Incluye los que el
+   * SMTP no confirmó a tiempo con el mensaje ya en camino (`mail-unconfirmed`): no se reintentan.
+   */
   mailed: number;
   /** Cerrados sin correo: el vendedor ya no está activo, o se agotaron los intentos. */
   unmailed: number;
@@ -50,8 +53,11 @@ export function emptyDeadlineAlertReport(): DeadlineAlertSweepReport {
   };
 }
 
-/** Cómo terminó el correo de un aviso. */
-type NotifyOutcome = 'mailed' | 'no-recipient' | 'mail-failed';
+/**
+ * Cómo terminó el correo de un aviso. `mail-unconfirmed`: el SMTP no contestó a tiempo con el
+ * mensaje ya en camino; pudo llegar, así que se cierra como enviado y no se reintenta.
+ */
+type NotifyOutcome = 'mailed' | 'mail-unconfirmed' | 'no-recipient' | 'mail-failed';
 
 function errorName(error: unknown): string {
   return error instanceof Error ? error.name.slice(0, 64) : 'UnknownError';
@@ -164,7 +170,7 @@ export class FlightDeadlineAlertService {
           `flights.deadline_alert.settle_failed tenant=${tenantId} order=${order.orderId} threshold=${threshold} outcome=${outcome} error=${errorName(error)}`,
         );
       }
-      if (outcome === 'mailed') report.mailed += 1;
+      if (outcome === 'mailed' || outcome === 'mail-unconfirmed') report.mailed += 1;
       else report.unmailed += 1;
       this.logger.log(
         `flights.deadline_alert tenant=${tenantId} order=${order.orderId} provider=${order.provider} threshold=${threshold} outcome=${outcome} attempt=${attempt} test=${String(testContent)}`,
@@ -175,7 +181,8 @@ export class FlightDeadlineAlertService {
 
   /**
    * El correo al vendedor. Nunca lanza. `no-recipient` es definitivo (no hay a quién escribirle);
-   * `mail-failed` —el envío, el transporte o una lectura que falló— se puede reintentar.
+   * `mail-failed` —el envío, el transporte o una lectura que falló— se puede reintentar;
+   * `mail-unconfirmed` no, porque un reintento podría mandar el mismo aviso dos veces.
    */
   private async notify(
     tenantId: string,
@@ -207,13 +214,15 @@ export class FlightDeadlineAlertService {
         brand,
         testContent,
       });
-      const sent = await this.mailer.sendToTenant(tenantId, {
+      const sent = await this.mailer.sendToTenantOutcome(tenantId, {
         to: recipient.email,
         subject: mail.subject,
         html: mail.html,
         text: mail.text,
       });
-      return sent ? 'mailed' : 'mail-failed';
+      if (sent === 'sent') return 'mailed';
+      if (sent === 'unknown') return 'mail-unconfirmed';
+      return 'mail-failed';
     } catch (error) {
       this.logger.warn(
         `flights.deadline_alert.mail_failed tenant=${tenantId} order=${order.orderId} threshold=${claim.threshold} error=${errorName(error)}`,

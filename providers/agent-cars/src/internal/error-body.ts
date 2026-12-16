@@ -49,3 +49,9 @@ export function isNoRates(status: number, text: string): boolean {
   const message = [body['error'], body['message']].filter((v) => typeof v === 'string').join(' ');
   return (status === 412 || status === 200) && /don'?t have rates/i.test(message);
 }
+
+/**
+ * Marca del error que el adapter arma cuando la selección no trae la tarifa pedida (modo de pago)
+ * o la trae sin moneda o sin monto: el API la traduce a un mensaje propio.
+ */
+export const SELECTION_INVALID_MARK = 'selección inválida';

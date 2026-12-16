@@ -229,12 +229,20 @@ export class OrderCreateIntentStore {
       if (values.quotationId !== null) {
         const quotation = await trx
           .selectFrom('quotations')
-          .select('id')
+          .select(['id', 'status'])
           .where('id', '=', values.quotationId)
           .where('tenant_id', '=', tenantId)
           .executeTakeFirst();
         if (quotation === undefined) {
           throw new BadRequestException('La cotización no pertenece a la agencia activa.');
+        }
+        // Una cotización cancelada, rechazada o vencida no se reserva: quedaba una orden
+        // confirmada con su cotización en «Cancelada» (el trigger de 0104 no la pasa a reservada).
+        const closed = CLOSED_QUOTATION_LABEL[quotation.status];
+        if (closed !== undefined) {
+          throw new ConflictException(
+            `Esta cotización está ${closed}: no se puede reservar. Haz una nueva búsqueda.`,
+          );
         }
       }
 
@@ -427,3 +435,9 @@ function resultChangedRows(result: unknown): boolean {
   const changed = (result as { numUpdatedRows?: unknown } | null)?.numUpdatedRows;
   return typeof changed === 'bigint' ? changed > 0n : true;
 }
+
+const CLOSED_QUOTATION_LABEL: Readonly<Record<string, string>> = {
+  cancelled: 'cancelada',
+  rejected: 'rechazada',
+  expired: 'vencida',
+};

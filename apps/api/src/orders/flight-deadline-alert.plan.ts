@@ -162,6 +162,19 @@ export function flightRouteOf(searchCriteria: unknown): { route: string; departu
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const origin = text(sc['origin']);
   const destination = text(sc['destination']);
+  // Multidestino: todos los tramos, no sólo el primero.
+  const legs = Array.isArray(sc['legs'])
+    ? (sc['legs'] as unknown[]).map((l) =>
+        typeof l === 'object' && l !== null ? (l as Record<string, unknown>) : {},
+      )
+    : [];
+  if (legs.length > 1) {
+    const stops = [text(legs[0]?.['origin']), ...legs.map((l) => text(l['destination']))];
+    return {
+      route: stops.every((x) => x !== '') ? stops.join(' → ') : '',
+      departureDate: text(legs[0]?.['departureDate']),
+    };
+  }
   return {
     route: origin !== '' && destination !== '' ? `${origin} → ${destination}` : '',
     departureDate: text(sc['departureDate']),

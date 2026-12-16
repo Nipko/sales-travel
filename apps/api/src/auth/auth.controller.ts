@@ -230,6 +230,7 @@ export class AuthController {
    * Cambia la contraseña y cierra TODAS las sesiones; el dispositivo actual sigue con la sesión
    * nueva que devuelve esta respuesta (el panel guarda el token).
    */
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   @Post('change-password')
   @HttpCode(200)
   async changePassword(

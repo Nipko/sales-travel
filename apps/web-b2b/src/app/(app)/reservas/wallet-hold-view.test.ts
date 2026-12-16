@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { WALLET_RELEASE_NOTE, walletHoldOf, walletReleaseNote } from './wallet-hold-view';
+import {
+  CAR_WALLET_RELEASE_NOTE,
+  WALLET_RELEASE_NOTE,
+  cancelConfirmMessage,
+  walletHoldOf,
+  walletReleaseNote,
+} from './wallet-hold-view';
 
 /*
  * El aviso de la cartera al cancelar o anular una reserva con saldo retenido (SAB-10): sale sólo
@@ -32,6 +38,39 @@ describe('walletReleaseNote', () => {
   });
 });
 
+describe('la cancelación de un auto no habla de PNR ni de aerolínea', () => {
+  const auto = { provider: 'agent-cars', searchCriteria: { vertical: 'cars' }, pnr: 'ABC123' };
+
+  it('el aviso de la cartera dice «la arrendadora»', () => {
+    expect(walletReleaseNote({ ...auto, walletHold: 'held' })).toBe(CAR_WALLET_RELEASE_NOTE);
+    expect(CAR_WALLET_RELEASE_NOTE).toContain('Si la arrendadora cobra una penalidad');
+    expect(CAR_WALLET_RELEASE_NOTE).not.toContain('aerolínea');
+  });
+
+  it('la pregunta lleva el código de confirmación y la penalidad del prepago', () => {
+    const message = cancelConfirmMessage(auto);
+    expect(message).toContain('(código de confirmación ABC123)');
+    expect(message).toContain('faltan menos de 2 días para el retiro');
+    expect(message).toContain('la arrendadora puede cobrar una penalidad');
+    expect(message).not.toContain('PNR');
+  });
+
+  it('un auto anterior al intent se reconoce por el proveedor', () => {
+    expect(cancelConfirmMessage({ provider: 'agent-cars', pnr: 'XYZ789' })).toContain(
+      'código de confirmación XYZ789',
+    );
+  });
+
+  it('un vuelo sigue con su PNR', () => {
+    expect(cancelConfirmMessage({ provider: 'sabre', pnr: 'QWERTY' })).toBe(
+      '¿Seguro que quieres cancelar esta reserva (PNR QWERTY)? Esta acción no se puede deshacer.',
+    );
+    expect(cancelConfirmMessage({ pnr: null })).toBe(
+      '¿Seguro que quieres cancelar esta reserva? Esta acción no se puede deshacer.',
+    );
+  });
+});
+
 /*
  * La página pide datos al montar y no se pinta sin DOM: se verifica en el código que la
  * confirmación de la cancelación lleva el aviso de la orden que se cancela.
@@ -44,10 +83,12 @@ describe('Reservas avisa del saldo retenido al cancelar', () => {
 
   it('la confirmación de la cancelación lleva el aviso de esa orden', () => {
     expect(page).toContain('note={walletReleaseNote(confirmCancel)}');
+    expect(page).toContain('message={cancelConfirmMessage(confirmCancel)}');
     expect(model).toMatch(/walletHold\?: 'held' \| 'captured' \| null;/);
   });
 
   it('el detalle de la reserva también lo lleva, al cancelar y al reintentar', () => {
     expect(detail.match(/note=\{walletReleaseNote\(current\)\}/g)).toHaveLength(2);
+    expect(detail).toContain('message={cancelConfirmMessage(current)}');
   });
 });

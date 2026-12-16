@@ -110,6 +110,12 @@ describe('buildTimeline', () => {
     expect(routeTitle(legs)).toBe('BOG ⇄ CUZ');
   });
 
+  it('QA-H-71: la fecha larga sólo lleva mayúscula al comienzo («de» y el mes, en minúscula)', () => {
+    const fecha = legs[0]!.longDate;
+    expect(fecha.charAt(0)).toBe(fecha.charAt(0).toUpperCase());
+    expect(fecha).toMatch(/ de [a-z]+ de \d{4}$/);
+  });
+
   it('pone las horas del aeropuerto y el +1 de la llegada', () => {
     const ida = legs[0]!;
     expect(ida.departure.time).toBe('22:10');

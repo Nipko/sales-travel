@@ -617,6 +617,17 @@ describe('RF-23: el PreBook avisa de la cartera antes de que el vendedor cargue 
     expect(res.funding).toEqual({ status: 'ok', currency: 'USD' });
   });
 
+  it('con la cuenta de pruebas del proveedor no avisa de la cartera: el Book no la retiene', async () => {
+    const b = await bancoConBusqueda({ entorno: 'test' });
+    b.puerto.prebookWithContext.mockResolvedValue(revalidada({ pisoMinor: PISO }));
+
+    const res = await b.service.prebook(AGENCIA, referencia(), USUARIO);
+
+    expect(b.cartera).not.toHaveBeenCalled();
+    expect(res.funding).toBeUndefined();
+    expect(res.providerEnvironment).toBe('test');
+  });
+
   it('0060: si un nivel de la red no la cubre, el aviso lo dice sin decir cuál ni cuánto', async () => {
     const aviso: BookingHoldPreview = {
       status: 'blocked',

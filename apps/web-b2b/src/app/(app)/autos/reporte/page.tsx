@@ -3,6 +3,7 @@
 import { FileText, Loader2, Search } from 'lucide-react';
 import { useState, useTransition } from 'react';
 import { cn } from '../../../../lib/cn';
+import { carDateTimeLabel, statusLabel } from '../_components/car-status';
 import { dailyReportAction, type DailyReportEntry } from './actions';
 
 const inputClass = cn(
@@ -140,10 +141,10 @@ export default function ReportePage() {
                         {entry.confirmationCode}
                       </td>
                       <td className="px-4 py-2.5 text-[var(--color-fg-muted)]">
-                        {entry.pickUpDate}
+                        {carDateTimeLabel(entry.pickUpDate)}
                       </td>
                       <td className="px-4 py-2.5 text-[var(--color-fg-muted)]">
-                        {entry.dropOffDate}
+                        {carDateTimeLabel(entry.dropOffDate)}
                       </td>
                       <td className="px-4 py-2.5">
                         <span
@@ -152,7 +153,7 @@ export default function ReportePage() {
                             statusClass(entry.status),
                           )}
                         >
-                          {entry.status}
+                          {statusLabel(entry.status)}
                         </span>
                       </td>
                     </tr>

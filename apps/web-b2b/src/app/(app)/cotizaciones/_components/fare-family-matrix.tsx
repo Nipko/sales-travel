@@ -1,5 +1,6 @@
 'use client';
 
+import { cabinLabel } from './itinerary-timeline-view';
 import {
   Briefcase,
   Check,
@@ -264,7 +265,7 @@ function FareCard({ fare, solo, formatMoney, onQuote, mode }: FareCardProps) {
       <BaggageIcons attributes={attrs} className="mt-3" />
       {fare.fareFamily?.cabin && fare.fareFamily.cabin !== 'economy' && (
         <span className="mt-1.5 inline-block rounded-md border border-[var(--color-navy)]/10 bg-[var(--color-navy)]/8 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--color-navy)]">
-          {fare.fareFamily.cabin.replace('_', ' ')}
+          {cabinLabel(fare.fareFamily.cabin)}
         </span>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
-import { AGENCY_ADMIN_ROLES, highestRole } from '../auth/roles.js';
+import { AGENCY_ADMIN_ROLES, highestRole, isPlatformRole } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, Role } from '../database/database.types.js';
 
@@ -165,6 +165,23 @@ export class NetworkService {
   }
 
   /**
+   * En el nodo `platform` sólo hay roles de plataforma. Un rol de nodo ahí (consolidator_admin,
+   * admin…) administraba toda la red sin pasar por Plataforma → Superadmins, sin 2FA reciente ni
+   * aprobación: `platform` es ancestro de todos y `canManageTenant` le da alcance sobre cada nodo.
+   */
+  async assertNodeRoleAllowed(userId: string, tenantId: string, role: Role): Promise<void> {
+    if (isPlatformRole(role)) return;
+    const row = await this.db.withRequestContext({ userId }, (trx) =>
+      trx.selectFrom('tenants').select('tenant_type').where('id', '=', tenantId).executeTakeFirst(),
+    );
+    if (row?.tenant_type === 'platform') {
+      throw new ForbiddenException(
+        'En el nodo de la plataforma sólo hay superadmins: se dan desde Plataforma → Superadmins.',
+      );
+    }
+  }
+
+  /**
    * ¿Puede el usuario administrar `targetTenantId`? True si es superadmin, o si tiene
    * una membership admin en un nodo ancestro-o-igual del target.
    *
@@ -320,7 +337,7 @@ export class NetworkService {
    */
   async networkSalesSummary(userId: string, rootTenantId: string): Promise<NetworkSalesRow[]> {
     if (!(await this.canManageTenant(userId, rootTenantId))) {
-      throw new ForbiddenException('not authorized to view this network');
+      throw new ForbiddenException('No puedes ver la red de ese nodo.');
     }
     const result = await sql<{
       t_id: string;
@@ -354,14 +371,19 @@ export class NetworkService {
    */
   async listTenantUsers(userId: string, tenantId: string): Promise<NetworkUser[]> {
     if (!(await this.canManageTenant(userId, tenantId))) {
-      throw new ForbiddenException('not authorized to manage this tenant');
+      throw new ForbiddenException('No administras este nodo.');
     }
     return this.db.withRequestContext({ userId, tenantId }, (trx) =>
       readTenantUsers(trx, tenantId),
     );
   }
 
-  /** Subárbol de tenants que el usuario administra (su red). Superadmin ve todos. */
+  /**
+   * Subárbol de tenants que el usuario administra (su red). Superadmin ve todos.
+   *
+   * Como canManageTenant y roleOver, una membership en un nodo suspendido (o bajo uno suspendido)
+   * no da red: el listado no puede mostrar nodos que después cada acción le niega.
+   */
   async listNetwork(userId: string): Promise<NetworkTenant[]> {
     const superadmin = await this.isSuperadmin(userId);
     return this.db.withRequestContext({ userId }, async (trx) => {
@@ -380,6 +402,11 @@ export class NetworkService {
                               AND m.role = ANY(${[...AGENCY_ADMIN_ROLES]}::text[])
             JOIN tenants admin_t ON admin_t.id = m.tenant_id
             WHERE admin_t.path OPERATOR(public.@>) t.path
+              AND NOT EXISTS (
+                SELECT 1 FROM tenants anc
+                WHERE anc.path OPERATOR(public.@>) admin_t.path
+                  AND anc.status <> 'active'
+              )
             ORDER BY depth, t.name
           `.execute(trx);
 

@@ -21,16 +21,18 @@ import {
   XCircle,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { SalesBlockedBanner } from '../../../components/layout/sales-blocked';
 import { useViewer } from '../../../components/layout/viewer-context';
 import { Button } from '../../../components/ui/button';
 import { cn } from '../../../lib/cn';
+import { LIST_MAX, LIST_PAGE, nextListLimit } from '../../../lib/list-limit';
 import { isCarOrder, isHotelOrder, orderVerticalOf } from '../../../lib/order-vertical';
 import { getCarReservationAction } from '../autos/actions';
 import { VoucherDetails } from '../autos/_components/voucher-details';
 import { humanizeProviderError } from '../../../lib/provider-errors';
+import { readJson } from '../../../lib/read-json';
 import { canSell } from '../../../lib/viewer';
 import {
   canRetryCancelOperation,
@@ -57,12 +59,13 @@ import { pendingOrderReconciliationMessage } from './pending-order-reconciliatio
 import { FlightDeadlineBadge, FlightOrderTracking } from './_components/flight-order-tracking';
 import { isDueSoonOrder } from './flight-order-view';
 import { HotelCancelDialog } from './_components/hotel-cancel-dialog';
-import { walletReleaseNote } from './wallet-hold-view';
+import { cancelConfirmMessage, walletReleaseNote } from './wallet-hold-view';
 import { IssueTicketDialog } from './_components/issue-ticket-dialog';
 import { OrderPaymentDialog } from './_components/order-payment-dialog';
 import { AddServicesSheet } from './_components/add-services-sheet';
 import { EditTravelersSheet } from './_components/edit-travelers-sheet';
 import { canManageServices } from './services-view';
+import { actionFailureOf } from './action-response';
 import { TRAVELERS_UI, canEditTravelers } from './travelers-view';
 import { ISSUE_MESSAGES, canIssueTicket } from './issue-ticket-view';
 import { useIssueTracker, type IssueSettlement } from './use-issue-tracker';
@@ -71,6 +74,7 @@ import { HotelOrderStatusChip } from './_components/hotel-order-status';
 import { TestOrderTag } from './_components/test-order-tag';
 import { TicketConditions } from './_components/ticket-conditions';
 import { ConfirmDialog } from './_components/confirm-dialog';
+import { useModalBehavior } from '../../../components/ui/dialog';
 import { isTestOrder, TEST_ORDER_EMAIL_NOTICE } from '../../../lib/test-content';
 import {
   ORDER_STATUS_CONFIG as STATUS_CONFIG,
@@ -88,7 +92,9 @@ import {
   sendOrderConfirmation,
 } from './order-actions';
 import { carOrderPrice, type CarOrderPriceInput } from './car-order-price';
+import { EXPIRED_ORDER_STATUS, isExpiredFlightOrder } from './expired-flight-order';
 import { legLabel } from '../../../lib/flight-legs';
+import { formatMoney as formatExactMoney } from '../../../lib/flight-format';
 
 /** Lo que se pagó al reservar y lo que se paga en el mostrador, como lo vio el vendedor. */
 function CarOrderPriceView({ order }: { order: CarOrderPriceInput }) {
@@ -149,6 +155,9 @@ export default function ReservasPage() {
   // El superadmin no vende: consulta y cancela lo vendido, sin Pagar/Emitir, Servicios ni Repricing.
   const sells = canSell(useViewer());
   const [orders, setOrders] = useState<Order[]>([]);
+  // Cuántas se piden y si hay más detrás (QA-H-15): «Ver más» sube el tope y relee.
+  const [listLimit, setListLimit] = useState(LIST_PAGE);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [actionResult, setActionResult] = useState<{
@@ -156,9 +165,12 @@ export default function ReservasPage() {
     type: string;
     message: string;
     success: boolean;
+    warning?: boolean;
   } | null>(null);
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [servicesOrder, setServicesOrder] = useState<Order | null>(null);
+  const servicesPanelRef = useModalBehavior(servicesOrder !== null, () => setServicesOrder(null));
+  const servicesTitleId = useId();
   const [services, setServices] = useState<ServiceItem[]>([]);
   const [servicesLoading, setServicesLoading] = useState(false);
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
@@ -240,8 +252,8 @@ export default function ReservasPage() {
   const loadOrders = useCallback(
     async (initial: boolean): Promise<Order[] | null> => {
       try {
-        const res = await fetch('/api/orders');
-        const data = (await res.json()) as { orders?: Order[]; error?: string };
+        const res = await fetch(`/api/orders?limit=${listLimit}`);
+        const data = (await res.json()) as { orders?: Order[]; hasMore?: boolean; error?: string };
         if (!res.ok) {
           if (initial) {
             setLoadError(data.error ?? 'No se pudieron cargar las reservas.');
@@ -254,6 +266,7 @@ export default function ReservasPage() {
           capabilities: capabilitiesForViewer(o.capabilities, sells),
         }));
         setOrders(fresh);
+        setHasMore(data.hasMore === true);
         setLoadError(null);
         setDetailOrder((prev) => (prev ? (fresh.find((o) => o.id === prev.id) ?? prev) : prev));
         return fresh;
@@ -267,11 +280,16 @@ export default function ReservasPage() {
         if (initial) setLoading(false);
       }
     },
-    [sells],
+    [sells, listLimit],
   );
 
+  // La primera lectura es la de la pantalla; las siguientes (más reservas) no borran la lista si fallan.
+  const firstLoad = useRef(true);
   useEffect(() => {
-    void loadOrders(true).then((fresh) => {
+    const initial = firstLoad.current;
+    firstLoad.current = false;
+    void loadOrders(initial).then((fresh) => {
+      if (!initial) return;
       // `?orden=<id>`: la confirmación del checkout abre la reserva recién hecha (U-15).
       const wanted = new URLSearchParams(window.location.search).get('orden');
       const found = wanted ? fresh?.find((o) => o.id === wanted) : undefined;
@@ -385,7 +403,23 @@ export default function ReservasPage() {
     setServices([]);
     try {
       const res = await fetch(`/api/orders/${order.id}/services`, { method: 'POST' });
-      const data = (await res.json()) as { services: ServiceItem[]; warnings: string[] };
+      const read = await readJson<{ services?: ServiceItem[]; warnings?: string[] }>(res);
+      const failure = actionFailureOf(
+        res.status,
+        read,
+        'No se pudieron consultar los servicios. Inténtalo de nuevo en unos minutos.',
+      );
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'services',
+          success: false,
+          message: humanizeOrderError(failure ?? ''),
+        });
+        setServicesOrder(null);
+        return;
+      }
+      const data = read.data;
       setServices(data.services ?? []);
       if (data.warnings?.length) {
         setActionResult({
@@ -414,10 +448,24 @@ export default function ReservasPage() {
     setActionResult(null);
     try {
       const retrieveRes = await fetch(`/api/orders/${order.id}/retrieve`, { method: 'POST' });
-      const retrieveData = (await retrieveRes.json()) as {
-        found?: boolean;
-        ticketNumbers?: string[];
-      };
+      const retrieveRead = await readJson<{ found?: boolean; ticketNumbers?: string[] }>(
+        retrieveRes,
+      );
+      const retrieveFailure = actionFailureOf(
+        retrieveRes.status,
+        retrieveRead,
+        'No se pudo consultar la reserva para el repricing. Inténtalo de nuevo en unos minutos.',
+      );
+      if (retrieveFailure !== null || !retrieveRead.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(retrieveFailure ?? ''),
+        });
+        return;
+      }
+      const retrieveData = retrieveRead.data;
       if (!retrieveData.found || !retrieveData.ticketNumbers?.length) {
         setActionResult({
           orderId: order.id,
@@ -437,19 +485,30 @@ export default function ReservasPage() {
           ticketDocIds: retrieveData.ticketNumbers,
         }),
       });
-      const data = (await res.json()) as {
+      const read = await readJson<{
         success?: boolean;
         amountDue?: { amount: number; currency: string };
         isResidualValue?: boolean;
         error?: string;
-      };
+      }>(res);
+      const failure = actionFailureOf(res.status, read, 'No se pudo realizar el repricing');
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(failure ?? 'No se pudo realizar el repricing'),
+        });
+        return;
+      }
+      const data = read.data;
       if (data.success && data.amountDue) {
         const sign = data.isResidualValue ? 'Crédito residual' : 'Monto a pagar';
         setActionResult({
           orderId: order.id,
           type: 'reshop',
           success: true,
-          message: `${sign}: ${formatMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
+          message: `${sign}: ${formatExactMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
         });
       } else {
         setActionResult({
@@ -477,6 +536,7 @@ export default function ReservasPage() {
         <h1 className="text-xl font-semibold tracking-tight text-[var(--color-fg)]">Reservas</h1>
         <p className="mt-1 text-sm text-[var(--color-fg-muted)]">
           {orders.length} {orders.length === 1 ? 'reserva' : 'reservas'} en total
+          {hasMore ? ' (las más recientes)' : ''}
           {filtered.length !== orders.length ? ` · ${filtered.length} visibles` : ''}
         </p>
       </div>
@@ -493,6 +553,7 @@ export default function ReservasPage() {
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
             <input
+              aria-label="Buscar reservas"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar por #, código, pasajero o ruta"
@@ -522,8 +583,9 @@ export default function ReservasPage() {
             <FilterChip active={statusF === 'pending'} onClick={() => setStatusF('pending')}>
               Pendientes
             </FilterChip>
+            {/* Junta las canceladas y las que nunca se reservaron: el nombre lo dice (CAMP-36). */}
             <FilterChip active={statusF === 'cancelled'} onClick={() => setStatusF('cancelled')}>
-              Canceladas
+              Canceladas o fallidas
             </FilterChip>
             {dueSoonIds.size > 0 || dueSoonF ? (
               <>
@@ -585,7 +647,10 @@ export default function ReservasPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((order) => {
-            const statusInfo = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+            // Confirmada pero el vuelo ya salió sin emitir: «Vencida», no «Confirmada» (CAMP-08).
+            const statusInfo = isExpiredFlightOrder(order)
+              ? EXPIRED_ORDER_STATUS
+              : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
             const isCar = isCarOrder(order);
             const isHotel = isHotelOrder(order);
             const hotelRow = isHotel ? hotelOrderRowOf(order) : undefined;
@@ -723,7 +788,7 @@ export default function ReservasPage() {
                             variant="secondary"
                             size="sm"
                             onClick={() => setHotelCancel({ order })}
-                            className="gap-1.5 text-xs text-red-600 hover:text-red-700"
+                            className="gap-1.5 text-xs text-[var(--color-danger)] hover:text-[var(--color-danger)]"
                           >
                             <XCircle className="size-3.5" /> Cancelar
                           </Button>
@@ -742,7 +807,7 @@ export default function ReservasPage() {
                           size="sm"
                           disabled={actionLoading === order.id}
                           onClick={() => void requestCancellation(order)}
-                          className="gap-1.5 text-xs text-red-600 hover:text-red-700"
+                          className="gap-1.5 text-xs text-[var(--color-danger)] hover:text-[var(--color-danger)]"
                         >
                           <XCircle className="size-3.5" /> Cancelar
                         </Button>
@@ -750,7 +815,8 @@ export default function ReservasPage() {
                     ) : (
                       <>
                         {/* Emitir sin tarjeta, con la forma de pago de la cuenta (SAB-08). */}
-                        {canIssueTicket(order) && (
+                        {/* Un vuelo que ya salió no se emite ni se paga (CAMP-28). */}
+                        {canIssueTicket(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="primary"
                             size="sm"
@@ -763,7 +829,7 @@ export default function ReservasPage() {
                           </Button>
                         )}
                         {/* Maletas y servicios antes de emitir; se cobran con el tiquete (SAB-20). */}
-                        {canManageServices(order) && (
+                        {canManageServices(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -775,7 +841,9 @@ export default function ReservasPage() {
                             adicionales
                           </Button>
                         )}
-                        {(order.status === 'pending' || order.status === 'confirmed') &&
+                        {/* Como el API: sólo una confirmada; una pendiente no tiene formas de pago. */}
+                        {order.status === 'confirmed' &&
+                          !isExpiredFlightOrder(order) &&
                           supportsOrderCapability(order.capabilities, 'pay') && (
                             <Button
                               variant="primary"
@@ -830,7 +898,7 @@ export default function ReservasPage() {
                             size="sm"
                             disabled={actionLoading === order.id}
                             onClick={() => void requestCancellation(order)}
-                            className="gap-1.5 text-xs text-red-600 hover:text-red-700"
+                            className="gap-1.5 text-xs text-[var(--color-danger)] hover:text-[var(--color-danger)]"
                           >
                             <XCircle className="size-3.5" /> Cancelar
                           </Button>
@@ -845,9 +913,11 @@ export default function ReservasPage() {
                   <div
                     className={cn(
                       'mt-2 rounded-lg border px-3 py-2 text-xs',
-                      actionResult.success
-                        ? 'border-green-200 bg-green-50 text-green-800'
-                        : 'border-red-200 bg-red-50 text-red-800',
+                      actionResult.warning
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : actionResult.success
+                          ? 'border-green-200 bg-green-50 text-green-800'
+                          : 'border-red-200 bg-red-50 text-red-800',
                     )}
                   >
                     {actionResult.message}
@@ -859,23 +929,41 @@ export default function ReservasPage() {
         </div>
       )}
 
+      {hasMore && !loading ? (
+        <div className="mt-4 flex justify-center">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => setListLimit((n) => nextListLimit(n))}
+            disabled={listLimit >= LIST_MAX}
+          >
+            {listLimit >= LIST_MAX
+              ? 'Mostrando las 1000 más recientes'
+              : 'Ver más reservas anteriores'}
+          </Button>
+        </div>
+      ) : null}
+
       {/* Pago con las formas que el superadmin habilitó para la red (0089). */}
       {payingOrder && (
         <OrderPaymentDialog
           key={payingOrder.id}
           order={payingOrder}
           onClose={() => setPayingOrder(null)}
-          onPaid={(status) => {
-            setOrders((prev) =>
-              prev.map((o) =>
-                o.id === payingOrder.id ? { ...o, status: status ?? 'confirmed' } : o,
-              ),
-            );
+          onPaid={(result) => {
+            // En proceso no es pagada: la fila sigue ofreciendo el pago hasta releer la reserva.
+            if (result.paid && result.status) {
+              const status = result.status;
+              setOrders((prev) =>
+                prev.map((o) => (o.id === payingOrder.id ? { ...o, status } : o)),
+              );
+            }
             setActionResult({
               orderId: payingOrder.id,
               type: 'pay',
               success: true,
-              message: 'Pago procesado exitosamente',
+              warning: result.tone === 'warning',
+              message: result.message,
             });
             setPayingOrder(null);
           }}
@@ -893,13 +981,20 @@ export default function ReservasPage() {
       {/* Services modal */}
       {servicesOrder && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl">
+          <div
+            ref={servicesPanelRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={servicesTitleId}
+            className="w-full max-w-2xl rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl"
+          >
             <div className="mb-4 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[var(--color-fg)]">
+              <h2 id={servicesTitleId} className="text-sm font-semibold text-[var(--color-fg)]">
                 Servicios disponibles — Reserva #{servicesOrder.orderNumber}
               </h2>
               <button
                 type="button"
+                aria-label="Cerrar"
                 onClick={() => setServicesOrder(null)}
                 className="rounded-lg p-1 text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)]"
               >
@@ -923,12 +1018,12 @@ export default function ReservasPage() {
               </div>
             ) : (
               <div className="max-h-96 overflow-y-auto">
+                {/* Sin tramo ni pasajero: llegan como ids del proveedor («PAX1», «FLT2») y la orden
+                    no trae con qué traducirlos a una ruta o un nombre. */}
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[var(--color-border)] text-left">
                       <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Servicio</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Tramo</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Pasajero(s)</th>
                       <th className="pb-2 text-right font-medium text-[var(--color-fg-muted)]">
                         Precio
                       </th>
@@ -943,14 +1038,8 @@ export default function ReservasPage() {
                         <td className="py-2.5 font-medium text-[var(--color-fg)]">
                           {svc.description}
                         </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.journeyRefId ?? '—'}
-                        </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.paxRefIds.join(', ')}
-                        </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-[var(--color-fg)]">
-                          {formatMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
+                          {formatExactMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
                         </td>
                       </tr>
                     ))}
@@ -998,6 +1087,11 @@ export default function ReservasPage() {
             onIssueRequest={() => setIssuing(detailOrder)}
             onServicesRequest={() => setServicesSheet(detailOrder)}
             onTravelersRequest={() => setTravelersSheet(detailOrder)}
+            onReshopRequest={() => {
+              const target = detailOrder;
+              setDetailOrder(null);
+              void handleReshop(target);
+            }}
             onOrderChanged={() => void loadOrders(false)}
           />
         ))}
@@ -1061,9 +1155,7 @@ export default function ReservasPage() {
       {confirmCancel && (
         <ConfirmDialog
           title={`Cancelar reserva #${confirmCancel.orderNumber}`}
-          message={`¿Seguro que quieres cancelar esta reserva${
-            confirmCancel.pnr ? ` (PNR ${confirmCancel.pnr})` : ''
-          }? Esta acción no se puede deshacer.`}
+          message={cancelConfirmMessage(confirmCancel)}
           note={walletReleaseNote(confirmCancel)}
           confirmLabel="Sí, cancelar reserva"
           danger
@@ -1089,6 +1181,7 @@ function OrderDetailModal({
   onIssueRequest,
   onServicesRequest,
   onTravelersRequest,
+  onReshopRequest,
   onOrderChanged,
 }: {
   order: Order;
@@ -1102,10 +1195,17 @@ function OrderDetailModal({
   onServicesRequest: () => void;
   /** Abrir los datos de los pasajeros de la reserva (SAB-25). */
   onTravelersRequest: () => void;
+  /** Recotizar una reserva emitida (LATAM): antes sólo estaba en la lista (QA-H-16). */
+  onReshopRequest: () => void;
   /** La reserva pudo cambiar en el proveedor (una anulación): se relee la lista. */
   onOrderChanged: () => void;
 }) {
-  const status = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+  // Diálogo de verdad (QA-H-48): foco atrapado, Escape cierra y el lector de pantalla lo anuncia.
+  const panelRef = useModalBehavior(true, onClose);
+  const titleId = useId();
+  const status = isExpiredFlightOrder(order)
+    ? EXPIRED_ORDER_STATUS
+    : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
   const isCar = isCarOrder(order);
   const pendingReconciliation = pendingOrderReconciliationMessage(order);
   const itineraries = order.selectedOffer?.itineraries ?? [];
@@ -1116,13 +1216,19 @@ function OrderDetailModal({
     supportsOrderCancellation(order.capabilities, order.status);
   // Pagar/Emitir es de vuelos, y sólo si el proveedor lo declara; los autos se pagan en su
   // propio checkout, nunca aquí.
+  // Un vuelo que ya salió sin emitir no se paga, no se emite ni se le agregan servicios (CAMP-28).
+  const expired = isExpiredFlightOrder(order);
   const canPay =
     !isCar &&
+    !expired &&
     !!order.pnr &&
-    (order.status === 'pending' || order.status === 'confirmed') &&
+    order.status === 'confirmed' &&
     supportsOrderCapability(order.capabilities, 'pay');
-  const canIssue = !isCar && canIssueTicket(order) && !issueInFlight;
-  const canServices = !isCar && canManageServices(order) && !issueInFlight;
+  const canIssue = !isCar && !expired && canIssueTicket(order) && !issueInFlight;
+  const canServices = !isCar && !expired && canManageServices(order) && !issueInFlight;
+  // Lo mismo que muestra la fila de la lista (QA-H-16).
+  const canReshop =
+    !isCar && order.status === 'ticketed' && supportsOrderCapability(order.capabilities, 'reshop');
   // Corregir los datos de los pasajeros no mueve dinero: también con la reserva emitida.
   const canTravelers = !isCar && canEditTravelers(order) && !issueInFlight;
   // El template de email de confirmación es de vuelo (ruta origen→destino); se deshabilita para
@@ -1213,10 +1319,16 @@ function OrderDetailModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-      <div className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl">
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl"
+      >
         <div className="flex items-center justify-between gap-3 border-b border-[var(--color-border)] p-5">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-[var(--color-fg)]">
+            <h2 id={titleId} className="text-sm font-semibold text-[var(--color-fg)]">
               Reserva #{order.orderNumber}
             </h2>
             {order.pnr && (
@@ -1440,7 +1552,12 @@ function OrderDetailModal({
                 {sending ? 'Enviando…' : 'Enviar confirmación por email'}
               </Button>
               {sendMsg && (
-                <span className={cn('text-xs', sendMsg.ok ? 'text-emerald-700' : 'text-red-700')}>
+                <span
+                  className={cn(
+                    'text-xs',
+                    sendMsg.ok ? 'text-emerald-700' : 'text-[var(--color-danger)]',
+                  )}
+                >
                   {sendMsg.text}
                 </span>
               )}
@@ -1509,7 +1626,7 @@ function OrderDetailModal({
                           </span>
                         </div>
                         {op.last_error && (
-                          <p className="mt-0.5 text-[10px] text-red-700">
+                          <p className="mt-0.5 text-[10px] text-[var(--color-danger)]">
                             {humanizeOrderError(op.last_error)}
                           </p>
                         )}
@@ -1550,7 +1667,7 @@ function OrderDetailModal({
               variant="secondary"
               size="sm"
               onClick={onCancelRequest}
-              className="gap-1.5 text-xs text-red-600 hover:text-red-700"
+              className="gap-1.5 text-xs text-[var(--color-danger)] hover:text-[var(--color-danger)]"
             >
               <XCircle className="size-3.5" /> Cancelar reserva
             </Button>
@@ -1583,6 +1700,16 @@ function OrderDetailModal({
               className="gap-1.5 text-xs"
             >
               <IdCard aria-hidden="true" className="size-3.5" /> {TRAVELERS_UI.open}
+            </Button>
+          )}
+          {canReshop && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={onReshopRequest}
+              className="gap-1.5 text-xs"
+            >
+              <RefreshCw className="size-3.5" /> Repricing
             </Button>
           )}
           {canPay && (

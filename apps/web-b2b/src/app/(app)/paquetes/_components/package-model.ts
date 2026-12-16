@@ -1,6 +1,10 @@
 import type { Offer } from '../../cotizaciones/actions';
 import type { HotelOffer, HotelRoompack, RoomDistribution } from '../../hoteles/actions';
-import type { CarOffer, CarSearchValues } from '../../autos/actions';
+import type { CarOffer, CarSearchValues, Money } from '../../autos/actions';
+import {
+  rateRefundability,
+  type RateRefundKind,
+} from '../../hoteles/_components/rate-refundability';
 
 /**
  * El modelo de la sección «Paquetes», sin I/O: qué se recomienda, cuánto cuesta, qué se guarda y
@@ -150,10 +154,52 @@ export function hotelChoices(hotels: readonly HotelOffer[], currency: string): H
   return out;
 }
 
+/**
+ * El auto en la moneda del paquete (QA-M-11, decisión del founder del 2026-11-30). Si la rentadora
+ * cotiza en otra moneda, se usa el precio convertido que trae (`convertedRateAmount`, AgentCars) y se
+ * lleva todo lo demás (base, impuesto y el margen de la red) a esa moneda con la misma proporción,
+ * así el margen no cambia. El neto original queda en `originalRateAmount` para mostrarlo. Sin
+ * precio convertido en la moneda del paquete, el auto no entra.
+ */
+export function carInCurrency(c: CarOffer, currency: string): CarOffer | undefined {
+  if (carSale(c).currency === currency) return c;
+  const conv = c.convertedRateAmount;
+  if (!conv || conv.currency.toUpperCase() !== currency || c.rateAmount.amountMinor <= 0) {
+    return undefined;
+  }
+  const k = conv.amountMinor / c.rateAmount.amountMinor;
+  const en = (amountMinor: number): Money => ({
+    amountMinor: Math.round(amountMinor * k),
+    currency,
+  });
+  return {
+    ...c,
+    rateAmount: { amountMinor: conv.amountMinor, currency },
+    base: en(c.base.amountMinor),
+    tax: en(c.tax.amountMinor),
+    originalRateAmount: c.rateAmount,
+    ...(c.pricing
+      ? {
+          pricing: {
+            costMinor: en(c.pricing.costMinor).amountMinor,
+            finalMinor: en(c.pricing.finalMinor).amountMinor,
+            ownMarkupMinor: en(c.pricing.ownMarkupMinor).amountMinor,
+            currency,
+          },
+        }
+      : {}),
+  };
+}
+
+/** Los autos que entran al paquete, ya en su moneda. */
+export function carsForPackage(cars: readonly CarOffer[], currency: string): CarOffer[] {
+  return cars.flatMap((c) => carInCurrency(c, currency) ?? []);
+}
+
 export function recommendCar(cars: readonly CarOffer[], currency: string): CarOffer | undefined {
-  return cars
-    .filter((c) => carSale(c).currency === currency)
-    .sort((a, b) => carSale(a).amountMinor - carSale(b).amountMinor)[0];
+  return carsForPackage(cars, currency).sort(
+    (a, b) => carSale(a).amountMinor - carSale(b).amountMinor,
+  )[0];
 }
 
 /** La clave de un auto: la rentadora no da un id de oferta único. */
@@ -263,6 +309,27 @@ export function carSearchFor(input: {
   };
 }
 
+/**
+ * Las noches de hotel que encajan con el vuelo: se entra el día LOCAL en que aterriza la ida (un
+ * vuelo nocturno llega al día siguiente y esa noche se pasa en el avión) y se sale el día en que
+ * despega el regreso. Sin vuelo, o con fechas que no cierran, las del viaje.
+ */
+export function hotelStayFor(input: {
+  departureDate: string;
+  returnDate: string;
+  flight?: Pick<Offer, 'itineraries'> | undefined;
+}): { checkin: string; checkout: string } {
+  const outbound = input.flight?.itineraries?.[0];
+  const inbound = input.flight?.itineraries?.[1];
+  const landed = outbound ? localParts(outbound.segments.at(-1)?.arrivalAt ?? '') : undefined;
+  const leaves = inbound ? localParts(inbound.segments[0]?.departureAt ?? '') : undefined;
+  const checkin = landed?.date ?? input.departureDate;
+  const checkout = leaves?.date ?? input.returnDate;
+  return checkout > checkin
+    ? { checkin, checkout }
+    : { checkin: input.departureDate, checkout: input.returnDate };
+}
+
 // ─────────────────────────── Snapshot que se guarda ───────────────────────────
 
 export interface FlightSegmentSnapshot {
@@ -298,8 +365,15 @@ export interface HotelSnapshot {
   roomName?: string;
   board: string;
   boardLabel?: string;
+  /** Leído con `rateRefundability` a la hora de la búsqueda, no lo que declaró el proveedor. */
   refundable: boolean;
+  /** Ausente en las cotizaciones guardadas antes de leerla así. */
+  refundKind?: RateRefundKind;
+  /** Hora LOCAL del hotel, tal como la da el proveedor. */
   freeCancellationUntilLocal?: string;
+  freeCancellationHoursBeforeCheckin?: number;
+  /** Política de la búsqueda: el proveedor la confirma al reservar. */
+  cancellationIndicative?: boolean;
   checkin: string;
   checkout: string;
   rooms: number;
@@ -322,6 +396,8 @@ export interface CarSnapshot {
   kmIncluded: string;
   pickUp: { code: string; date: string; hour: string };
   dropOff: { code: string; date: string; hour: string };
+  /** Neto original de la rentadora cuando el paquete lo convirtió a su moneda (QA-M-11). */
+  originalPrice?: Money;
 }
 
 export interface ManualSnapshot {
@@ -419,8 +495,11 @@ export function hotelSnapshot(input: {
   description?: string | undefined;
   hotelKey?: string | undefined;
   test?: boolean;
+  /** Cuándo llegó la búsqueda: una cancelación gratis que ya venció no se promete. */
+  searchedAtMs?: number | undefined;
 }): HotelSnapshot {
   const { hotel, pack } = input;
+  const refund = rateRefundability(pack, input.searchedAtMs);
   const images = [...new Set([...(hotel.mainImage ? [hotel.mainImage.url] : []), ...input.images])]
     .filter((src) => src.startsWith('/api/hotels/images/'))
     .slice(0, 6);
@@ -435,10 +514,13 @@ export function hotelSnapshot(input: {
     ...(pack.rooms[0]?.name ? { roomName: pack.rooms[0].name } : {}),
     board: pack.board,
     ...(pack.boardLabel ? { boardLabel: pack.boardLabel } : {}),
-    refundable: pack.cancellation.refundable,
-    ...(pack.cancellation.freeCancellationUntilLocal
-      ? { freeCancellationUntilLocal: pack.cancellation.freeCancellationUntilLocal }
+    refundable: refund.refundable,
+    refundKind: refund.kind,
+    ...(refund.freeUntilLocal ? { freeCancellationUntilLocal: refund.freeUntilLocal } : {}),
+    ...(refund.freeUntilHoursBeforeCheckin !== undefined
+      ? { freeCancellationHoursBeforeCheckin: refund.freeUntilHoursBeforeCheckin }
       : {}),
+    ...(refund.indicative ? { cancellationIndicative: true } : {}),
     checkin: input.checkin,
     checkout: input.checkout,
     rooms: pack.rooms.length || 1,
@@ -463,6 +545,7 @@ export function carSnapshot(c: CarOffer, search: CarSearchValues): CarSnapshot {
     kmIncluded: c.kmIncluded,
     pickUp: { code: search.pickUpLocation, date: search.pickUpDate, hour: search.pickUpHour },
     dropOff: { code: search.dropOffLocation, date: search.dropOffDate, hour: search.dropOffHour },
+    ...(c.originalRateAmount ? { originalPrice: c.originalRateAmount } : {}),
   };
 }
 

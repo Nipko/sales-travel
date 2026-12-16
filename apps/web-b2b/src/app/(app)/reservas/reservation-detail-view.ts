@@ -1,6 +1,7 @@
 import { billingDraftFromQuotation } from '../../../lib/billing';
 import { describeTicketingDeadline } from '../../../lib/ticketing-deadline';
 import { parseFlightTracking, orderTicketingDeadline } from './flight-order-view';
+import { EXPIRED_ORDER_STATUS, isExpiredFlightOrder } from './expired-flight-order';
 import { canIssueTicket } from './issue-ticket-view';
 import type { Order } from './order-model';
 import { supportsOrderCancellation, supportsOrderCapability } from './order-capabilities';
@@ -23,6 +24,7 @@ export type HeroKind =
   | 'awaiting-payment'
   | 'awaiting-issue'
   | 'confirmed'
+  | 'expired'
   | 'pending';
 
 export type HeroTone = 'success' | 'warning' | 'danger' | 'info';
@@ -37,7 +39,8 @@ export interface ReservationHero {
 type HeroOrder = Pick<
   Order,
   'status' | 'pnr' | 'errorMessage' | 'capabilities' | 'flightTracking' | 'selectedOffer'
->;
+> &
+  Partial<Pick<Order, 'provider' | 'searchCriteria'>>;
 
 /** El estado de la reserva como titular: lo primero que se lee al abrirla. */
 export function reservationHero(order: HeroOrder, now: Date = new Date()): ReservationHero {
@@ -73,6 +76,15 @@ export function reservationHero(order: HeroOrder, now: Date = new Date()): Reser
         description: 'Los tiquetes están emitidos. El pasajero ya puede volar.',
       };
     case 'confirmed': {
+      // El vuelo ya salió sin emitir (CAMP-08): el plazo y «Pendiente de emisión» ya no aplican.
+      if (isExpiredFlightOrder(order, now)) {
+        return {
+          kind: 'expired',
+          label: EXPIRED_ORDER_STATUS.label,
+          tone: 'danger',
+          description: EXPIRED_ORDER_STATUS.description,
+        };
+      }
       const deadline = orderTicketingDeadline(order);
       const when =
         deadline === null
@@ -221,7 +233,8 @@ export function reservationActions(
   const available: ReservationAction[] = [];
   if (
     hasPnr &&
-    (order.status === 'pending' || order.status === 'confirmed') &&
+    // Como el API (`POST /pay`): sólo una confirmada sin pagar; a una pendiente no le llegan formas.
+    order.status === 'confirmed' &&
     supportsOrderCapability(order.capabilities, 'pay')
   ) {
     available.push('pay');
@@ -230,7 +243,10 @@ export function reservationActions(
   if (live && supportsOrderCapability(order.capabilities, 'retrieve')) available.push('retrieve');
   if (canManageServices(order) && !context.issueInFlight) available.push('services');
   if (canEditTravelers(order) && !context.issueInFlight) available.push('travelers');
-  if (hasPnr && order.status !== 'failed' && !!order.contactInfo?.email) available.push('resend');
+  // Como la API (OrderConfirmationService.resend): sólo de una confirmada o emitida. Pendientes y
+  // canceladas ofrecían el botón y la API respondía 409 (POS-15).
+  const confirmable = order.status === 'confirmed' || order.status === 'ticketed';
+  if (hasPnr && confirmable && !!order.contactInfo?.email) available.push('resend');
   if (
     live &&
     supportsOrderCancellation(order.capabilities, order.status) &&

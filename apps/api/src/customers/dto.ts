@@ -1,12 +1,7 @@
-import { z } from '@sales-travel/validation';
+import { DateInputSchema, z } from '@sales-travel/validation';
 
 /** Fecha en string parseable (acepta 'YYYY-MM-DD' o ISO completo). Se conserva como string. */
-const dateString = z
-  .string()
-  .trim()
-  .min(1)
-  .max(40)
-  .refine((s) => !Number.isNaN(Date.parse(s)), { message: 'invalid date' });
+const dateString = DateInputSchema;
 
 // Campos geográficos/documentales libres: el cliente envía formas variadas ('COL', 'PASAPORTE'),
 // así que validamos integridad (longitud, no vacío) sin imponer un formato ISO estricto.
@@ -47,6 +42,15 @@ export type CreateCustomerInput = z.infer<typeof CreateCustomerSchema>;
 
 /** Update: todos los campos opcionales (PATCH parcial). */
 export const UpdateCustomerSchema = CustomerBaseSchema.partial();
+
+/**
+ * Cuántos clientes trae el listado: los más nuevos primero, 100 de entrada (el panel no manda
+ * `limit`) y hasta 1000. Más allá, la búsqueda.
+ */
+export const ListCustomersQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(1000).default(100) })
+  .strict();
+export type ListCustomersQuery = z.infer<typeof ListCustomersQuerySchema>;
 
 /** Búsqueda de clientes registrados: nombre, email o número de documento exacto. */
 export const SearchCustomersSchema = z.object({

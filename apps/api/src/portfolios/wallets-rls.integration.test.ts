@@ -182,6 +182,7 @@ d('carteras y depósitos informados bajo RLS (como app_user)', () => {
   let consolidatorAdmin: string;
   let agencyAdmin: string;
   let agencySeller: string;
+  let subSeller: string;
   let siblingAdmin: string;
   let directAdmin: string;
 
@@ -202,6 +203,7 @@ d('carteras y depósitos informados bajo RLS (como app_user)', () => {
     consolidatorAdmin = await user('ca', consolidator, 'consolidator_admin');
     agencyAdmin = await user('aa', agency, 'tenant_admin');
     agencySeller = await user('av', agency, 'vendedor');
+    subSeller = await user('sv', subagency, 'vendedor');
     siblingAdmin = await user('ba', sibling, 'tenant_admin');
     directAdmin = await user('da', direct, 'tenant_admin');
   });
@@ -603,13 +605,27 @@ d('carteras y depósitos informados bajo RLS (como app_user)', () => {
     });
 
     it('la agencia resuelve los de su sub-agencia y el superadmin, los de cualquiera', async () => {
-      const deS = await submit(subagency, agencyAdmin, wSub);
+      const deS = await submit(subagency, subSeller, wSub);
       expect(await reject(consolidatorAdmin, subagency, deS)).toBe(0);
       expect(await reject(agencyAdmin, subagency, deS)).toBe(1);
 
       const deD = await submit(direct, directAdmin, wDirect);
       expect(await reject(directAdmin, direct, deD)).toBe(0);
       expect(await reject(superadmin, direct, deD)).toBe(1);
+    });
+
+    it('cuatro ojos (0109): quien informó el depósito no lo resuelve, aunque lo financie', async () => {
+      const deS = await submit(subagency, agencyAdmin, wSub);
+      expect(await rule(reject(agencyAdmin, subagency, deS))).toBe(
+        'STW01/deposit_report_self_resolution',
+      );
+      expect(await reportStatus(deS)).toBe('pending');
+
+      const deD = await submit(direct, superadmin, wDirect);
+      expect(await rule(reject(superadmin, direct, deD))).toBe(
+        'STW01/deposit_report_self_resolution',
+      );
+      expect(await reportStatus(deD)).toBe('pending');
     });
 
     it('nadie los borra desde la aplicación', async () => {

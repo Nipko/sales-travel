@@ -1208,3 +1208,42 @@ describe('equipaje por trayecto: del adulto, por segmento, y la de mano', () => 
     expect(offer.itineraries?.[1]?.baggage?.checked).toEqual({ qty: 0 });
   });
 });
+
+describe('H-09: el fare basis de los demás pasajeros viaja en raw para Flight Check', () => {
+  it('familia: cada pasajero que no es el primero deja su fare basis con sus segmentRefs', () => {
+    const payload = clone(familyFixture) as unknown as Json;
+    const offer = onlyOffer(run(payload));
+    const others = offer.provider.raw?.['otherPaxFareBases'] as Json[] | undefined;
+    const infos = passengerInfos(payload);
+    const expected = infos.slice(1).flatMap((info) => {
+      const root = (payload['groupedItineraryResponse'] as Json | undefined) ?? payload;
+      const descs = (root['fareComponentDescs'] as Json[] | undefined) ?? [];
+      let index = 0;
+      return ((info['fareComponents'] as Json[] | undefined) ?? []).flatMap((component) => {
+        const desc = descs.find((d) => d['id'] === component['ref']);
+        const refs = ((component['segments'] as Json[] | undefined) ?? []).map(() => index++);
+        const basis = desc?.['fareBasisCode'];
+        return typeof basis === 'string' && refs.length > 0
+          ? [{ paxType: info['passengerType'], fareBasisCode: basis.trim(), segmentRefs: refs }]
+          : [];
+      });
+    });
+    expect(expected.length).toBeGreaterThan(0);
+    expect(others).toEqual(expected);
+  });
+
+  it('un solo tipo de pasajero: no hay nada que sumar', () => {
+    const offer = onlyOffer(run(clone(adultFixture)));
+    expect(offer.provider.raw?.['otherPaxFareBases']).toBeUndefined();
+  });
+
+  it('un componente sin fare basis o sin tramos no se suma', () => {
+    const payload = clone(familyFixture) as unknown as Json;
+    const infos = passengerInfos(payload);
+    for (const info of infos.slice(1)) {
+      info['fareComponents'] = [{ ref: 99_999, segments: [{}] }, { ref: 1 }];
+    }
+    const offer = onlyOffer(run(payload));
+    expect(offer.provider.raw?.['otherPaxFareBases']).toBeUndefined();
+  });
+});

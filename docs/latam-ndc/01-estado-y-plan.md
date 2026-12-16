@@ -3,6 +3,21 @@
 > Fecha: 2026-11-04; estado actualizado al 2026-11-05. Alcance: `providers/latam-ndc` (la capa anticorrupción, ACL), su cableado en `apps/api` y lo que ve `apps/web-b2b`.
 > Estado: **contrastado con la documentación oficial del portal de LATAM** (§1). P0 y P1 hechos salvo el arnés del sandbox y la recotización 70K; de P2 sólo el enlace de pago (§Estado al 2026-11-05).
 
+## Sandbox, 2026-12-01 (tanda 46 de QA)
+
+Con `tools/latam/capture.mjs` desde el contenedor de la API de la Mac (GRU-GIG, BRL, +40 días):
+
+- **Familias:** 2ADT+1CHD+1INF, 2ADT, 1ADT1CHD y 1ADT1INF reservan, se releen y se cancelan, en solo ida y en ida
+  y vuelta. **OrderCreate de la familia ida y vuelta tarda 34 s** y el cliente cortaba a los 30 s: la venta quedaba
+  «pendiente de conciliación». Desde la tanda 46 OrderCreate espera hasta 75 s (`http/latam-http.client.ts`,
+  `timeoutFor`).
+- **Cancelación BNPL:** 13-15 s, al primer intento en 12 de 12. El 409 intermitente no se reprodujo.
+- **ServiceList:** sobre una orden sin pagar responde `911 Order is not ready for this flow`, así que el equipaje se
+  compra después de pagar. La plataforma lo muestra como «sin servicios», con el aviso de LATAM.
+- **Enlace de pago:** respuesta inestable: 200 sin cuerpo (4 veces) o 500 (2 veces), y la orden no cambia al
+  releerla. Falta que LATAM diga qué devuelve cuando acepta el envío; hasta entonces la plataforma informa el 200
+  vacío como «no se pudo enviar».
+
 ## Estado al 2026-11-05
 
 Contrastado con `providers/latam-ndc` y `apps/api/src/providers-latam` en `main`.
@@ -139,6 +154,12 @@ Capacidades declaradas (`apps/api/src/providers-latam/latam-ndc.factory.ts`): `r
 - La reserva vence sin aviso.
 
 **H-08 · Si LATAM cambia el precio al crear la reserva, no lo manejamos.** Ante un aviso de recotización hay que aceptarlo con Change Booking (`[portal:/ndc/bnpl]`, `[portal:/ndc/change-booking]`). Hoy no se lee el aviso.
+
+**Sandbox, 2026-11-26 (E2E `apps/web-b2b/e2e/tests/f12-latam-real.e2e.ts`).** Con una agencia de prueba en BRL (Brasil), el flujo del panel funciona: búsqueda GRU → GIG (153 tarifas en 1,8 s), reserva sin cobro en 17–20 s (`OPENED`, «Pendiente de pago») y cancelación por `/order/cancel/bnpl` (confirma H-06 en el sandbox: responde 200). Lo que queda abierto:
+
+- **H-09 · Una reserva BNPL cancelada vuelve como `CLOSED`.** Después de `cancel/bnpl`, `OrderRetrieve` devuelve `StatusCode` `CLOSED`, el mismo que una orden pagada y emitida. `normalizeLatamOrderStatus` (`ordermanage/response.mappers.ts`) sólo la da por cancelada con el aviso 111 o con todos sus tiquetes anulados, y una BNPL cancelada no tiene tiquetes. Así «Consultar estado» de una orden cancelada fuera del panel (o caída por plazo de pago) no mostraba el aviso «La reserva figura cancelada en el proveedor». ✔︎ Corregido: en una lectura, `CLOSED` sin ningún tiquete se lee `cancelled`; en la respuesta de nuestro pago `CLOSED` sigue siendo `ticketed`. El `OrderRetrieve` de la BNPL cancelada no trae aviso, `TicketDocInfo` ni plazo de pago. Verificado en el sandbox: las dos órdenes canceladas fuera del panel muestran el aviso. Como «Consultar estado» no cambia el estado guardado, una orden recién pagada que todavía no trajera su tiquete sólo mostraría el aviso para revisar; no se cancela sola.
+- **H-10 · Un 409 intermitente al cancelar.** La primera cancelación BNPL desde el panel devolvió 409 (track `4dbfe979-3a03-4229-aa1d-c473c66cba1c`, 2026-11-26 00:50 COT) y el panel lo mostró como «Cancelación rechazada por el proveedor». La misma orden, sin cambios en el pedido, se canceló después con 200, y tres cancelaciones más salieron bien. Sin reproducir: preguntar a LATAM con el track.
+- **Pago con tarjeta sin probar.** El panel sólo ofrece «Tarjeta», que manda número y CVV por nuestro servidor (fuera de PCI SAQ-A, contra la regla de CLAUDE.md). No hay tarjeta de prueba de LATAM documentada en el repo: el E2E deja el pago y la emisión como `test.fixme` (LATAM-PRUEBA-01).
 
 ### Hallazgos de la v1 de este documento que la documentación oficial descarta
 

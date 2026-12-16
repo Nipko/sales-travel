@@ -6,7 +6,7 @@ import type {
   TicketDocumentStatus,
   TicketingDeadline,
 } from '@sales-travel/domain';
-import { LatamApiError, LatamBusinessError } from '../errors';
+import { LatamApiError, LatamBusinessError, LatamCancelOutcomeUnknownError } from '../errors';
 import { arr, latamErrors, latamWarnings, money, pick, text, type LatamMessage } from '../xml';
 
 export const ORDER_RETRIEVE_PATH = '/ndc/v192/order/retrieve';
@@ -24,16 +24,25 @@ export const LATAM_VOIDED_WARNING = '111';
  * - `FROZEN`: el pago falló; la reserva sigue y se puede reintentar con otro medio → `confirmed`.
  * - `CLOSED`: pagada y emitida → `ticketed`, salvo que la lectura diga que se anuló (aviso 111) o
  *   que todos sus tiquetes estén anulados o reembolsados → `cancelled`.
+ * - `CLOSED` SIN ningún tiquete, en una lectura → `cancelled`. Es como vuelve una reserva sin pago
+ *   (BNPL) cancelada con `/order/cancel/bnpl`: sin aviso, sin `TicketDocInfo` y sin plazo de pago
+ *   (sandbox, 2026-11-26, docs/latam-ndc/01 H-09). Una orden emitida siempre trae su tiquete. En la
+ *   respuesta de NUESTRO pago (`source: 'payment'`) `CLOSED` sigue siendo `ticketed`: acabamos de
+ *   pagarla, y ahí la falta del tiquete no dice que esté caída.
  *
  * Antes el valor de LATAM pasaba tal cual y `orders.service` guardaba `CLOSED` en la orden: para
  * la plataforma una orden emitida seguía «sin emitir», con «Cancelar» a la vista.
  */
 export type LatamOrderStatus = 'confirmed' | 'ticketed' | 'cancelled';
 
+/** De dónde sale el `OrderViewRS`: una lectura de la orden o la respuesta a nuestro pago. */
+export type LatamOrderViewSource = 'read' | 'payment';
+
 export function normalizeLatamOrderStatus(
   statusCode: string | undefined,
   documents: readonly TicketDocument[],
   warnings: readonly LatamMessage[],
+  source: LatamOrderViewSource = 'read',
 ): LatamOrderStatus | undefined {
   const code = statusCode?.trim().toUpperCase();
   if (!code) return undefined;
@@ -43,7 +52,8 @@ export function normalizeLatamOrderStatus(
     const allDead =
       documents.length > 0 &&
       documents.every((d) => d.status === 'VOIDED' || d.status === 'REFUNDED');
-    return voided || allDead ? 'cancelled' : 'ticketed';
+    const neverTicketed = source === 'read' && !documents.some((d) => d.kind === 'TICKET');
+    return voided || allDead || neverTicketed ? 'cancelled' : 'ticketed';
   }
   if (code.includes('CANCEL') || code.includes('VOID')) return 'cancelled';
   return undefined;
@@ -75,11 +85,15 @@ export function mapOrderRetrieveResponse(raw: unknown, trackId?: string): OrderV
 }
 
 /** Lectura común de un `OrderViewRS` (retrieve, pago, cambio). */
-export function mapOrderView(response: unknown, order: Record<string, unknown>): OrderView {
+export function mapOrderView(
+  response: unknown,
+  order: Record<string, unknown>,
+  source: LatamOrderViewSource = 'read',
+): OrderView {
   const orderId = text(order.OrderID);
   const warnings = latamWarnings(response);
   const documents = ticketDocuments(response);
-  const status = normalizeLatamOrderStatus(text(order.StatusCode), documents, warnings);
+  const status = normalizeLatamOrderStatus(text(order.StatusCode), documents, warnings, source);
 
   const airlineLocators: AirlineLocator[] = [];
   const bookingId = text(pick(order.BookingRef, 'BookingID'));
@@ -164,20 +178,26 @@ function paymentTimeLimit(order: Record<string, unknown>): TicketingDeadline | u
  * `Response/OrderCancelProcessing` + `OrderRefID` y el reembolso `Response/OrderRefID` +
  * `TicketDocInfo` (`[portal:/ndc/order-void]`, `[portal:/ndc/order-cancel]`). Exigir `Order`
  * hacía que toda cancelación exitosa se reportara como fallida.
+ *
+ * `success: false` sólo cuando LATAM dijo que no (`<Error>` en un 2xx/4xx). Un 5xx con `<Error>`, un
+ * cuerpo sin raíz o una respuesta sin `OrderRefID` LANZAN {@link LatamCancelOutcomeUnknownError}:
+ * LATAM pudo haber cancelado, y devolver «rechazada» hacía que la API regresara la orden a
+ * `confirmed` y le dijera al vendedor que la cancelación no se hizo.
  */
-export function mapOrderCancelResponse(raw: unknown): OrderCancelResult {
+export function mapOrderCancelResponse(
+  raw: unknown,
+  httpStatus: number,
+  path: string,
+): OrderCancelResult {
   const root = pick(raw, 'IATA_OrderCancelRS', 'OrderCancelRS', 'IATA_OrderViewRS', 'OrderViewRS');
   if (!root) {
-    return {
-      success: false,
-      warnings: ['No root element in OrderCancel response.'],
-      error: 'Respuesta inválida de LATAM',
-    };
+    throw new LatamCancelOutcomeUnknownError(httpStatus, 'respuesta sin raíz OrderCancelRS', path);
   }
 
   const errors = latamErrors(root);
   if (errors.length > 0) {
     const msg = errors.map((e) => `LATAM error ${e.code}: ${e.desc}`).join(' | ');
+    if (httpStatus >= 500) throw new LatamCancelOutcomeUnknownError(httpStatus, msg, path);
     return { success: false, warnings: [msg], error: msg };
   }
 
@@ -187,11 +207,7 @@ export function mapOrderCancelResponse(raw: unknown): OrderCancelResult {
     text(pick(pick(response, 'Order'), 'OrderID')) ??
     (pick(response, 'OrderCancelProcessing') ? 'processed' : undefined);
   if (!confirmed) {
-    return {
-      success: false,
-      warnings: ['OrderCancelRS sin OrderRefID.'],
-      error: 'Respuesta vacía de LATAM',
-    };
+    throw new LatamCancelOutcomeUnknownError(httpStatus, 'OrderCancelRS sin OrderRefID', path);
   }
 
   const refunds = arr(pick(response, 'TicketDocInfo'))

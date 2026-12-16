@@ -13,8 +13,9 @@ import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
-import { AGENCY_ADMIN_ROLES, canGrantRole } from '../auth/roles.js';
+import { AGENCY_ADMIN_ROLES, canGrantRole, isAdminRole } from '../auth/roles.js';
 import { NetworkService } from '../network/network.service.js';
+import { SupervisionService } from '../platform-admins/supervision.service.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import {
   AcceptInvitationSchema,
@@ -33,6 +34,7 @@ export class InvitationsController {
   constructor(
     private readonly invitations: InvitationsService,
     private readonly network: NetworkService,
+    private readonly supervision: SupervisionService,
   ) {}
 
   /**
@@ -58,6 +60,8 @@ export class InvitationsController {
     if (!canGrantRole(actorRole, body.role)) {
       throw new ForbiddenException('no puedes invitar con un rol igual o superior al tuyo');
     }
+    await this.network.assertNodeRoleAllowed(userId, body.tenantId, body.role);
+    if (isAdminRole(body.role)) await this.supervision.assertMayManageAdmins(userId);
 
     return this.invitations.invite({
       actorUserId: userId,

@@ -25,6 +25,7 @@ import { humanizeProviderError } from '../../../../lib/provider-errors';
 import { readJson } from '../../../../lib/read-json';
 import { formatMoney } from '../../hoteles/_components/hotel-format';
 import { PaymentForm, type PaymentData } from '../../cotizaciones/[id]/payment-form';
+import { payResultOf, type PayResult } from '../pay-result';
 
 /*
  * Pagar una reserva sin pagar con las formas de pago que el superadmin habilitó para la red (0089).
@@ -82,8 +83,8 @@ export function OrderPaymentDialog({
 }: {
   order: OrderPaymentOrder;
   onClose: () => void;
-  /** El proveedor aceptó el pago: el estado nuevo de la orden, si vino. */
-  onPaid: (status: string | undefined) => void;
+  /** El proveedor aceptó el pago: si quedó pagada o sigue en proceso, y qué decirle al vendedor. */
+  onPaid: (result: PayResult) => void;
   /** El proveedor envió el enlace: el mensaje para dejar en la fila. */
   onLinkSent: (message: string) => void;
   /** Opciones ya leídas (pruebas): no se piden al API. */
@@ -188,7 +189,7 @@ export function OrderPaymentDialog({
       onLinkSent(linkSentMessage(to));
       return;
     }
-    onPaid(outcome.status);
+    onPaid(payResultOf(outcome));
   }
 
   const route =

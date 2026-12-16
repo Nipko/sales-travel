@@ -34,7 +34,7 @@ function offer(id: string, provider: string, currency: string, tenantId = TENANT
     baseFare: { amountMinor: 80, currency },
     taxes: { amountMinor: 20, currency },
     fetchedAt: '2026-11-12T00:00:00Z',
-    expiresAt: '2026-11-12T01:00:00Z',
+    expiresAt: '2099-11-12T01:00:00Z',
   } as unknown as Offer;
 }
 
@@ -56,6 +56,7 @@ function banco() {
   } as unknown as FlightProviderRegistry;
   const telemetry = {
     assertWithinQuota: vi.fn(() => Promise.resolve()),
+    instrument: vi.fn((_meta: unknown, run: () => Promise<unknown>) => run()),
     providerStatusRows: vi.fn(() =>
       Promise.resolve([
         {

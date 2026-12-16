@@ -54,9 +54,17 @@ export const PLATFORM_AUDIT_CATEGORY_PREFIXES: Readonly<
    * conciliación y payloads; qué proveedores ve un nodo.
    */
   providers: { include: ['platform.provider', 'Provider', 'tenant.provider_disclosure'] },
-  /** La vida de cada reserva y lo que hizo el superadmin desde Reservas de la red. */
+  /** La vida de cada reserva, lo que hizo el superadmin desde Reservas de la red, y los clientes y el CRM. */
   orders: {
-    include: ['Order', 'Hotel', 'CarReservation', 'ActivityReservation', 'platform.order.'],
+    include: [
+      'Order',
+      'Hotel',
+      'CarReservation',
+      'ActivityReservation',
+      'platform.order.',
+      'customer.',
+      'crm.',
+    ],
   },
   /**
    * Lo que corre solo (el barrido de post-venta) y lo de la consola sobre la consola: anuncios y

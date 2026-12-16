@@ -1,3 +1,4 @@
+import { supervisionStub } from '../__fixtures__/supervision-stub.js';
 import {
   BadRequestException,
   ForbiddenException,
@@ -104,12 +105,14 @@ describe('POST /invitations/:id/resend', () => {
     };
     const network = {
       roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
       isSuperadmin: vi.fn(() => Promise.resolve(false)),
       canManageTenant: vi.fn(() => Promise.resolve(roleOver !== undefined)),
     };
     const controller = new InvitationsController(
       service as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
     return { controller, service, network };
   }

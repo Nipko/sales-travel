@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { QuotationStatus } from '../database/database.types.js';
+import { canTransition, QuotationStatusTransitionError } from './quotation-status.js';
 import { encodeBilling, type Billing } from './billing.js';
 
 export interface CreateQuotationDto {
@@ -71,15 +72,23 @@ export class QuotationsService {
     });
   }
 
-  async findAll(tenantId: string): Promise<QuotationRow[]> {
+  /** Las `limit` más nuevas y si hay más detrás (QA-H-15). */
+  async findAll(
+    tenantId: string,
+    limit = 100,
+  ): Promise<{ rows: QuotationRow[]; hasMore: boolean }> {
     return this.db.withTenant(tenantId, async (trx) => {
       const rows = await trx
         .selectFrom('quotations')
         .selectAll()
         .orderBy('created_at', 'desc')
-        .limit(100)
+        .orderBy('id', 'desc')
+        .limit(limit + 1)
         .execute();
-      return rows as unknown as QuotationRow[];
+      return {
+        rows: rows.slice(0, limit) as unknown as QuotationRow[],
+        hasMore: rows.length > limit,
+      };
     });
   }
 
@@ -100,6 +109,16 @@ export class QuotationsService {
     status: QuotationStatus,
   ): Promise<QuotationRow | undefined> {
     return this.db.withTenant(tenantId, async (trx) => {
+      const current = await trx
+        .selectFrom('quotations')
+        .select('status')
+        .where('id', '=', id)
+        .forUpdate()
+        .executeTakeFirst();
+      if (current === undefined) return undefined;
+      if (!canTransition(current.status, status)) {
+        throw new QuotationStatusTransitionError(current.status, status);
+      }
       const row = await trx
         .updateTable('quotations')
         .set({ status })

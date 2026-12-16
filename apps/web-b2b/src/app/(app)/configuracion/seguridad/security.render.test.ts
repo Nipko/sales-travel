@@ -37,7 +37,7 @@ import {
 } from './_components/mfa-enrollment';
 import { RecoveryCodeField } from './_components/recovery-code-field';
 import { RecoveryCodes } from './_components/recovery-codes';
-import { SessionsList } from './_components/sessions-list';
+import { CurrentSession } from './_components/current-session';
 import { TrustedDevices } from './_components/trusted-devices';
 import { voseoIn } from '../../../../lib/voseo';
 import { failureMessage } from './security-errors';
@@ -248,9 +248,9 @@ describe('EnrollPasswordField', () => {
   });
 });
 
-describe('SessionsList', () => {
+describe('CurrentSession (QA-M-10)', () => {
   const html = renderToStaticMarkup(
-    createElement(SessionsList, {
+    createElement(CurrentSession, {
       sessions: [
         session({ id: 'me', current: true }),
         session({ id: 'other', userAgent: SAFARI_IPHONE, lastSeenAt: '2026-09-29T09:00:00Z' }),
@@ -259,36 +259,27 @@ describe('SessionsList', () => {
     }),
   );
 
-  it('"Cerrar" sólo en las sesiones que no son ésta', () => {
-    const closeButtons = buttons(html).filter((b) => b === 'Cerrar');
-    expect(closeButtons).toHaveLength(1);
-    expect(html).toContain('aria-label="Cerrar la sesión de Safari en iPhone"');
-    expect(html).not.toContain('aria-label="Cerrar la sesión de Chrome en Windows"');
+  it('muestra sólo esta sesión, sin «Cerrar» por dispositivo', () => {
+    expect(html).toContain('Chrome en Windows');
+    expect(html).not.toContain('Safari en iPhone');
+    expect(html).not.toContain('aria-label="Cerrar la sesión de');
   });
 
-  it('marca la sesión actual y mantiene "todos los dispositivos"', () => {
-    expect(html).toContain('Esta sesión');
-    expect(buttons(html)).toContain('Cerrar sesión en todos los dispositivos');
+  it('avisa que ingresar en otro equipo la cierra y deja «Cerrar sesión»', () => {
+    expect(html).toContain('si ingresas en otro equipo, ésta se cierra');
+    expect(buttons(html)).toContain('Cerrar sesión');
   });
 
-  it('tiempos relativos contra la hora del servidor', () => {
-    expect(html).toContain('última actividad hace 3 h');
-  });
-
-  it('si la lista no cargó, lo dice y "todos los dispositivos" sigue disponible', () => {
+  it('si la sesión no cargó, lo dice y «Cerrar sesión» sigue disponible', () => {
     const failed = renderToStaticMarkup(
-      createElement(SessionsList, {
+      createElement(CurrentSession, {
         sessions: [],
         now: NOW,
         loadError: 'No pudimos cargar tus sesiones abiertas. Recarga la página.',
       }),
     );
     expect(failed).toMatch(/role="alert"[\s\S]*No pudimos cargar tus sesiones abiertas/);
-    expect(failed).not.toContain('No hay sesiones para mostrar');
-    // /auth/logout-all no depende de la lista: es la salida de quien sospecha de un acceso ajeno.
-    expect(buttonTag(failed, 'Cerrar sesión en todos los dispositivos')).not.toContain(
-      'disabled=""',
-    );
+    expect(buttonTag(failed, 'Cerrar sesión')).not.toContain('disabled=""');
   });
 });
 

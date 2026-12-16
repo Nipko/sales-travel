@@ -11,7 +11,7 @@ import { CarsService } from './cars.service.js';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 
 interface Setup {
-  readonly owned?: { id: string; provider_order_id: string } | undefined;
+  readonly owned?: { id: string; provider_order_id: string; passengers?: unknown } | undefined;
   readonly ownsAccount?: boolean;
   readonly ordersInDb?: readonly string[];
   readonly report?: readonly { confirmationCode: string }[];
@@ -62,7 +62,11 @@ function setup(s: Setup = {}) {
   return { service, adapter, factory, orders };
 }
 
-const OWNED = { id: 'order-1', provider_order_id: 'ABC123' };
+const OWNED = {
+  id: 'order-1',
+  provider_order_id: 'ABC123',
+  passengers: JSON.stringify([{ givenName: 'Ana', surname: 'García', paxType: 'DRIVER' }]),
+};
 
 describe('gestión de reservas de autos: sólo las de la agencia', () => {
   it('consultar una reserva ajena es 404 y no llega al proveedor', async () => {
@@ -96,6 +100,28 @@ describe('gestión de reservas de autos: sólo las de la agencia', () => {
     expect(propia.orders.cancelOrder).toHaveBeenCalledWith(TENANT, 'order-1', 'ABC123', 'user-1');
     expect(propia.adapter.cancel).not.toHaveBeenCalled();
     expect(res).toEqual({ success: true, confirmationCode: 'ABC123' });
+  });
+
+  it('cancelar con un apellido que no es el del conductor es 404 y no cancela la orden', async () => {
+    const { service, orders } = setup({ owned: OWNED });
+    await expect(
+      service.cancel(TENANT, 'user-1', { lastName: 'Pérez', confirmationCode: 'ABC123' }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(orders.cancelOrder).not.toHaveBeenCalled();
+  });
+
+  it('el apellido se compara sin mayúsculas, tildes ni espacios de más', async () => {
+    for (const lastName of ['garcia', '  GARCÍA ', 'García']) {
+      const { service, orders } = setup({ owned: OWNED });
+      await service.cancel(TENANT, 'user-1', { lastName, confirmationCode: 'ABC123' });
+      expect(orders.cancelOrder).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('una orden sin apellido guardado se cancela como antes', async () => {
+    const { service, orders } = setup({ owned: { id: 'order-1', provider_order_id: 'ABC123' } });
+    await service.cancel(TENANT, 'user-1', { lastName: 'Pérez', confirmationCode: 'ABC123' });
+    expect(orders.cancelOrder).toHaveBeenCalledTimes(1);
   });
 
   it('consultar una reserva propia sí llega al proveedor', async () => {

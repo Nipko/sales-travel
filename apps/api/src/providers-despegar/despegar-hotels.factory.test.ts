@@ -7,9 +7,12 @@ import type {
   ResolvedProviderAccount,
 } from '../provider-credentials/provider-credentials.service.js';
 import type { HotelProviderFactory } from '../providers/hotel-provider.types.js';
-import { ProviderAccountIncompleteError } from '../providers/provider.types.js';
+import {
+  ProviderAccountIncompleteError,
+  ProviderAccountNotAllowedError,
+} from '../providers/provider.types.js';
 import { DespegarHotelProviderAdapter } from './despegar-hotel-provider.adapter.js';
-import { DespegarHotelsProviderFactory } from './despegar-hotels.factory.js';
+import { DespegarHotelsProviderFactory, logPictureReport } from './despegar-hotels.factory.js';
 
 function resolved(overrides: Partial<ResolvedProviderAccount> = {}): ResolvedProviderAccount {
   return {
@@ -28,7 +31,10 @@ function resolved(overrides: Partial<ResolvedProviderAccount> = {}): ResolvedPro
 function factoryWith(
   resolve: ProviderCredentialsService['resolve'],
 ): DespegarHotelsProviderFactory {
-  return new DespegarHotelsProviderFactory({ resolve } as unknown as ProviderCredentialsService);
+  return new DespegarHotelsProviderFactory({
+    resolve,
+    ownerTenantType: () => Promise.resolve('consolidator' as const),
+  } as unknown as ProviderCredentialsService);
 }
 
 /** Las entradas del caché: dicen si se construyó algún adapter. */
@@ -63,6 +69,19 @@ describe('DespegarHotelsProviderFactory', () => {
     updatedAt = new Date('2026-02-01T00:00:00Z');
     const b = await factory.forTenant('t1');
     expect(a).not.toBe(b);
+  });
+
+  it('dos cuentas del mismo dueño con el mismo updatedAt no comparten el adapter', async () => {
+    let id = 'acc-1';
+    const factory = factoryWith(() => Promise.resolve(resolved({ id })));
+    const a = await factory.forTenant('t1');
+    id = 'acc-2';
+    const b = await factory.forTenant('t1');
+    expect(a).not.toBe(b);
+    expect([...cacheDe(factory).keys()]).toEqual([
+      `byoc:owner-1:acc-1:${new Date('2026-01-01T00:00:00Z').getTime()}`,
+      `byoc:owner-1:acc-2:${new Date('2026-01-01T00:00:00Z').getTime()}`,
+    ]);
   });
 
   it('cae al fallback de entorno cuando el tenant no resuelve nada', async () => {
@@ -310,5 +329,87 @@ describe('DespegarHotelsProviderFactory — puerta de credenciales', () => {
     // Por tenant y cada vez: es una cuenta que ALGUIEN tiene que completar.
     expect(warn).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(warn.mock.calls)).not.toContain('no-se-loguea');
+  });
+});
+
+describe('logPictureReport', () => {
+  const logger = () => ({ log: vi.fn(), warn: vi.fn() });
+
+  it('sin fotos rotas no dice nada', () => {
+    const l = logger();
+    logPictureReport({ received: 5, checked: 5, dead: 0, unknown: 1, kept: 5 }, l);
+    expect(l.log).not.toHaveBeenCalled();
+    expect(l.warn).not.toHaveBeenCalled();
+  });
+
+  it('un hotel que se queda sin ninguna va como aviso, con la muestra', () => {
+    const l = logger();
+    logPictureReport(
+      {
+        received: 12,
+        checked: 8,
+        dead: 8,
+        unknown: 0,
+        kept: 0,
+        firstDead: 'https://cdn.example/p0',
+      },
+      l,
+    );
+    expect(l.warn).toHaveBeenCalledWith(
+      'despegar.fotos_sin_ninguna recibidas=12 probadas=8 rotas=8 dudosas=0 guardadas=0 muestra=https://cdn.example/p0',
+    );
+  });
+
+  it('algunas rotas, pero quedan fotos: sólo informativo', () => {
+    const l = logger();
+    logPictureReport(
+      {
+        received: 4,
+        checked: 4,
+        dead: 1,
+        unknown: 0,
+        kept: 3,
+        firstDead: 'https://cdn.example/p1',
+      },
+      l,
+    );
+    expect(l.log).toHaveBeenCalledTimes(1);
+    expect(l.warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('DespegarHotelsProviderFactory — sólo la cuenta del consolidador (QA-M-05)', () => {
+  function conDueño(tipo: 'agency' | 'subagency' | 'consolidator' | 'platform' | undefined) {
+    return new DespegarHotelsProviderFactory({
+      resolve: () => Promise.resolve(resolved({ inherited: tipo === 'subagency' })),
+      ownerTenantType: () => Promise.resolve(tipo === 'subagency' ? 'agency' : tipo),
+    } as unknown as ProviderCredentialsService);
+  }
+
+  it.each(['consolidator', 'platform'] as const)('cuenta de %s: opera', async (tipo) => {
+    await expect(conDueño(tipo).resolveForTenant('t1')).resolves.toMatchObject({
+      credentialSource: 'own',
+    });
+  });
+
+  it('cuenta propia de una agencia: ausente, con la acción de quitarla', async () => {
+    const err = await conDueño('agency')
+      .resolveForTenant('t1')
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ProviderAccountNotAllowedError);
+    expect((err as ProviderAccountNotAllowedError).detail).toMatch(/Quita la cuenta de Despegar/);
+  });
+
+  it('cuenta heredada de otra agencia: ausente, con la acción para quien la cargó', async () => {
+    const err = await conDueño('subagency')
+      .resolveForTenant('t1')
+      .catch((e: unknown) => e);
+    expect((err as ProviderAccountNotAllowedError).detail).toMatch(/Pídele a quien la cargó/);
+  });
+
+  it('dueño desconocido: falla cerrada', async () => {
+    await expect(conDueño(undefined).resolveForTenant('t1')).rejects.toBeInstanceOf(
+      ProviderAccountNotAllowedError,
+    );
   });
 });

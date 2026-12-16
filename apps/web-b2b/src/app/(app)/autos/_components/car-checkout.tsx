@@ -12,11 +12,13 @@ import {
   PauseCircle,
   RefreshCw,
   ShieldCheck,
+  Ticket,
   TimerOff,
   TriangleAlert,
   UserRound,
   type LucideIcon,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Card } from '../../../../components/ui/card';
 import { Field, TextInput } from '../../../../components/ui/field';
@@ -27,7 +29,9 @@ import {
   MAX_DRIVER_AGE,
   MIN_DRIVER_AGE,
   canHold,
+  carFundingNotice,
   checkDriver,
+  checkoutAction,
   countdownLabel,
   holdDeadlineLabel,
   priceBreakdown,
@@ -39,6 +43,11 @@ import {
   type DriverField,
   type PriceChange,
 } from './car-checkout-model';
+import {
+  PORTFOLIOS_HREF,
+  PORTFOLIOS_LINK_LABEL,
+  type FundingNoticeView,
+} from '../../hoteles/checkout/_components/funding-view';
 import { CarPhoto, CompanyLogo } from './car-photo';
 import {
   PAYMENT_LABELS,
@@ -106,6 +115,8 @@ export function CarCheckout({
   previousSale,
   booking,
   renewing,
+  blocked = false,
+  onManage,
   error,
   onBack,
   onRenew,
@@ -123,6 +134,9 @@ export function CarCheckout({
   previousSale?: Money | undefined;
   booking: boolean;
   renewing: boolean;
+  /** La confirmación quedó en duda: no se confirma ni se renueva, sólo se revisa. */
+  blocked?: boolean;
+  onManage?: () => void;
   error?: string | undefined;
   onBack: () => void;
   onRenew: () => void;
@@ -376,6 +390,8 @@ export function CarCheckout({
             expired={expired}
             booking={booking}
             renewing={renewing}
+            blocked={blocked}
+            {...(onManage ? { onManage } : {})}
             onHold={onHold && holdAllowed}
             error={error}
             priceChange={priceChange}
@@ -507,9 +523,11 @@ function CheckoutSummary({
   selection,
   rateDetail,
   title,
-  expired,
+  expired: sessionExpired,
   booking,
   renewing,
+  blocked,
+  onManage,
   onHold,
   error,
   priceChange,
@@ -525,6 +543,8 @@ function CheckoutSummary({
   expired: boolean;
   booking: boolean;
   renewing: boolean;
+  blocked: boolean;
+  onManage?: () => void;
   onHold: boolean;
   error?: string | undefined;
   priceChange: PriceChange | null;
@@ -539,6 +559,11 @@ function CheckoutSummary({
   const price = priceBreakdown(selection, rateDetail, paymentType);
   const days = rentalDays(values);
   const dropoffPlace = placeLabel(criteria.dropoff ?? criteria.pickup);
+  // CAMP-30: si la cartera no cubre la tarifa, se avisa y no se confirma (la reserva se rechazaría).
+  const funding = carFundingNotice(selection);
+  const action = checkoutAction({ blocked, expired: sessionExpired });
+  // En duda no se habla de la tarifa: no hay nada que renovar ni que aceptar.
+  const expired = action === 'renew';
 
   return (
     <Card className="overflow-hidden">
@@ -650,7 +675,7 @@ function CheckoutSummary({
 
         {/* Siempre montada: una región viva que aparece ya con texto no la anuncian todos. */}
         <div aria-live="polite" aria-atomic="true" className="space-y-3">
-          {priceChange && !expired ? (
+          {priceChange && action === 'confirm' ? (
             <PriceChangeNotice
               change={priceChange}
               mustAccept={mustAccept}
@@ -671,6 +696,7 @@ function CheckoutSummary({
               </p>
             </div>
           ) : null}
+          {funding && action === 'confirm' ? <FundingNotice notice={funding} /> : null}
           {error ? (
             <p
               role="alert"
@@ -682,7 +708,26 @@ function CheckoutSummary({
           ) : null}
         </div>
 
-        {expired ? (
+        {action === 'blocked' ? (
+          <div className="flex flex-col gap-2">
+            {onManage ? (
+              <button
+                type="button"
+                onClick={onManage}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:ring-offset-2"
+              >
+                <Ticket aria-hidden="true" className="size-4" />
+                Gestionar reserva
+              </button>
+            ) : null}
+            <Link
+              href="/reservas"
+              className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-4 text-sm font-medium text-[var(--color-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-surface-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40"
+            >
+              Ir a Reservas
+            </Link>
+          </div>
+        ) : expired ? (
           <button
             type="button"
             onClick={onRenew}
@@ -696,7 +741,7 @@ function CheckoutSummary({
           <button
             type="button"
             onClick={onConfirm}
-            disabled={booking || renewing || mustAccept}
+            disabled={booking || renewing || mustAccept || funding !== undefined}
             className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[var(--color-primary)] px-4 text-sm font-medium text-[var(--color-primary-fg)] shadow-[var(--shadow-xs)] transition-colors hover:bg-[var(--color-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {booking ? (
@@ -713,6 +758,35 @@ function CheckoutSummary({
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * La cartera de la agencia (o la de su red) no cubre esta tarifa en su moneda: la reserva se
+ * rechazaría, así que se dice antes del botón y con a dónde ir. Los motivos de la red no llevan el
+ * enlace: los resuelve quien financia.
+ */
+function FundingNotice({ notice }: { notice: FundingNoticeView }) {
+  return (
+    <div className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/5 px-3 py-2.5 text-xs text-[var(--color-fg)]">
+      <p className="flex items-start gap-1.5">
+        <TriangleAlert
+          aria-hidden="true"
+          className="mt-px size-3.5 shrink-0 text-[var(--color-warning)]"
+        />
+        <span>
+          <strong className="font-semibold">{notice.title}</strong> {notice.detail}
+        </span>
+      </p>
+      {notice.action === 'portfolios' ? (
+        <Link
+          href={PORTFOLIOS_HREF}
+          className="mt-1.5 inline-block pl-5 font-medium text-[var(--color-primary)] underline-offset-2 hover:underline"
+        >
+          {PORTFOLIOS_LINK_LABEL}
+        </Link>
+      ) : null}
+    </div>
   );
 }
 

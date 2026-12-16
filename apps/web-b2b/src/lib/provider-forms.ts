@@ -126,6 +126,102 @@ export interface ProviderForm {
   readonly fallsBackToPlatformCredentials: boolean;
 }
 
+/**
+ * Travelport TripServices (docs/travelport/01 §3). OAuth password grant con los cuatro datos que
+ * entrega Travelport al aprovisionar; la oficina es el PCC (con su GDS) o el access group.
+ * BYOC puro: sin cuenta resoluble, Travelport no aparece en las búsquedas.
+ */
+const TRAVELPORT: ProviderForm = {
+  label: 'Travelport',
+  note: 'Usuario, contraseña, client ID y client secret llegan en la carta de bienvenida de Travelport (o en el correo de la cuenta de prueba). La oficina se identifica con el PCC o con el access group.',
+  credentials: [
+    {
+      key: 'username',
+      label: 'Usuario',
+      required: true,
+      requiredMessage: 'Sin usuario no se puede pedir el token de Travelport.',
+    },
+    {
+      key: 'password',
+      label: 'Contraseña',
+      secret: true,
+      verbatim: true,
+      required: true,
+      requiredMessage: 'Sin contraseña la cuenta nunca autentica.',
+    },
+    {
+      key: 'clientId',
+      label: 'Client ID',
+      required: true,
+      requiredMessage: 'Travelport exige el client ID en cada pedido de token.',
+    },
+    {
+      key: 'clientSecret',
+      label: 'Client secret',
+      secret: true,
+      verbatim: true,
+      required: true,
+      requiredMessage: 'Sin client secret no hay token.',
+    },
+  ],
+  config: [
+    {
+      key: 'environment',
+      label: 'Entorno',
+      options: [
+        { value: 'pp', label: 'Preproducción (pruebas)' },
+        { value: 'prod', label: 'Producción' },
+      ],
+      defaultValue: 'pp',
+      help: 'Preproducción no emite ni factura: sus reservas se marcan como de prueba.',
+    },
+    { key: 'pcc', label: 'PCC', minLength: 3, maxLength: 4, placeholder: '79JP' },
+    {
+      key: 'gds',
+      label: 'Sistema',
+      options: [
+        { value: '1G', label: 'Galileo (1G)' },
+        { value: '1P', label: 'Worldspan (1P)' },
+        { value: '1V', label: 'Apollo (1V)' },
+      ],
+      defaultValue: '1G',
+    },
+    {
+      key: 'accessGroup',
+      label: 'Access group',
+      help: 'Opcional. Si se carga, Travelport lo usa en lugar del PCC.',
+    },
+    {
+      key: 'contentSources',
+      label: 'Contenido',
+      options: [
+        { value: 'GDS', label: 'Sólo GDS (ATPCO)' },
+        { value: 'GDS,NDC', label: 'GDS + NDC (requiere provisión NDC)' },
+      ],
+      defaultValue: 'GDS',
+    },
+    {
+      key: 'ticketingFormOfPayment',
+      label: 'Forma de pago de emisión',
+      options: [
+        { value: 'CASH', label: 'Efectivo (BSP)' },
+        { value: 'INVOICE', label: 'Factura (sólo GDS)' },
+      ],
+      defaultValue: 'CASH',
+    },
+  ],
+  initialStatus: 'sandbox',
+  draftIssues: (payload) => {
+    const issues: Record<string, string> = {};
+    if (!payload.config['pcc'] && !payload.config['accessGroup']) {
+      issues['pcc'] =
+        'Carga el PCC o el access group: Travelport exige uno de los dos en cada llamada.';
+    }
+    return issues;
+  },
+  fallsBackToPlatformCredentials: false,
+};
+
 const LATAM_NDC: ProviderForm = {
   label: 'LATAM NDC',
   credentials: [
@@ -238,7 +334,7 @@ const SABRE: ProviderForm = {
       required: true,
       requiredMessage:
         'La contraseña es obligatoria: sin ella no se puede pedir el token, y no se puede guardar a medias.',
-      help: 'Se cifra al guardar y no se muestra de vuelta. Para rotarla hay que volver a cargar la cuenta completa.',
+      help: 'Se cifra al guardar y no se muestra de vuelta. Para rotarla, edita la cuenta y escribe sólo la nueva.',
     },
     {
       key: 'homePcc',
@@ -565,7 +661,7 @@ function tboDraftWarnings(payload: ProviderAccountPayload): readonly Notice[] {
  */
 const TBO_HOTELS: ProviderForm = {
   label: 'TBO Holidays',
-  note: 'TBO autentica cada llamada con el usuario y la contraseña de API que te entrega TBO. La cuenta se carga una sola vez en el consolidador y la heredan las agencias de su red. Nace en Sandbox: se guarda cifrada pero no habilita TBO en ninguna búsqueda. Cuando la credencial esté verificada, promuévela: abre Editar, carga de nuevo usuario y contraseña y guárdala con estado Activo. Activo es necesario pero no alcanza: mientras no se conozca el costo por búsqueda, la plataforma además enciende TBO agencia por agencia, y sin ese permiso TBO no aparece aunque la cuenta esté activa. Al pasar de test a producción reemplaza esta misma cuenta, con la misma etiqueta, en vez de crear otra.',
+  note: 'TBO autentica cada llamada con el usuario y la contraseña de API que te entrega TBO. La cuenta se carga una sola vez en el consolidador y la heredan las agencias de su red. Nace en Sandbox: se guarda cifrada pero no habilita TBO en ninguna búsqueda. Cuando la credencial esté verificada, promuévela: abre Editar y guárdala con estado Activo (usuario y contraseña se conservan). Activo es necesario pero no alcanza: mientras no se conozca el costo por búsqueda, la plataforma además enciende TBO agencia por agencia, y sin ese permiso TBO no aparece aunque la cuenta esté activa. Al pasar de test a producción reemplaza esta misma cuenta, con la misma etiqueta, en vez de crear otra.',
   credentials: [
     {
       key: 'username',
@@ -582,7 +678,7 @@ const TBO_HOTELS: ProviderForm = {
       required: true,
       verbatim: true,
       requiredMessage: 'La contraseña es obligatoria: sin ella TBO rechaza cada llamada.',
-      help: 'Se guarda cifrada tal cual la escribes, espacios incluidos, y no se muestra de vuelta. Para rotarla hay que volver a cargar la cuenta completa.',
+      help: 'Se guarda cifrada tal cual la escribes, espacios incluidos, y no se muestra de vuelta. Para rotarla, edita la cuenta y escribe sólo la nueva.',
     },
   ],
   config: [
@@ -733,6 +829,7 @@ export const PROVIDERS: Readonly<Record<string, ProviderForm>> = {
   'latam-ndc': LATAM_NDC,
   'agent-cars': AGENT_CARS,
   sabre: SABRE,
+  travelport: TRAVELPORT,
   'tbo-hotels': TBO_HOTELS,
   'despegar-hotels': DESPEGAR_HOTELS,
 };
@@ -860,24 +957,33 @@ export function validateProviderDraft(
   options: { readonly editing?: boolean } = {},
 ): DraftValidation {
   const fieldErrors: Record<string, string> = {};
-  // Al editar, credenciales vacías = conservar las guardadas: sólo se valida la configuración, y el
-  // API valida la cuenta entera con las guardadas.
-  const keep = keepsStoredCredentials(form, draft, options.editing === true);
-  const sections: readonly ProviderSection[] = keep ? ['config'] : ['credentials', 'config'];
+  // Al editar, una credencial vacía = conservar la guardada: sólo se valida lo que se tecleó, y el
+  // API valida la cuenta entera con las guardadas más lo nuevo.
+  const editing = options.editing === true;
+  const typed = editing ? typedCredentials(form, draft) : null;
 
-  for (const section of sections) {
-    for (const field of providerFields(form, section)) {
-      const issue = fieldIssue(field, effectiveValue(field, draft[section][field.key]));
-      if (issue !== null) fieldErrors[fieldKey(section, field.key)] = issue;
-    }
+  for (const field of form.credentials) {
+    if (typed !== null && typed[field.key] === undefined) continue;
+    const value = typed?.[field.key] ?? effectiveValue(field, draft.credentials[field.key]);
+    const issue = fieldIssue(field, value);
+    if (issue !== null) fieldErrors[fieldKey('credentials', field.key)] = issue;
+  }
+  for (const field of form.config) {
+    const issue = fieldIssue(field, effectiveValue(field, draft.config[field.key]));
+    if (issue !== null) fieldErrors[fieldKey('config', field.key)] = issue;
   }
 
   // Las reglas entre campos van después y no pisan: el problema propio del campo es más concreto.
-  // Con las credenciales conservadas las reglas no las ven: las aplica el API.
-  const crossField = keep
-    ? {}
-    : (form.draftIssues?.(buildProviderAccountPayload(form, draft)) ?? {});
+  // Al editar, una regla sobre una credencial que no se tecleó no se puede juzgar desde aquí —la
+  // guardada no se ve—: la aplica el API sobre la cuenta combinada.
+  const payload = buildProviderAccountPayload(form, draft);
+  const crossField =
+    form.draftIssues?.(typed === null ? payload : { credentials: typed, config: payload.config }) ??
+    {};
   for (const [key, message] of Object.entries(crossField)) {
+    if (typed !== null && key.startsWith('credentials.')) {
+      if (typed[key.slice('credentials.'.length)] === undefined) continue;
+    }
     fieldErrors[key] ??= message;
   }
 
@@ -889,7 +995,7 @@ export function validateProviderDraft(
     // estado y no tocar nada más— sale de viaje y vuelve como un 400 crudo del API. Se mira el
     // PAYLOAD y no el borrador porque es literalmente lo que se manda: un campo con sólo espacios
     // pasa el borrador y llega al API como cuerpo vacío igual.
-    if (!keep && Object.keys(buildProviderAccountPayload(form, draft).credentials).length === 0) {
+    if (!editing && Object.keys(payload.credentials).length === 0) {
       return {
         ok: false,
         fieldErrors: {},
@@ -909,15 +1015,41 @@ export function validateProviderDraft(
 }
 
 /**
- * ¿Se guarda conservando las credenciales que ya tiene la cuenta? Sólo al editar y con TODAS las
- * credenciales vacías: con una sola tecleada se cargan completas, como al conectar.
+ * Las credenciales que el operador tecleó, SIN defaults: al editar, un campo sin tocar no es «el
+ * valor por defecto», es «el que ya está guardado». Mandar el default pisaría el guardado (la
+ * condición fiscal de Despegar, por ejemplo) con un valor que nadie eligió.
  */
-export function keepsStoredCredentials(
+export function typedCredentials(form: ProviderForm, draft: DraftSections): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const field of form.credentials) {
+    const raw = draft.credentials[field.key] ?? '';
+    if (raw.trim().length === 0) continue;
+    out[field.key] = field.verbatim === true ? raw : raw.trim();
+  }
+  return out;
+}
+
+/** La parte del cuerpo del `POST` que lleva las credenciales. */
+export type CredentialsForSave =
+  /** Alta: la cuenta entera. */
+  | { readonly credentials: Record<string, string> }
+  /** Edición: se conservan las guardadas y, si viene `credentials`, esos campos las reemplazan. */
+  | { readonly keepCredentials: true; readonly credentials?: Record<string, string> };
+
+/**
+ * Qué credenciales se mandan al guardar. Al editar se conservan las guardadas y sólo viajan los
+ * campos tecleados: cambiar los datos de facturación no obliga a volver a pegar la API key.
+ */
+export function credentialsForSave(
   form: ProviderForm,
   draft: DraftSections,
   editing: boolean,
-): boolean {
-  return editing && Object.keys(buildProviderAccountPayload(form, draft).credentials).length === 0;
+): CredentialsForSave {
+  if (!editing) return { credentials: buildProviderAccountPayload(form, draft).credentials };
+  const changed = typedCredentials(form, draft);
+  return Object.keys(changed).length === 0
+    ? { keepCredentials: true }
+    : { keepCredentials: true, credentials: changed };
 }
 
 /**
@@ -1012,7 +1144,7 @@ export function statusNotice(status: ProviderAccountStatus): Notice {
         title: 'Sandbox NO habilita el proveedor',
         // Dice qué le pasa a ESTA cuenta, no qué le pasa al proveedor: la agencia puede seguir
         // resolviendo por otra cuenta propia activa o por la de un ancestro heredable.
-        body: 'La credencial se guarda cifrada, pero la resolución la ignora: esta cuenta no va a habilitar nada y no vas a ver ningún error explicando por qué. Para promoverla, vuelve a esta pantalla, carga los mismos datos y guarda con estado Activo.',
+        body: 'La credencial se guarda cifrada, pero la resolución la ignora: esta cuenta no va a habilitar nada y no vas a ver ningún error explicando por qué. Para promoverla, edítala y guárdala con estado Activo: las credenciales guardadas se conservan.',
       };
     case 'disabled':
       return {
@@ -1297,7 +1429,7 @@ function editMessage(
     tone: 'warn',
     title: `Reescribe la cuenta «${names.originalLabel}» entera`,
     body:
-      'Guardar reemplaza esa cuenta por lo que haya en este formulario. Las credenciales guardadas no se pueden precargar —van cifradas y el API no las devuelve—, así que hay que volver a cargarlas completas aunque sólo quieras cambiar el estado, la herencia o la configuración.' +
+      'Guardar reemplaza el estado, la herencia y la configuración de esa cuenta por lo que haya en este formulario. Las credenciales guardadas no se muestran —van cifradas y el API no las devuelve—: los campos que dejes vacíos se conservan y sólo se reemplazan los que cargues. Si cambias el entorno o la URL, las guardadas no viajan al destino nuevo: carga las credenciales completas.' +
       (names.dropped.length > 0
         ? ` Y la cuenta guardada tiene configuración que este formulario no reenvía (${listar(names.dropped)}): al guardar se pierde.`
         : ''),

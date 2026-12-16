@@ -15,6 +15,7 @@ const TYPE_LABELS: Readonly<Record<string, string>> = {
   'hcn-ticket': 'Tarea de operaciones: conseguir el número de confirmación del hotel',
   reconcile: 'Conciliación con el proveedor',
   issue: 'Emisión',
+  'payment-link': 'Enlace de pago',
   'add-services': 'Servicios adicionales',
   'remove-services': 'Quitar servicios adicionales',
   modify: 'Datos de pasajeros',

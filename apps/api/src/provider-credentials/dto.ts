@@ -27,8 +27,10 @@ export const UpsertProviderAccountSchema = z
     label: z.string().trim().min(1).max(60).optional(),
     credentials: z.record(z.unknown()).optional(),
     /**
-     * Editar sin volver a cargar los secretos: la cuenta conserva las credenciales guardadas y sólo
-     * cambia lo demás. El servicio valida la cuenta con las guardadas, que este borde no ve.
+     * Editar sin volver a cargar los secretos: la cuenta conserva las credenciales guardadas. Si
+     * además llega `credentials`, esos campos reemplazan a los guardados y el resto se conserva
+     * (cambiar la facturación de Despegar sin volver a pegar la API key). El servicio valida la
+     * cuenta combinada, que este borde no ve.
      */
     keepCredentials: z.boolean().optional(),
     config: z.record(z.unknown()).optional(),
@@ -38,16 +40,7 @@ export const UpsertProviderAccountSchema = z
   .superRefine((input, ctx) => {
     const credentials = input.credentials ?? {};
     const sent = Object.keys(credentials).length > 0;
-    if (input.keepCredentials === true) {
-      if (sent) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['credentials'],
-          message: 'Con keepCredentials no se mandan credenciales: se conservan las guardadas.',
-        });
-      }
-      return;
-    }
+    if (input.keepCredentials === true) return;
     if (!sent) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

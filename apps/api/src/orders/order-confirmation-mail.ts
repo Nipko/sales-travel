@@ -55,7 +55,7 @@ export function flightOrderConfirmationMail(
     pnr: order.provider_order_id,
     searchCriteria: order.search_criteria,
     passengers: order.passengers,
-    totalAmount: order.total_amount,
+    totalAmount: Number(order.total_amount),
     currency: order.currency,
     brand,
     ticketed: order.status === 'ticketed',

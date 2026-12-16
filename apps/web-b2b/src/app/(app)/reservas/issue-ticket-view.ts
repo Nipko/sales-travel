@@ -21,6 +21,7 @@ export const ISSUE_MESSAGES = {
   issued: 'Tiquete emitido.',
   unverified:
     'La aerolínea no confirmó la emisión. Revisamos la reserva automáticamente; no vuelvas a emitir.',
+  partial: 'Emisión parcial: algunos pasajeros ya tienen tiquete; lo revisa soporte.',
   stillRunning:
     'La emisión sigue en curso. Revisa el historial de la reserva en unos minutos; no la vuelvas a pedir.',
   failedFallback: 'No se pudo emitir.',
@@ -81,6 +82,17 @@ export function issueRequestBody(order: Pick<IssuableOrder, 'totalAmount' | 'cur
   return { expectedTotalMinor: orderTotalMinor(order), currency: order.currency };
 }
 
+/**
+ * La operación tal como la manda el API: en una emisión, `partialIssue: true` cuando unos pasajeros
+ * ya tienen tiquete y otros no. `OrderOperationView` es compartido con la cancelación y no lo lleva.
+ */
+type IssueOperationView = OrderOperationView & { readonly partialIssue?: unknown };
+
+/** Una emisión en duda que se sabe parcial no es «la aerolínea no confirmó»: algo sí salió. */
+function reconciliationMessage(operation: IssueOperationView, fallback: string): string {
+  return operation.partialIssue === true ? ISSUE_MESSAGES.partial : fallback;
+}
+
 /** La emisión más reciente del historial (el API lo devuelve del más nuevo al más viejo). */
 function latestIssue(operations: readonly OrderOperationView[]): OrderOperationView | undefined {
   return operations.find((operation) => operation.type === 'issue');
@@ -95,7 +107,9 @@ export function issueBlock(operations: readonly OrderOperationView[]): string | 
   if (latest === undefined) return null;
   if (latest.status === 'pending') return ISSUE_MESSAGES.pendingBlock;
   if (latest.status === 'success') return ISSUE_MESSAGES.issuedBlock;
-  if (latest.reconciliationRequired) return ISSUE_MESSAGES.unverifiedBlock;
+  if (latest.reconciliationRequired) {
+    return reconciliationMessage(latest, ISSUE_MESSAGES.unverifiedBlock);
+  }
   return null;
 }
 
@@ -121,7 +135,10 @@ export function issueOutcomeOf(
   if (operation === undefined || operation.status === 'pending') return { kind: 'pending' };
   if (operation.status === 'success') return { kind: 'issued', message: ISSUE_MESSAGES.issued };
   if (operation.reconciliationRequired) {
-    return { kind: 'unverified', message: ISSUE_MESSAGES.unverified };
+    return {
+      kind: 'unverified',
+      message: reconciliationMessage(operation, ISSUE_MESSAGES.unverified),
+    };
   }
   return { kind: 'failed', message: failureMessage(operation.last_error) };
 }

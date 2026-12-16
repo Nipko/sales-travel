@@ -437,7 +437,11 @@ export default function ActividadesPage() {
         >
           <p className="flex items-center gap-2 text-base font-semibold">
             <CheckCircle2 aria-hidden="true" className="size-5 text-[var(--color-success)]" />
-            {booked.result.status === 'SUCCESS' ? 'Reserva confirmada' : 'Reserva en proceso'}
+            {booked.result.status === 'SUCCESS'
+              ? 'Reserva confirmada'
+              : booked.result.status === 'UNKNOWN'
+                ? 'Reserva por verificar con HotelDO'
+                : 'Reserva en proceso'}
           </p>
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <div>

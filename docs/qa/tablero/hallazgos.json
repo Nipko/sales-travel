@@ -1,0 +1,2792 @@
+[
+ {
+  "id": "QA-H-01",
+  "gravedad": "Media",
+  "que": ":id sin validar como UUID → Postgres 22P02 → 500 en ~10 rutas",
+  "donde": "orders, quotations, customers, crm, packages, pricing, hotels, tenants",
+  "casos": "TRV-08",
+  "estado": "en_vps",
+  "nota": "16 rutas daban 500 con un id mal formado; ahora 400 INVALID_ID. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-02",
+  "gravedad": "Media",
+  "que": "helmet() con valores por defecto: sin CSP ni HSTS propios, contra lo que pide CLAUDE.md",
+  "donde": "apps/api/src/main.ts",
+  "casos": "TRV-14",
+  "estado": "en_vps",
+  "nota": "Helmet configurado en la API (CSP, DENY, Referrer, HSTS preload) y Cache-Control no-store global. En el VPS Caddy ya ponía HSTS, DENY y Referrer: el riesgo real era menor. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-03",
+  "gravedad": "Alta",
+  "que": "POST /api/admin/tenants y /move se saltan el chequeo de origen y la reconstrucción del cuerpo del BFF",
+  "donde": "apps/web-b2b/src/app/api/admin/tenants/**",
+  "casos": "TRV-15",
+  "estado": "en_vps",
+  "nota": "Era más grande que 2 rutas: ninguna de las 85 acciones del panel validaba el origen salvo unas pocas. Ahora lo hace el middleware para todo /api/* (403 CROSS_ORIGIN). Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-04",
+  "gravedad": "Baja",
+  "que": "Contraseña >128 en /restablecer dice «enlace usado o venció»",
+  "donde": "restablecer/actions.ts",
+  "casos": "ACC-24",
+  "estado": "en_vps",
+  "nota": "/restablecer valida el tope de 128 en el formulario y en la acción: ya no sale «enlace usado o venció». En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-05",
+  "gravedad": "Baja",
+  "que": "/verificar muestra el error de la API en inglés",
+  "donde": "verificar/verify-client.tsx",
+  "casos": "ACC-25",
+  "estado": "en_vps",
+  "nota": "/verificar: la API responde 401 EMAIL_VERIFICATION_EXPIRED en español. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-06",
+  "gravedad": "Baja",
+  "que": "/configuracion sin guarda de rol; al guardar, error genérico que pierde el motivo",
+  "donde": "configuracion/page.tsx",
+  "casos": "AGE-03",
+  "estado": "en_vps",
+  "nota": "/configuracion muestra «sin acceso» a quien no administra y, al guardar, el motivo del servidor. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-07",
+  "gravedad": "Media",
+  "que": "Teléfono de soporte no E.164 se guarda (el servidor sólo pide 4–40) y después bloquea reservar hoteles",
+  "donde": "support-contact-card.tsx, branding.schemas.ts",
+  "casos": "AGE-05",
+  "estado": "en_vps",
+  "nota": "La API rechaza el teléfono de soporte que la reserva de hotel no puede usar (con + y código de país); la pista del panel lo dice. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-08",
+  "gravedad": "Baja",
+  "que": "Campo «Dominio personalizado (CNAME)» no guarda nada",
+  "donde": "configuracion/page.tsx",
+  "casos": "AGE-07",
+  "estado": "en_vps",
+  "nota": "El campo de dominio propio, que no guardaba nada, se reemplaza por un aviso: la API todavía no administra dominios. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-09",
+  "gravedad": "Baja",
+  "que": "/red sin guarda de página",
+  "donde": "red/page.tsx",
+  "casos": "RED-07",
+  "estado": "en_vps",
+  "nota": "/red muestra «sin acceso» a quien no administra. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-10",
+  "gravedad": "Media",
+  "que": "POST /pricing/rules y /pricing/waterfall sin Zod: ruleType malo → 403, negativo se trunca, vertical libre",
+  "donde": "pricing/pricing.controller.ts",
+  "casos": "RED-09",
+  "estado": "en_vps",
+  "nota": "Zod en las 4 rutas de pricing; además, un tenantId mal formado daba 500. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-11",
+  "gravedad": "Media",
+  "que": "Borrar regla de pricing sin confirmación ni manejo de error; el simulador se traga los errores",
+  "donde": "red/page.tsx (PricingModal)",
+  "casos": "RED-10, RED-11",
+  "estado": "en_vps",
+  "nota": "Borrar una regla de pricing pide confirmar y muestra el error; el simulador muestra el suyo. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-12",
+  "gravedad": "Media",
+  "que": "La API no limita el total de pasajeros a 9 (sólo cada tipo)",
+  "donde": "packages/canonical/src/pax.ts",
+  "casos": "VUE-06",
+  "estado": "en_vps",
+  "nota": "Tope de 9 pasajeros en total en PaxCountSchema (búsqueda y orden). Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-13",
+  "gravedad": "Alta",
+  "que": "Pasajero de vuelo: sin reglas de caracteres/largo, sin edad vs tipo, pasaporte vencido aceptado, país sin ISO; en el servidor los pasajeros son JSON libre hasta el ACL",
+  "donde": "passenger-form.tsx, orders/dto.ts",
+  "casos": "CHK-09",
+  "estado": "en_vps",
+  "nota": "El servidor valida cada pasajero (nombre, fecha, género, país ISO, documento, vencimiento) y la edad contra el tipo el día del viaje. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-14",
+  "gravedad": "Media",
+  "que": "Un 501 al crear se muestra como «Creación incierta» aunque no se envió nada",
+  "donde": "create-order-reconciliation.ts:125",
+  "casos": "CHK-16",
+  "estado": "en_vps",
+  "nota": "Un 501 al crear es un rechazo cierto con su mensaje, no «Creación incierta». En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-15",
+  "gravedad": "Media",
+  "que": "/reservas y cotizaciones guardadas sin paginación: tope de 100",
+  "donde": "orders.service.ts, quotations.service.ts",
+  "casos": "POS-02",
+  "estado": "en_vps",
+  "nota": "limit 1–1000 + hasMore en /orders y /quotations; «Ver más» en Reservas y Cotizaciones guardadas. Desplegado en el VPS el 2026-11-27 (65d0ac7e).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-16",
+  "gravedad": "Baja",
+  "que": "Repricing (LATAM) sólo en la lista de reservas, no en el detalle",
+  "donde": "reservas/page.tsx",
+  "casos": "POS-17",
+  "estado": "en_vps",
+  "nota": "Repricing también en el detalle de la reserva. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-17",
+  "gravedad": "Baja",
+  "que": "SABRE_OPERATIONS=refund se acepta pero no hace nada",
+  "donde": "sabre.factory.ts:214",
+  "casos": "SAB-02",
+  "estado": "en_vps",
+  "nota": "`refund` en SABRE_OPERATIONS: el arranque avisa que no enciende nada. Probado en sabre.factory.test.ts. Desplegado en el VPS el 2026-11-27 (aa43cdd0).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-18",
+  "gravedad": "Baja",
+  "que": "Sin pestaña «Canceladas» en cotizaciones guardadas",
+  "donde": "cotizaciones/guardadas/page.tsx",
+  "casos": "COT-02",
+  "estado": "en_vps",
+  "nota": "Pestaña «Canceladas» en Cotizaciones guardadas. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-19",
+  "gravedad": "Media",
+  "que": "Clientes: nacimiento, género y nacionalidad fijos y ocultos; editar y borrar sin UI",
+  "donde": "clientes/ClientesClient.tsx",
+  "casos": "CLI-02, CLI-03",
+  "estado": "en_vps",
+  "nota": "Clientes: nacimiento, género y nacionalidad visibles y sin relleno; Editar en la ficha y Eliminar para quien administra. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-20",
+  "gravedad": "Media",
+  "que": "Valor estimado de la oportunidad sin pasar a unidades menores",
+  "donde": "clientes/ClientesClient.tsx",
+  "casos": "CLI-06",
+  "estado": "en_vps",
+  "nota": "El valor estimado de la oportunidad se manda en centavos. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-21",
+  "gravedad": "Baja",
+  "que": "Inicio etiqueta consolidator_admin y agency_admin como «Vendedor / Agente»",
+  "donde": "(app)/page.tsx:309",
+  "casos": "INI-04",
+  "estado": "en_vps",
+  "nota": "Inicio usa los mismos nombres de rol que Equipo. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-22",
+  "gravedad": "Baja",
+  "que": "/admin/plataforma mira a la persona y /admin/tenants al nodo activo",
+  "donde": "layouts de admin/plataforma y admin/tenants",
+  "casos": "SUP-02",
+  "estado": "en_vps",
+  "nota": "/admin/tenants mira a la persona superadmin, como /admin/plataforma. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-23",
+  "gravedad": "Baja",
+  "que": "Anuncio vencido editable en la UI, rechazado por la API",
+  "donde": "announcements-panel.tsx",
+  "casos": "SUP-06",
+  "estado": "en_vps",
+  "nota": "Un anuncio vencido ya no ofrece Editar (sí Archivar). En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-24",
+  "gravedad": "Media",
+  "que": "«Tu cambio quedó como solicitud» (409) se muestra como error salvo en Superadmins",
+  "donde": "Proveedores, Gobierno, Agencias, Usuarios",
+  "casos": "SUP-19",
+  "estado": "en_vps",
+  "nota": "El 409 de solicitud pendiente se avisa como información en Proveedores, Gobierno, Agencias y Usuarios. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-25",
+  "gravedad": "Alta",
+  "que": "El superadmin supervisado asigna perfil de gobierno y puestos al crear un nodo sin pasar por la puerta",
+  "donde": "POST /admin/tenants",
+  "casos": "SUP-20",
+  "estado": "en_vps",
+  "nota": "El supervisado ahora recibe 403 SUPERVISED_GOVERNANCE_NEEDS_APPROVAL si manda perfil de gobierno al crear un nodo; lo asigna después desde Gobierno, que pasa por la puerta. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-26"
+ },
+ {
+  "id": "QA-H-26",
+  "gravedad": "Baja",
+  "que": "Nota de decisión: BFF 3–500, API 1–500",
+  "donde": "platform-admins.ts (BFF)",
+  "casos": "SUP-21",
+  "estado": "en_vps",
+  "nota": "Nota de decisión 3–500 en API y panel, mensaje completo. Desplegado en el VPS el 2026-11-27 (aa43cdd0).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-27",
+  "gravedad": "Baja",
+  "que": "Dar acceso supervisado a correo inexistente falla recién al aprobar",
+  "donde": "supervision.service.ts",
+  "casos": "SUP-22",
+  "estado": "en_vps",
+  "nota": "assertGrantable antes de la puerta de supervisión: el correo inexistente falla al pedir, no al aprobar. Desplegado en el VPS el 2026-11-27 (aa43cdd0).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-28",
+  "gravedad": "Baja",
+  "que": "«Tarifas en otra moneda» cambia sin confirmación",
+  "donde": "foreign-currency-fares-card.tsx",
+  "casos": "SUP-24",
+  "estado": "en_vps",
+  "nota": "«Tarifas en otra moneda» pide confirmar antes de encender o apagar. En el VPS el 2026-11-27 (4342cf92).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-29",
+  "gravedad": "Alta",
+  "que": "Neto de autos llega del cliente (ya en doc 21 §5.2)",
+  "donde": "cars/*",
+  "casos": "AUT-05",
+  "estado": "en_vps",
+  "nota": "La API guarda el neto de cada selección (CarSelectionStore, por nodo y uniqid, 15 min) y el Book reserva con ese: un neto distinto en el cuerpo es 409 CAR_PRICE_MISMATCH, sin selección 409 CAR_SELECTION_EXPIRED, otro auto 409 CAR_SELECTION_MISMATCH. Probado con dobles (cars-book-net-price.test.ts); por HTTP sigue bloqueado hasta que AgentCars registre la IP de la Mac. Desplegado en el VPS el 2026-11-27 (0bc7b228).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-30",
+  "gravedad": "Alta",
+  "que": "Reservas de hotel Despegar: :id es el id del proveedor y va directo al ACL sin chequear que la reserva sea de la agencia; un id inexistente sale como 502 en vez de 404",
+  "donde": "hotels/despegar-hotel-reservations.service.ts",
+  "casos": "TRV-08, TRV-06",
+  "estado": "en_vps",
+  "nota": "Las rutas `/hotels/reservations/:id/*` sólo atienden una reserva de una orden del tenant o hecha por él con el Book directo, que ahora la anota (`despegar_direct_reservations`, 0103, RLS forzada). Cualquier otra → 404 sin llegar a Despegar.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-H-31",
+  "gravedad": "Alta",
+  "que": "CRM: una oportunidad, interacción o tarea acepta el cliente, la oportunidad o el vendedor de OTRA agencia (las FK no miran el tenant)",
+  "donde": "crm/*.service.ts",
+  "casos": "CLI-09",
+  "estado": "en_vps",
+  "nota": "Confirmado en la Mac (3 referencias cruzadas aceptadas con 201). Arreglo: crm-references.ts revisa con la RLS del pedido que cliente, oportunidad, paquete, orden y vendedor sean de la agencia. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-32",
+  "gravedad": "Alta",
+  "que": "Paquetes: aceptan el cliente de otra agencia, fechas que no existen (2027-02-31) y regreso antes de la ida",
+  "donde": "packages/packages.schemas.ts, packages.service.ts",
+  "casos": "PAQ-04",
+  "estado": "en_vps",
+  "nota": "Confirmado: cliente de B, 2027-02-31 y regreso antes de la ida pasaban con 201. Corregido en el schema y en el servicio. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-33",
+  "gravedad": "Media",
+  "que": "Fechas que no son fecha («mañana», «nunca») en tareas, oportunidades y paquetes terminan en 500",
+  "donde": "crm/crm.schemas.ts, packages/packages.schemas.ts",
+  "casos": "CLI-07, PAQ-04",
+  "estado": "en_vps",
+  "nota": "Confirmado (Postgres: invalid input syntax for timestamp «0NaN-…»). Zod valida la fecha antes. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-34",
+  "gravedad": "Alta",
+  "que": "Logo SVG: sólo se revisaban los primeros 512 bytes y 3 patrones; un script tardío, un onclick, un foreignObject o un href a javascript: pasaban",
+  "donde": "storage/brand-assets.controller.ts",
+  "casos": "AGE-06",
+  "estado": "en_vps",
+  "nota": "Confirmado: los SVG con onclick, href javascript tardío y script tras 512 bytes pasaban la firma y llegaban a guardarse. Ahora se revisa el archivo entero y los href. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-35",
+  "gravedad": "Media",
+  "que": "Límite de cuerpo de Express (100 KB): un logo de más de ~75 KB no se puede subir, y el 413 del parser (o un JSON roto) sale como 500",
+  "donde": "main.ts, all-exceptions.filter.ts",
+  "casos": "AGE-06, NFR-05",
+  "estado": "en_vps",
+  "nota": "Confirmado: PayloadTooLargeError → 500. Filtro traduce 413/400 del parser y el límite sube a 1 MB. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-36",
+  "gravedad": "Baja",
+  "que": "Un UUID mal formado en la query (?tenantId=abc) sale como 500",
+  "donde": "all-exceptions.filter.ts",
+  "casos": "RED-13",
+  "estado": "en_vps",
+  "nota": "Confirmado en /tenants/network/sales. El filtro de QA-H-01 mira también la query. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-37",
+  "gravedad": "Baja",
+  "que": "Borrar una regla de pricing de otro nodo responde 200 {deleted:false}: no borra, pero el panel lo lee como hecho",
+  "donde": "pricing/pricing.controller.ts",
+  "casos": "RED-10",
+  "estado": "en_vps",
+  "nota": "Confirmado: 200 {deleted:false}. Ahora 404. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-38",
+  "gravedad": "Media",
+  "que": "Los logos no funcionan en ningún ambiente: el api escribe en /var/lib/sales-travel/blobs sin volumen ni permiso (EACCES) y ni Caddy ni el panel sirven /blobs/*",
+  "donde": "docker-compose.*.yml, Caddyfile, local-disk-storage.adapter.ts",
+  "casos": "AGE-06",
+  "estado": "en_vps",
+  "nota": "La API sirve los logos (GET /api/blobs/tenants/<uuid>/<logo|favicon>-<hash>.<ext>, público, nosniff, CORP cross-origin, CSP sandbox, caché inmutable); el directorio es del usuario app en la imagen y vive en el volumen `blobs` (prod y Mac); en prod la URL es absoluta (api.planetour.cloud) para que sirva en PDFs y correos. Probado en logos.api.ts. En el VPS el 2026-11-27 (0cc1ffda): la ruta responde.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-39",
+  "gravedad": "Alta",
+  "que": "CRM: oportunidades e interacciones abrían la transacción sin el usuario (withTenant), así que la RLS de 0031 no sabía quién pedía: una oportunidad asignada no la veía nadie (ni el admin), no se podía crear (500) y desaparecía al asignarla",
+  "donde": "crm/crm-opportunities.service.ts, crm-interactions.service.ts",
+  "casos": "CLI-06, CLI-08",
+  "estado": "en_vps",
+  "nota": "Confirmado: crear una oportunidad asignada daba 500 «new row violates row-level security». Los dos servicios pasan el usuario al contexto, como ya hacían las tareas. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-40",
+  "gravedad": "Alta",
+  "que": "Traspaso de cartera: reassign_portfolio (SECURITY DEFINER) no mira el destino; un admin podía pasar oportunidades y tareas a un vendedor de otra agencia",
+  "donde": "crm/crm-tasks.service.ts",
+  "casos": "CLI-08",
+  "estado": "en_vps",
+  "nota": "Confirmado leyendo 0034 y probado: el destino ahora tiene que ser miembro activo del nodo. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-41",
+  "gravedad": "Baja",
+  "que": "Un vendedor que asigna una oportunidad a otro choca contra la RLS y recibe 500; el traspaso a sí mismo respondía 403 en vez de 400",
+  "donde": "crm/crm-opportunities.service.ts, crm-tasks.controller.ts",
+  "casos": "CLI-06, CLI-08",
+  "estado": "en_vps",
+  "nota": "403 CRM_ASSIGN_REQUIRES_ADMIN y 400 en el traspaso a sí mismo. Desplegado en el VPS el 2026-11-27 (ad573ccc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-42",
+  "gravedad": "Media",
+  "que": "accept_invitation (0028), sin uso desde 0056, seguía SECURITY DEFINER y ejecutable: marcaba aceptada cualquier invitación por id, de cualquier nodo y sin mirar vencimiento; 17 funciones SECURITY DEFINER más las podía ejecutar PUBLIC",
+  "donde": "db/migrations/0028, 0056",
+  "casos": "SQL-02",
+  "estado": "en_vps",
+  "nota": "0099 borra accept_invitation y find_pending_invitation, da EXECUTE explícito a app_user y se lo quita a PUBLIC en toda SECURITY DEFINER. security-definer.integration.test.ts vigila que ninguna quede abierta a PUBLIC ni huérfana. Desplegado en el VPS el 2026-11-27 (0bc7b228).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-43",
+  "gravedad": "Media",
+  "que": "Marca blanca: una agencia sin nombre comercial propio salía con el del consolidador en el PDF y el correo de sus cotizaciones (resolve_tenant_branding heredaba el nombre aunque 0030 decía que no)",
+  "donde": "db/migrations/0030",
+  "casos": "AGE-08",
+  "estado": "en_vps",
+  "nota": "0100: el nombre comercial es el propio o el nombre legal; logo, colores, soporte y web se siguen heredando. Probado en red-sql.integration.test.ts. Desplegado en el VPS el 2026-11-27 (0101bebc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-44",
+  "gravedad": "Baja",
+  "que": "is_admin_user() (0013), sin uso desde 0020, seguía SECURITY DEFINER: «admin en cualquier nodo», peligrosa si se reusa en una política; la guarda de 0099 la dejaba pasar porque un comentario la nombraba",
+  "donde": "db/migrations/0013, security-definer.integration.test.ts",
+  "casos": "SQL-06",
+  "estado": "en_vps",
+  "nota": "0100 la borra; la guarda de huérfanas ahora ignora los comentarios del código. Desplegado en el VPS el 2026-11-27 (0101bebc).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-45",
+  "gravedad": "Baja",
+  "que": "airports sin RLS y con escritura para app_user: el GRANT SELECT de 0003 no quitó el INSERT/UPDATE/DELETE por defecto de 0001 (como 0041 con hoteles); sólo la escribe el sync como postgres",
+  "donde": "db/migrations/0003, tablas-sin-rls.integration.test.ts",
+  "casos": "TRV-07",
+  "estado": "en_vps",
+  "nota": "0101: REVOKE INSERT/UPDATE/DELETE/TRUNCATE de airports para app_user. Probado en tablas-sin-rls.integration.test.ts. Desplegado en el VPS el 2026-11-27 (aa43cdd0).",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-46",
+  "gravedad": "Alta",
+  "que": "La tarjeta digitada de LATAM (card, PAN y CVV por nuestro servidor, fuera de PCI SAQ-A) quedó ENCENDIDA en «Configuración vigente», aunque la doc 17 dice «apagada salvo que el superadmin la encienda» y CLAUDE.md exige sólo checkout alojado en fase 1. Por confirmar en producción y decidir",
+  "donde": "governance_bootstrap (siembra), doc 17 §6",
+  "casos": "SUP-14",
+  "estado": "en_vps",
+  "nota": "Apagada por defecto (founder): la siembra enciende el enlace de pago de LATAM (SAQ-A) en vez de la tarjeta digitada, y la migración 0102 apaga `card` donde quedó encendida (perfiles y reglas, con su evento) y enciende `payment_link` en su lugar. El superadmin puede volver a encenderla.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-H-47",
+  "gravedad": "Baja",
+  "que": "Los botones y textos de acción en rojo fijo (text-red-600/700, «Cancelar reserva» y otros) no llegan al contraste AA en modo oscuro; F26 lo vio en /reservas móvil oscuro en cuanto hubo reservas en la lista",
+  "donde": "reservas/page.tsx y 6 pantallas más",
+  "casos": "TRV-18",
+  "estado": "en_vps",
+  "nota": "Rojo fijo sobre el fondo pasado al token --color-danger (que tiene su valor de modo oscuro) en 7 pantallas; los que van sobre bg-red-50 se quedan. F26 sin violaciones nuevas.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-48",
+  "gravedad": "Media",
+  "que": "Cuatro modales escritos a mano no eran diálogos: el detalle de una reserva y «Servicios disponibles» en Mis Reservas, y «Nuevo Viajero» y «Nueva Oportunidad» en Clientes. Sin role=\"dialog\" ni aria-modal, sin foco atrapado y sin Escape (el teclado tabulaba detrás); en Clientes la X de cerrar no tenía nombre",
+  "donde": "reservas/page.tsx, clientes/ClientesClient.tsx",
+  "casos": "POS-01, TRV-18",
+  "estado": "en_vps",
+  "nota": "Los cuatro modales usan useModalBehavior: role=\"dialog\", aria-modal, título como nombre, foco atrapado y Escape; la X de Clientes tiene nombre. f42 lo prueba.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-49",
+  "gravedad": "Media",
+  "que": "En Mi Red («Email» del nodo, «Nueva agencia») y en Mi Agencia (General, Marca) las etiquetas no estaban atadas a sus campos: el lector de pantalla los anunciaba sin nombre. Los campos de color de Marca no tenían nombre y «Reglas», «Credenciales» y «Email» de cada fila de Mi Red no decían de qué nodo eran",
+  "donde": "red/page.tsx, configuracion/page.tsx",
+  "casos": "AGE-04, BYO-10",
+  "estado": "en_vps",
+  "nota": "Field/FormField atan la etiqueta al campo con useId; los colores de Marca tienen nombre y los botones de cada fila de Mi Red dicen «de <nodo>». f44 los usa por su etiqueta.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-50",
+  "gravedad": "Baja",
+  "que": "«Nueva sub-agencia» ofrecía «Email admin» a un admin, que no puede darle admin al nodo nuevo: la API lo rechazaba recién al enviar («Tu rol no alcanza…»)",
+  "donde": "red/page.tsx, lib/tenant-admin-team.ts",
+  "casos": "RED-05",
+  "estado": "en_vps",
+  "nota": "canInviteNodeAdmin (mismo criterio que initialAdminRole): si el rol no alcanza, el formulario no ofrece el campo y explica a quién pedirlo. f44 lo prueba con admin-a.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-H-51",
+  "gravedad": "Media",
+  "que": "Oficinas de autos con latitud o longitud vacías buscaba en 0,0 (Number('') es 0, y z.coerce en la API hacía lo mismo con lat=); tampoco se validaba el rango ±90/±180",
+  "donde": "autos/oficinas/page.tsx, cars.schemas.ts",
+  "casos": "AUT-08",
+  "estado": "en_vps",
+  "nota": "El panel trata vacío como faltante y exige el rango; la API ignora `lat=`/`lng=` vacíos y valida ±90/±180 (prueba unitaria y autos-validaciones.api.ts).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-52",
+  "gravedad": "Baja",
+  "que": "El selector de agencia de «Proveedores (GDS)» no tenía nombre accesible",
+  "donde": "admin/proveedores/page.tsx",
+  "casos": "BYO-01",
+  "estado": "en_vps",
+  "nota": "aria-label «Agencia» en el selector.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-53",
+  "gravedad": "Baja",
+  "que": "Una cotización de paquete vencida se veía «Vencida» en la lista pero «Borrador» o «Enviada» en su detalle: sólo la lista calculaba el vencimiento",
+  "donde": "paquetes/[id]/page.tsx, quote-actions.tsx, package-quote.ts",
+  "casos": "PAQ-05",
+  "estado": "en_vps",
+  "nota": "shownStatus() en package-quote.ts: lista y detalle usan la misma regla (prueba unitaria y f46).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-54",
+  "gravedad": "Baja",
+  "que": "La API de reserva de hotel aceptaba un teléfono de contacto sin dígitos (----, 1 2-3): el formato 4–20 pasaba y sólo el panel exigía al menos 4 dígitos",
+  "donde": "hotels.schemas.ts",
+  "casos": "HOT-09",
+  "estado": "en_vps",
+  "nota": "refine de al menos 4 dígitos en contact.phone.number (prueba unitaria y hoteles-contacto.api.ts).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-55",
+  "gravedad": "Media",
+  "que": "En Equipo, tras cancelar la confirmación de «Suspender» abierta desde el menú «Acciones» de una fila, el foco quedaba en el <body>: el botón se deshabilitaba mientras se contaban las invitaciones a revocar y soltaba el foco",
+  "donde": "admin/usuarios/_components/member-list.tsx",
+  "casos": "TRV-19",
+  "estado": "en_vps",
+  "nota": "El botón de la fila queda aria-disabled y no abre mientras corre algo, como el de la ficha; f47 lo prueba con el teclado.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-56",
+  "gravedad": "Baja",
+  "que": "Mi Agencia → General no validaba el nombre antes de mandar: con 1 o 121 caracteres mostraba el mensaje de Zod en inglés («String must contain at least 2 character(s)»), guardaba los espacios de más y el aviso de guardado no se anunciaba; el subdominio de Dominio no tenía nombre accesible",
+  "donde": "configuracion/page.tsx, branding.schemas.ts",
+  "casos": "AGE-01",
+  "estado": "en_vps",
+  "nota": "El panel valida 2–120 sobre el nombre normalizado y anuncia el resultado (status/alert); la API recorta y responde en castellano; el subdominio tiene aria-label.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-57",
+  "gravedad": "Baja",
+  "que": "Invitar con un correo como persona@agencia mostraba «email: Invalid email» en inglés",
+  "donde": "tenants/dto.ts",
+  "casos": "EQU-02",
+  "estado": "en_vps",
+  "nota": "InviteUserSchema: email con trim y mensaje propio.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-58",
+  "gravedad": "Baja",
+  "que": "Crear un nodo con nombre de 1 o 121 caracteres o un slug con mayúsculas mostraba el mensaje de Zod en inglés («slug must be lowercase alphanumeric with hyphens»)",
+  "donde": "tenants/dto.ts",
+  "casos": "RED-03",
+  "estado": "en_vps",
+  "nota": "CreateTenantSchema con trim y mensajes propios.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-59",
+  "gravedad": "Baja",
+  "que": "Al editar una cuenta de proveedor, el aviso decía que había que volver a cargar todas las credenciales aunque sólo se cambiara el estado; desde keepCredentials, dejarlas vacías las conserva",
+  "donde": "lib/provider-forms.ts",
+  "casos": "BYO-03",
+  "estado": "en_vps",
+  "nota": "El aviso explica que las credenciales vacías se conservan.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-60",
+  "gravedad": "Baja",
+  "que": "La retención de cartera respondía «Actualice la reserva…» (de usted) cuando el resto del producto tutea",
+  "donde": "portfolios/booking-hold-policy.service.ts",
+  "casos": "CAR-08",
+  "estado": "en_vps",
+  "nota": "«Actualiza la reserva antes de retener saldo.» (total y moneda).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-61",
+  "gravedad": "Media",
+  "que": "Un cuerpo JSON roto devolvía el texto del parser en inglés («Expected double-quoted property name in JSON at position 19»): Nest envuelve el SyntaxError en un BadRequestException antes del filtro, así que la traducción a MALFORMED_BODY nunca corría",
+  "donde": "all-exceptions.filter.ts",
+  "casos": "TRV-09",
+  "estado": "en_vps",
+  "nota": "El filtro reconoce el BadRequestException que arma Nest con un mensaje de JSON.parse y responde MALFORMED_BODY (pruebas unitarias y errores-red-y-legadas.api.ts).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-62",
+  "gravedad": "Baja",
+  "que": "Varios 403/404 salían en inglés y el panel los muestra tal cual: «not authorized to manage this tenant», «not authorized to view this network», «tenantId required», «not a member of this tenant», «target tenant is outside your network» y el 404 de resolver una cuenta de proveedor",
+  "donde": "11 controladores y servicios de la API",
+  "casos": "RED-06, BYO-04",
+  "estado": "en_vps",
+  "nota": "«No administras este nodo.», «No puedes ver la red de ese nodo.», «Falta el nodo (tenantId).», «No eres miembro de ese nodo.», «Ese nodo no está en tu red.» y el 404 de resolve en castellano.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-63",
+  "gravedad": "Baja",
+  "que": "Con un superadmin supervisado, suspender un nodo (Agencias) o una cuenta (Usuarios) mostraba «Tu cambio quedó como solicitud…» en rojo como error; las demás pantallas ya lo avisaban como información (QA-H-24)",
+  "donde": "suspend-node-dialog.tsx, platform-users-panel.tsx",
+  "casos": "SUP-18",
+  "estado": "en_vps",
+  "nota": "suspend-node-dialog usa announcedPending y la fila de Usuarios avisa con toast.info.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-64",
+  "gravedad": "Baja",
+  "que": "Equipo (/admin/usuarios) no tenía contenedor propio: a 375 px el título, los campos y la lista quedaban pegados al borde",
+  "donde": "admin/usuarios/_components/team-panel.tsx",
+  "casos": "TRV-17",
+  "estado": "en_vps",
+  "nota": "Contenedor mx-auto max-w-6xl px-4 py-6, como Usuarios de la plataforma (f58).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-65",
+  "gravedad": "Media",
+  "que": "Una búsqueda de vuelos sin resultados decía «Ningún vuelo disponible» aunque ningún proveedor se hubiera consultado (sin credenciales o apagado para la agencia): el panel ignoraba unavailable y skipped",
+  "donde": "cotizaciones/page.tsx, cotizaciones/actions.ts",
+  "casos": "BYO-11",
+  "estado": "en_vps",
+  "nota": "UnreachedProvidersNote en el vacío de /cotizaciones (f59).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-66",
+  "gravedad": "Baja",
+  "que": "Con la cuota en 1, el límite decía «1 búsquedas por hora»",
+  "donde": "search/search-telemetry.service.ts",
+  "casos": "VUE-15",
+  "estado": "en_vps",
+  "nota": "Singular para cuota 1.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-67",
+  "gravedad": "Media",
+  "que": "En el checkout de vuelos, «Reservar» del resumen de escritorio sólo quedaba aria-disabled mientras reservaba: un doble clic mandaba dos pedidos y el segundo (409 duplicateRequest) llevaba a la vista de conciliación",
+  "donde": "cotizaciones/[id]/page.tsx",
+  "casos": "CHK-14",
+  "estado": "en_vps",
+  "nota": "reserveFromBar no hace nada mientras reserva (f60 con doble clic).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-68",
+  "gravedad": "Baja",
+  "que": "La ficha de una reserva ofrecía «Reenviar confirmación» en pendientes y canceladas, y la API respondía 409; el checkout decía «Faltan 1 dato para reservar»",
+  "donde": "reservas/reservation-detail-view.ts, cotizaciones/[id]/page.tsx",
+  "casos": "POS-15",
+  "estado": "en_vps",
+  "nota": "Reenviar sólo en confirmadas o emitidas (prueba unitaria y f60); «Falta 1 dato» en singular.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-69",
+  "gravedad": "Baja",
+  "que": "POST /hotels/book devolvía el total de una reserva confirmada o fallida con amountMinor como texto («50000000»): la orden lo guarda en BIGINT y el resumen lo pasaba sin convertir; la pendiente salía como número",
+  "donde": "hotels/hotel-booking.service.ts",
+  "casos": "HOT-12",
+  "estado": "en_vps",
+  "nota": "El total de POST /hotels/book sale como número también en las confirmadas y fallidas (hoteles-falsos.api.ts).",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-70",
+  "gravedad": "Baja",
+  "que": "Si la arrendadora rechazaba la confirmación de un auto (422), el panel decía «AgentCars no aceptó los datos de la búsqueda… busca de nuevo»: el mensaje no distinguía la reserva de la búsqueda ni decía que no quedó hecha",
+  "donde": "cars/agent-cars-errors.ts",
+  "casos": "AUT-03",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en agent-cars-errors.test.ts y HTTP en autos-falsos.api.ts.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-71",
+  "gravedad": "Baja",
+  "que": "El itinerario de una cotización escribía la fecha de cada trayecto con todas las palabras en mayúscula («Jueves, 28 De Enero De 2027»): el CSS capitalize sobre una fecha en castellano",
+  "donde": "cotizaciones/_components/itinerary-timeline*.ts(x)",
+  "casos": "VUE-02",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en itinerary-timeline-view.test.ts.",
+  "fecha": "2026-11-28"
+ },
+ {
+  "id": "QA-H-72",
+  "gravedad": "Media",
+  "que": "Cartera B2B → «Reservas retenidas» salía siempre vacía: GET /orders devolvía totalAmount como texto (BIGINT) y el panel descarta las órdenes sin total numérico, así que ninguna agencia podía «Cancelar y liberar» desde ahí. Lo mismo en el total de los correos de confirmación",
+  "donde": "orders/orders.controller.ts, orders/order-confirmation*.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "f66 comprueba que /orders trae el total como número y que la reserva aparece en «Reservas retenidas».",
+  "fecha": "2026-11-29"
+ },
+ {
+  "id": "QA-H-73",
+  "gravedad": "Baja",
+  "que": "En «Reservas retenidas» una reserva de vuelo decía «Pasajeros» en vez de los nombres: se leían firstName/lastName y los vuelos guardan givenName/surname",
+  "donde": "lib/held-orders.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en held-orders.test.ts y f66.",
+  "fecha": "2026-11-29"
+ },
+ {
+  "id": "QA-H-74",
+  "gravedad": "Baja",
+  "que": "«Cancelar y liberar» con el proveedor sin respuesta (timeout, 5xx) respondía 400 y el panel decía «No se canceló la reserva.», aunque la cancelación pudo quedar hecha; ahora es 502 PORTFOLIO_CANCEL_UNCONFIRMED y el panel pide revisarla antes de reintentar",
+  "donde": "portfolios/portfolios.service.ts",
+  "casos": "CAR-11",
+  "estado": "en_vps",
+  "nota": "Prueba unitaria en portfolios.service.test.ts y f66 (apellido NOCANCELA).",
+  "fecha": "2026-11-29"
+ },
+ {
+  "id": "QA-H-75",
+  "gravedad": "Media",
+  "que": "Contraste AA: en tema claro el naranja de marca (L 0.62) daba 3.87:1 con texto blanco y 3.34:1 sobre su tinte, y el rojo 4.4:1 sobre su tinte; en la barra lateral los rótulos text-slate-500/600 daban 4.23:1 y 2.65:1; en oscuro, Configuración tenía pestaña y pie bg-white, botones naranjas con text-white, y Clientes/Proveedores usaban morado y verde -700 sin variante oscura (dark: además seguía al sistema, no al tema elegido). axe lo veía en las 65 rutas×tema de la línea base",
+  "donde": "globals.css, sidebar.tsx, configuracion/page.tsx y 3 pantallas más",
+  "casos": "TRV-18",
+  "estado": "en_vps",
+  "nota": "Naranja de marca en claro a L 0.54 (hover 0.5), rojo a 0.55, rótulos de la barra lateral a slate-400, tokens de superficie y primary-fg en Configuración y paquetes, variantes oscuras en Clientes y Proveedores, y `dark:` atado a la clase `.dark`. axe color-contrast: 0 nodos en 116 combinaciones (ruta × tema × escritorio/móvil).",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-01",
+  "gravedad": "Mejora",
+  "que": "Llevar a la base la regla «lo que referencio es de mi agencia» (FK compuestas (tenant_id, id) o un trigger) en vez de chequearla en cada servicio. Cuándo: migración de la Ola 3",
+  "donde": "db/migrations, crm/crm-references.ts",
+  "casos": "CLI-09, PAQ-04",
+  "estado": "propuesta",
+  "nota": "Propuesta para la Ola 3.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-M-02",
+  "gravedad": "Mejora",
+  "que": "Logos de verdad: volumen persistente, /blobs/* servido por Caddy con Content-Security-Policy: default-src 'none' y nosniff, y después MinIO/S3 detrás del mismo puerto. Cuándo: el próximo deploy al VPS",
+  "donde": "infrastructure/*, storage/*",
+  "casos": "AGE-06",
+  "estado": "corregido",
+  "nota": "Hecho con la API sirviendo los blobs en vez de Caddy (mismas cabeceras) y un volumen persistente. MinIO/S3 sigue siendo otro adaptador del mismo puerto, cuando se aprovisione.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-M-03",
+  "gravedad": "Mejora",
+  "que": "Una sola definición de «fecha» y «día de calendario» en packages/validation, usada por CRM, paquetes, cotizaciones, clientes y órdenes (hoy cada módulo tiene la suya)",
+  "donde": "packages/validation",
+  "casos": "CLI-07, PAQ-04",
+  "estado": "en_vps",
+  "nota": "Una sola definición de fecha en packages/validation (CalendarDateSchema, DateInputSchema, isCalendarDate) usada por autos, hoteles, paquetes, clientes y órdenes: hoteles y autos ya no aceptan «2027-02-31».",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-04",
+  "gravedad": "Mejora",
+  "que": "Cotizaciones con estados permitidos (borrador → enviada → aceptada/vencida/cancelada) en vez de cualquier transición. Necesita decisión del founder",
+  "donde": "quotations/*",
+  "casos": "COT-03",
+  "estado": "en_vps",
+  "nota": "Flujo con reapertura (founder): estados nuevos «rechazada» y «reservada». El API valida las transiciones (409 QUOTATION_STATUS_TRANSITION con las salidas válidas) y la base también (0104, trigger); una orden confirmada pasa su cotización a reservada, que nadie pide a mano.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-05",
+  "gravedad": "Mejora",
+  "que": "¿Despegar sólo con la cuenta del consolidador, como TBO (D-TBO-03 A)? Hoy cualquier agencia puede cargar la suya. Necesita decisión del founder (va con QA-H-30)",
+  "donde": "provider-forms.ts, despegar-hotels.factory.ts",
+  "casos": "BYO-06",
+  "estado": "en_vps",
+  "nota": "Sólo la plataforma o un consolidador (tenant_type, que fija el superadmin) puede cargar la cuenta de Despegar: al guardarla, una agencia recibe 403 PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY; al buscar, una cuenta de agencia (propia o heredada) deja a Despegar ausente con la acción para quitarla. La post-venta de órdenes ya hechas sigue.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-06",
+  "gravedad": "Mejora",
+  "que": "Reporte de comisiones: /reports/commissions responde available:false. Necesita el modelo de comisión del vendedor (pricing waterfall) y decisión de cuándo",
+  "donde": "reports.service.ts",
+  "casos": "INI-06",
+  "estado": "propuesta",
+  "nota": "Decidido por el founder: se hace después de Sabre/LATAM CERT, con el pricing waterfall completo (override del consolidador + markup de la agencia + comisión del vendedor).",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-07",
+  "gravedad": "Mejora",
+  "que": "Buscar en el servidor en Reservas y Cotizaciones guardadas: hoy el filtro es del lado del panel sobre las que cargó (hasta 1000). Cuándo: cuando una agencia pase las 1000",
+  "donde": "orders.service.ts, quotations.service.ts",
+  "casos": "POS-02",
+  "estado": "propuesta",
+  "nota": "Cuando una agencia pase las 1000 reservas o cotizaciones.",
+  "fecha": "2026-11-27"
+ },
+ {
+  "id": "QA-M-08",
+  "gravedad": "Mejora",
+  "que": "Un supervisado puede ENCENDER el kill-switch de un proveedor (PUT /admin/providers/:code/kill-switch) y duplicar un perfil de gobierno sin pasar por la puerta; apagarlo (clear) sí la tiene. ¿Es a propósito (emergencia) o debe quedar como solicitud? Necesita decisión del founder",
+  "donde": "provider-enablement.controller.ts, governance.controller.ts",
+  "casos": "TRV-12",
+  "estado": "en_vps",
+  "nota": "Encender el kill-switch sigue directo para el supervisado y manda un correo a cada superadmin pleno activo; duplicar un perfil de gobierno pasó a solicitud (`governance.profile.duplicate`).",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-09",
+  "gravedad": "Mejora",
+  "que": "Un ajuste (débito) del financiador no tiene tope: deja la cartera muy por debajo de cero y de su cupo (probado: −3·10¹² sin error). PORTFOLIO_BALANCE_OUT_OF_RANGE sólo sale al liberar una retención. ¿Se topa el débito al saldo disponible o se deja libre por ser una corrección? Necesita decisión del founder",
+  "donde": "wallet-financing.service.ts",
+  "casos": "CAR-03",
+  "estado": "en_vps",
+  "nota": "Un débito de ajuste que deja la cartera por debajo de −cupo → 409 PORTFOLIO_BALANCE_OUT_OF_RANGE, sin asiento ni evento.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-10",
+  "gravedad": "Mejora",
+  "que": "Una sola sesión por persona (ingresar en otro equipo cierra la anterior), así que en Mi cuenta → Seguridad «Dispositivos con sesión abierta» siempre muestra sólo «Esta sesión» y el «Cerrar» por sesión nunca aparece. ¿Se simplifica la sección o se permiten varias sesiones? Necesita decisión del founder",
+  "donde": "seat.service.ts, sessions-list.tsx",
+  "casos": "CTA-09",
+  "estado": "en_vps",
+  "nota": "«Dispositivos con sesión abierta» pasó a «Sesión actual»: el equipo, desde cuándo, el aviso de que ingresar en otro equipo la cierra y «Cerrar sesión».",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-11",
+  "gravedad": "Mejora",
+  "que": "Un paquete se arma en la moneda de venta (COP) y esconde lo que viene en otra: AgentCars cotiza en USD, así que un paquete en COP nunca ofrece auto («3 opciones en otra moneda no se muestran»). ¿Se convierte el precio (AgentCars trae convertedRateAmount) o se permiten líneas en otra moneda, como en las cotizaciones guardadas? Necesita decisión del founder",
+  "donde": "paquetes/_components/package-builder.tsx, cars/cars.service.ts",
+  "casos": "PAQ-02",
+  "estado": "en_vps",
+  "nota": "El auto entra al paquete con el precio convertido de AgentCars (convertedRateAmount) en la moneda del paquete, con el margen en la misma proporción; el carril muestra «Convertido de US$…» y la ficha guarda el original. El falso de autos trae el convertido en COP.",
+  "fecha": "2026-11-30"
+ },
+ {
+  "id": "QA-M-12",
+  "gravedad": "Mejora",
+  "que": "La marca de una agencia acepta cualquier hex de 6 dígitos, y el panel lo usa tal cual en botones y fondos bg-[var(--color-primary)]/10: con #1d4ed8 el tema oscuro ya no cumple contraste AA en /, /paquetes, /reservas, /admin/proveedores y /configuracion (axe, 2026-12-10). ¿Se avisa o se rechaza un color sin contraste, o se deriva un tono para el tema oscuro? Necesita decisión del founder",
+  "donde": "configuracion/_components (Marca), tenants branding DTO, globals.css",
+  "casos": "AGE-04, TRV-18",
+  "estado": "propuesta",
+  "nota": "Visto en la Mac cuando AGE-04 dejaba la marca #1d4ed8 en la agencia A: el contraste oscuro fallaba en 5 pantallas. Con la marca limpia pasa (39/39).",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-00",
+  "gravedad": "Alta",
+  "que": "Un proveedor caído (Sabre en PVA → LET) tumbaba la búsqueda entera con su error, aunque los demás contestaran sin vuelos",
+  "donde": "Producción · searchFlights daba 502 con _algún_ caído y cero ofertas",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ #121",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-01",
+  "gravedad": "Alta",
+  "que": "Emitir en Sabre CERT: el job falla con PRINTER_NOT_A… y la orden sigue «Confirmada»; el vendedor sólo ve una operación fallida",
+  "donde": "Mac · fulfillFlightTickets sin impresoras (withPrinters:false); la oficina de CERT no tiene impresora de tiquetes asignada. Ver docs/sabre (designar impresora o mandar printers)",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ mensaje claro · ⚠️ CAMP-16",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-02",
+  "gravedad": "Alta",
+  "que": "TRAVELPORT_OPERATIONS no llegaba al contenedor de la API (ni pruebas ni producción): encender la emisión desde Infisical o el deploy no tenía efecto",
+  "donde": "Infra · Faltaba en los dos docker-compose y en deploy.yml",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ rama campaña",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-03",
+  "gravedad": "Media",
+  "que": "Encender Travelport en Proveedores no alcanza para emitir: el gobierno de pagos lo tiene apagado en dos niveles (proveedor '' y forma de pago cash) y responde 403 «no está habilitada para tu agencia»",
+  "donde": "Gobierno · Travelport entró al catálogo sin siembra; effective() exige el nivel proveedor. Son tres interruptores distintos para un mismo proveedor",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ mensaje dice qué encender",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-04",
+  "gravedad": "Alta",
+  "que": "Travelport: tras emitir, «condiciones» devuelve voidable: unknown y el VOID responde 409 «La aerolínea ya no permite anular», aunque Travelport sí anula en lote. Quedó emitido en pp el tiquete 1343959615613 (PNR JJB6M1)",
+  "donde": "Mac · checkTickets de Travelport no informa la ventana de anulación; el controlador sólo anula con voidable: yes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ verificado en pp",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-05",
+  "gravedad": "Media",
+  "que": "LATAM falla en casi toda búsqueda de la agencia en COP y el aviso muestra el error crudo: «LATAM rechazó la operación: SABRE_UNEXPECTED_EXCEPTION: SABRE Error: Multiple issues detected: [DPE PRICE ADJ CO…»",
+  "donde": "Producción · Sandbox de LATAM (cotiza en BRL / DPE); el texto técnico llega al vendedor sin humanizar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-06",
+  "gravedad": "Media",
+  "que": "Ida y vuelta con Travelport: para cada ida sólo se ofrece una vuelta («Este proveedor no permite buscar más vueltas para una ida»)",
+  "donde": "Producción · El mapper combina cada ida con la vuelta combinable más barata; el resto de combinaciones del catálogo se descarta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ 106 tarifas ida y vuelta",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-07",
+  "gravedad": "Mejora",
+  "que": "Travelport: en el detalle de la tarifa todas las condiciones salen «No informado» (equipaje de mano, maleta, cambios, reembolso) y la marca dice «Tarifa»",
+  "donde": "Producción · En GDS sin marca no llegan Brand/inclusiones; habría que leer el equipaje de BaggageAllowance y las penalidades del AirPrice",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-08",
+  "gravedad": "Media",
+  "que": "Reservas con salida pasada o plazo de emisión vencido siguen «Confirmada» (#8 salía el 27 nov, #3 el 18 nov) y una sigue «Pendiente» desde el 4 nov (#1). Inicio avisa «1 reserva lleva más de 30 minutos en creación» hace un mes",
+  "donde": "Producción · No hay conciliación automática de reservas vencidas ni de órdenes atascadas en creación; sólo «Consultar estado» a mano",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ barrido + «Vencida»",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-09",
+  "gravedad": "Media",
+  "que": "Reportes cuentan como «ventas confirmadas» reservas de tarifas de prueba (BRL 954,88 de LATAM sandbox)",
+  "donde": "Producción · El reporte no separa el entorno del proveedor",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ reportes de agencia",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-10",
+  "gravedad": "Mejora",
+  "que": "Hoteles en COP: TBO siempre sale como «Resultados incompletos» porque cotiza en USD",
+  "donde": "Producción · Esperado mientras no haya conversión; el aviso es correcto pero aparece en toda búsqueda COP",
+  "casos": "",
+  "estado": "descartado",
+  "nota": "ℹ️",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-11",
+  "gravedad": "Mejora",
+  "que": "«Proveedores (GDS)» dice «Sin cuenta activa (no cotiza)» para Sabre y Travelport aunque la agencia los hereda completos del consolidador",
+  "donde": "Producción · La tarjeta mira sólo las cuentas propias de la agencia",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-12",
+  "gravedad": "Mejora",
+  "que": "Travelport en producción cotiza con credenciales de preproducción (tarifas marcadas «Prueba»)",
+  "donde": "Producción · La cuenta cargada tiene environment = pp",
+  "casos": "",
+  "estado": "descartado",
+  "nota": "ℹ️",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-13",
+  "gravedad": "Media",
+  "que": "Una ruta sin vuelos (PVA → LET) sale como error de Sabre («rechazó la operación») y de Travelport («código 1G/9000»), no como «sin vuelos»: el aviso dice «2 proveedores no respondieron» cuando sí respondieron",
+  "donde": "Producción · Los ACL tratan el «no hay disponibilidad» del proveedor como error de negocio; debería mapearse a empty",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ Sabre y Travelport",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-14",
+  "gravedad": "Mejora",
+  "que": "Con la emisión encendida la reserva queda «Pendiente de emisión» y F12 (que espera «Confirmada») falla",
+  "donde": "Mac · Supuesto del test, no bug del producto: F12 debe aceptar los dos estados",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-16",
+  "gravedad": "Alta",
+  "que": "Sabre CERT: getBooking responde UNAUTHORIZED_ACCESS de forma intermitente (6 veces el 2026-12-10, 18:10 y 18:13) en la sesión aislada de la oficina de emisión (rodeo H-07). Frena «Consultar estado», la emisión y deja la cancelación como «no reintentable» (PXQUKA quedó viva en CERT)",
+  "donde": "Correcciones",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ ligado a H-07",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-17",
+  "gravedad": "Media",
+  "que": "LATAM sandbox: la reserva BNPL falló con 409113029 en una corrida (pasó en las anteriores)",
+  "donde": "Correcciones",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-11",
+  "gravedad": "Media",
+  "que": "(reclasificado) Las tarjetas de Proveedores dicen «No configurado · Sin cuenta activa» mientras cargan; después muestran «Heredada». Se leía como proveedor sin cuenta",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-18",
+  "gravedad": "Media",
+  "que": "Autos → Reporte diario: un día sin movimientos sale como «AgentCars rechazó la operación: NO_DATA»",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-19",
+  "gravedad": "Media",
+  "que": "Cotizaciones guardadas: las 22 siguen «Borrador», también las que ya se reservaron antes de 0104 (#18 → reserva #8)",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote (migración 0106)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-20",
+  "gravedad": "Mejora",
+  "que": "Cotizaciones guardadas dice «0 cotizaciones en total» mientras carga",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-21",
+  "gravedad": "Mejora",
+  "que": "Inicio muestra «Consolidador Activo» fijo, también a una agencia",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-22",
+  "gravedad": "Mejora",
+  "que": "Clientes (CRM) anuncia funciones que no existen todavía: «IA Native M9», «Atendidos por IA (WhatsApp)», «Copiloto IA»; y «Cotizaciones activas 0» con 22 borradores",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ decisión del founder",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-23",
+  "gravedad": "Mejora",
+  "que": "Configuración de la agencia habla de usted («Gestione…», «Arrastre o seleccione su logotipo»); el resto del panel, de tú",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-24",
+  "gravedad": "Mejora",
+  "que": "Cotizaciones en borrador con fecha de salida pasada no vencen: el flujo de 0104 sólo vence las enviadas",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "descartado",
+  "nota": "ℹ️ regla del founder",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-26",
+  "gravedad": "Media",
+  "que": "Mac: la cancelación BNPL de LATAM sandbox respondió 409 intermitente y quedó «no reintentable» (LA0355709OJKT sigue confirmada). Es LAT-06 / H-10 del plan",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ LAT-06",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-27",
+  "gravedad": "Mejora",
+  "que": "f46 INI-03 confundía el «—» de «Sin ventas este mes» con un monto; con CAMP-09 la tarjeta quedó sin ventas en la Mac. Ahora siembra sus ventas reales",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-28",
+  "gravedad": "Media",
+  "que": "Producción: las reservas «Vencida» (vuelo ya salido sin emitir) siguen ofreciendo «Pagar / Emitir» (#3, #4 de LATAM)",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-29",
+  "gravedad": "Media",
+  "que": "Hoteles: en el listado, la tarifa más barata de Hotel Estelar Blue (Despegar) dice «Esta tarifa todavía no se puede reservar desde el panel», pero en el detalle del hotel la misma tarifa tiene «Reservar»",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote (Despegar dejaba referencia sólo en el detalle)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-30",
+  "gravedad": "Alta",
+  "que": "Autos no pasan por la cartera B2B: apps/api/src/cars no usa BookingHoldPolicyService ni el panel avisa. Una agencia sin saldo ni cupo (Amazon Minimalist) llega a «Confirmar reserva» en USD sin cartera USD. Los docs 12 §14 y 13 dicen que autos retienen por hold-booking: el código no lo hace",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote: verifica y retiene antes de AgentCars; el checkout avisa y deshabilita «Confirmar reserva»",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-31",
+  "gravedad": "Media",
+  "que": "Reabrir una cotización de Travelport de hace horas: «Travelport rechazó la operación (código 1G/9016)». Es la búsqueda vencida; no dice qué hacer",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-32",
+  "gravedad": "Media",
+  "que": "Travelport: el checkout prometía «Precio garantizado hasta el 11 dic, 20:50», pero la búsqueda venció horas antes (CAMP-31). La caducidad mostrada no es la del catálogo",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ medir en pp",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-33",
+  "gravedad": "Mejora",
+  "que": "Mi Red → Reglas de pricing: verticales en inglés crudo («all · flights · hotels…»), incluso «assistance» y «activities»",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-34",
+  "gravedad": "Mejora",
+  "que": "f54 INI-05 pasa sola y falla en la suite completa de la Mac (dos corridas seguidas): otra prueba en paralelo le cambia o borra las ventas de vendedor-a",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10: Reportes abría en USD (autos falsos sin marca de prueba)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-35",
+  "gravedad": "Media",
+  "que": "Cotización → Compartir → «Copiar enlace» copia la dirección del panel (pide sesión de la agencia), al lado de «Enviar por email/WhatsApp» al cliente. No hay página pública de cotización",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2 (etiqueta honesta)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-36",
+  "gravedad": "Mejora",
+  "que": "Reservas: el filtro «Canceladas» muestra también las «Fallidas» (nunca se reservaron)",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2 («Canceladas o fallidas»)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-37",
+  "gravedad": "Media",
+  "que": "Clientes → ficha: «Preferencias de viaje» fijas e iguales para todos (pasillo, sin restricciones, cama King) y la fecha de nacimiento en ISO crudo «1988-02-01T00:00:00.000Z»",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-38",
+  "gravedad": "Mejora",
+  "que": "Autos → Oficinas: horarios «0700–2200» sin formato; distancia en millas",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2 (horas); millas ⬜",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-39",
+  "gravedad": "Alta",
+  "que": "Travelport no retenía la cartera B2B: su factory no declaraba settlement y caía en provider-direct, aunque emite en CASH por BSP como Sabre (network-wallet). Con credenciales de producción reservaba sin retener. Las cuentas pp siguen sin retener",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-40",
+  "gravedad": "Media",
+  "que": "Mi Agencia → Dominio: «El subdominio con el que tu agencia entra al panel» muestra amazon-minimalist.planetour.cloud, que no existe (no hay DNS comodín)",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 2 (se entra por app.planetour.cloud)",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-25",
+  "gravedad": "Baja",
+  "que": "Producción: la cartera COP de Amazon Minimalist está en $0 sin cupo; Inicio avisa «La cartera en COP no deja reservar». La agencia no puede reservar hasta un depósito o cupo",
+  "donde": "Exploración del panel en producción",
+  "casos": "",
+  "estado": "descartado",
+  "nota": "ℹ️ operación",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-41",
+  "gravedad": "Alta",
+  "que": "Travelport: un timeout al anular en lote o al confirmar la cancelación se informaba como «No se anuló nada» (la ruta no coincidía con la de cancelación)",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-42",
+  "gravedad": "Alta",
+  "que": "Travelport: una reserva confirmada sin localizador legible quedaba FAILED, liberaba la cartera y dejaba la cotización reservable dos veces",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-43",
+  "gravedad": "Media",
+  "que": "Travelport: la compensación pedía cancelar ítems sueltos (no soportado) y fallaba en silencio; ahora cancela el PNR si cubre todas las ofertas",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-44",
+  "gravedad": "Media",
+  "que": "Travelport: nombres válidos (O’Brien de iOS, NFD, «St. John») y documentos con guion se rechazaban con un mensaje que culpaba a la oferta",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-45",
+  "gravedad": "Media",
+  "que": "Travelport: la vigencia de la oferta era el plazo de emisión (≈24 h), no la caché del catálogo (12/34 min): causa de CAMP-32",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-46",
+  "gravedad": "Media",
+  "que": "Un documento que vence antes de terminar el viaje se reservaba y emitía",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-47",
+  "gravedad": "Mejora",
+  "que": "Rechazos TP-PRICE/SCHEDULE-CHANGED mostraban el código y decían «la cotización sigue disponible»",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-48",
+  "gravedad": "Alta",
+  "que": "Autos: el markup fijo (en COP) se sumaba a tarifas en USD; venta y retención infladas",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-49",
+  "gravedad": "Media",
+  "que": "Base: el costo de red por nivel (wallet_hold_level_cost) ignoraba la moneda del markup (migración 0107)",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-50",
+  "gravedad": "Alta",
+  "que": "El barrido de autos pendientes podía pisar una cancelación en curso (orden «confirmada» con el auto cancelado)",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-51",
+  "gravedad": "Media",
+  "que": "Carteras → «Cancelar y liberar» convertía cualquier 409 en un 502 «no pudimos confirmar»",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-52",
+  "gravedad": "Mejora",
+  "que": "Redondeo de porcentajes en JS (coma flotante) distinto del de la base (±1 unidad)",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-53",
+  "gravedad": "Media",
+  "que": "Penalidad tras liberar el 100 %: el débito manual puede chocar con el piso del cupo (QA-M-09) si la agencia ya reusó el saldo",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-54",
+  "gravedad": "Alta",
+  "que": "PDF de cotización y voucher con fechas en UTC (5 h de diferencia; cambia el día después de las 19:00)",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-55",
+  "gravedad": "Media",
+  "que": "Clientes: vencimiento del pasaporte en ISO crudo, carga fallida que parece vacía, doble envío, textos «usted»/«IA Native M9», WhatsApp sin teléfono",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-56",
+  "gravedad": "Media",
+  "que": "Reservas: reemisión redondeada a la unidad, referencias NDC crudas en servicios, «payment-link» sin etiqueta",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-57",
+  "gravedad": "Media",
+  "que": "Reporte de autos con estados y fechas crudos del proveedor; moneda de hoteles/autos sin agrupar miles",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-58",
+  "gravedad": "Media",
+  "que": "Accesibilidad: formulario de tarjeta y modales de Clientes sin etiquetas, filas sin teclado, buscadores sin nombre",
+  "donde": "Revisión de código: cartera, ciclo de reservas y panel",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 3",
+  "fecha": "2026-12-10"
+ },
+ {
+  "id": "CAMP-59",
+  "gravedad": "Alta",
+  "que": "Paquetes: el markup fijo (moneda de la agencia) se sumaba a servicios en otra moneda",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-60",
+  "gravedad": "Alta",
+  "que": "POST /hotels/reservations/:id/cancel cancelaba en Despegar la reserva de una orden sin pasar por la orden (cartera tomada, orden confirmada)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-61",
+  "gravedad": "Media",
+  "que": "Paquetes: cualquier cambio de estado (aceptada → borrador, vencida → aceptada) y servicios editables con la cotización aceptada",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-62",
+  "gravedad": "Media",
+  "que": "Se podía reservar desde una cotización cancelada, rechazada o vencida",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-63",
+  "gravedad": "Media",
+  "que": "Enviar la cotización por correo no la pasaba a «enviada»; desde el panel no se podía marcar aceptada o rechazada",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-64",
+  "gravedad": "Media",
+  "que": "Paquete: el hotel entraba el día que sale el vuelo, no el que llega (vuelos nocturnos)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-65",
+  "gravedad": "Media",
+  "que": "Cotización de paquete: cancelación del hotel tal como venía de la búsqueda (sin hora, sin «sujeta a confirmación», plazos ya vencidos)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-66",
+  "gravedad": "Mejora",
+  "que": "«Válida hasta» del paquete y fechas del correo de cotización en UTC o crudas",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-67",
+  "gravedad": "Media",
+  "que": "Mi Red y la consola de la plataforma contaban reservas de prueba como ventas (migración 0108)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-68",
+  "gravedad": "Alta",
+  "que": "Seguridad: restablecer la contraseña reiniciaba el bloqueo que frena los códigos 2FA (fuerza bruta con sólo el correo)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-69",
+  "gravedad": "Alta",
+  "que": "Seguridad: se podía invitar o dar un rol de nodo en platform y administrar toda la red fuera de Superadmins",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-70",
+  "gravedad": "Alta",
+  "que": "Seguridad: un superadmin supervisado daba, quitaba o suspendía roles de administración sin aprobación",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-71",
+  "gravedad": "Mejora",
+  "que": "Actividad con códigos crudos (enlace de pago, superadmin creado, tarifas en otra moneda) y 403 de rol en inglés",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 4",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-72",
+  "gravedad": "Mejora",
+  "que": "Despegar no compara huéspedes con la ocupación (sólo por API directa)",
+  "donde": "Revisión de código: hoteles, cotizaciones, administración y seguridad",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ C",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-73",
+  "gravedad": "Alta",
+  "que": "Se podía cancelar una reserva con la emisión en duda (tiquetes posiblemente emitidos y la cartera liberada)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-74",
+  "gravedad": "Media",
+  "que": "El aviso de plazo pedía «emítela» con la emisión en duda (riesgo de doble emisión por el GDS)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-75",
+  "gravedad": "Media",
+  "que": "POST /orders/:id/pay sin guardia de estado: pagaba una orden cancelándose o emitida y la pisaba con confirmed",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-76",
+  "gravedad": "Mejora",
+  "que": "Rechazo del enlace de pago con el texto técnico de LATAM",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-77",
+  "gravedad": "Mejora",
+  "que": "404 «Order not found or has no PNR» en inglés",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-78",
+  "gravedad": "Alta",
+  "que": "La revalidación sólo cambiaba la pantalla: correo y PDF de la cotización salían con el precio viejo",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-79",
+  "gravedad": "Media",
+  "que": "«+1» de la lista calculado en la zona del navegador (un vendedor en Brasil no lo veía)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-80",
+  "gravedad": "Media",
+  "que": "Formulario de pasajeros sin las reglas del API (cédula con puntos, pasaporte vencido, nacionalidad vacía) y mensaje genérico",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-81",
+  "gravedad": "Media",
+  "que": "Correos con el total redondeado a la unidad",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-82",
+  "gravedad": "Media",
+  "que": "Multidestino: correo, WhatsApp y aviso de plazo con sólo el primer tramo",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-83",
+  "gravedad": "Mejora",
+  "que": "Fechas crudas en correos de confirmación y plazo; WhatsApp «Hola !» y «Standard»; cabina en inglés",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-84",
+  "gravedad": "Mejora",
+  "que": "Tarjetas de tarifa de ida y vuelta mezclan monedas (sólo con tarifas en otra moneda habilitadas para pruebas)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ C",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-85",
+  "gravedad": "Alta",
+  "que": "El superadmin aprobaba depósitos de nodos que financia un consolidador («verifica que llegó a tu cuenta»)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-86",
+  "gravedad": "Media",
+  "que": "La alerta «Carteras sobre el cupo» nunca se disparaba (estado overlimit que nadie escribe; 0109)",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-87",
+  "gravedad": "Media",
+  "que": "«Retenidas» listaba pendientes sin retención (BYOC) y su «Cancelar y liberar» daba 400",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-88",
+  "gravedad": "Mejora",
+  "que": "Movimientos filtrados por moneda en el navegador sobre los 500 últimos, sin aviso",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 5",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-89",
+  "gravedad": "Mejora",
+  "que": "Cuatro ojos: quien informó un depósito ya no lo resuelve (ni aprobar ni rechazar; 0109). Si se quiere que pueda retirarlo, decide el founder",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ / ⬜ founder",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-90",
+  "gravedad": "Mejora",
+  "que": "Correos de verificación, contraseña y avisos de seguridad con la marca «PlaneTour» fija aunque salgan por el SMTP de un consolidador",
+  "donde": "Revisión de código: posventa, carteras, cotizaciones y correos",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-91",
+  "gravedad": "Media",
+  "que": "Al cambiar de agencia, Configuración guardaba los datos de la anterior sobre la nueva (estado del cliente sin remontar)",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-92",
+  "gravedad": "Media",
+  "que": "Si fallaba la lectura de la marca o la configuración, «Guardar» borraba logo, colores y sitio",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-93",
+  "gravedad": "Media",
+  "que": "Proveedores mezclaba cuentas de la agencia anterior con la elegida (y podía copiarlas al editar)",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-94",
+  "gravedad": "Media",
+  "que": "El editor de perfiles de gobierno descartaba la matriz con un clic fuera, sin preguntar",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-95",
+  "gravedad": "Mejora",
+  "que": "«Arrastra o selecciona tu logotipo» sin subida real; validaciones de marca y configuración en inglés",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-96",
+  "gravedad": "Alta",
+  "que": "Login: una cuenta bloqueada respondía al instante y el tiempo decía que existía",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-97",
+  "gravedad": "Alta",
+  "que": "«Olvidé mi contraseña» esperaba el SMTP sólo si la cuenta existía (enumeración por tiempo)",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-98",
+  "gravedad": "Media",
+  "que": "Invitación: contraseña de más de 128 se leía como «invitación vencida»",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-99",
+  "gravedad": "Mejora",
+  "que": "Error de «Olvidé» en inglés; botón dentro de un enlace en /restablecer",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-100",
+  "gravedad": "Alta",
+  "que": "Autos: «Gestionar reserva» cancelaba el código escrito, no el consultado; el API no comprobaba el apellido",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-101",
+  "gravedad": "Alta",
+  "que": "Autos: confirmación en duda + «Renovar tarifa» podía reservar dos veces",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-102",
+  "gravedad": "Media",
+  "que": "Correo del conductor más laxo en el panel que en el API (error en inglés)",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-103",
+  "gravedad": "Mejora",
+  "que": "Contador de la tarifa de auto arrancaba tarde; cancelar un auto desde Reservas con textos de vuelo; «0 años» en hoteles",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 6",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-104",
+  "gravedad": "Mejora",
+  "que": "GET /api/session/end cierra la sesión desde cualquier sitio; «una sola sesión» no aplica a usuarios de plataforma",
+  "donde": "Revisión de código: autos, administración y acceso",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-105",
+  "gravedad": "Alta",
+  "que": "Pagar en LATAM mandaba 100 veces el precio y además el de venta con márgenes (el panel enviaba total_amount en centavos); el API aceptaba el monto del navegador",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-106",
+  "gravedad": "Alta",
+  "que": "Un pago de LATAM sin respuesta se mostraba como fallo con «prueba de nuevo»: podía cobrarse dos veces; dos pestañas pagaban a la vez",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-107",
+  "gravedad": "Media",
+  "que": "OrderCreate de LATAM: un 5xx o una respuesta sin orden se daba por «no reservado» y se podía reservar otra vez sobre un PNR creado",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-108",
+  "gravedad": "Media",
+  "que": "LATAM recotiza al crear (aviso 70K) y la orden guardaba el precio viejo",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-109",
+  "gravedad": "Media",
+  "que": "Recotizar cambios y servicios de LATAM inventaban USD y montos en 0",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-110",
+  "gravedad": "Mejora",
+  "que": "Cancelar en LATAM con un 5xx devolvía la reserva a «confirmada» aunque LATAM pudo cancelarla",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-111",
+  "gravedad": "Mejora",
+  "que": "Un error de LATAM antes de enviar (token, configuración) dejaba la reserva en conciliación",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-112",
+  "gravedad": "Alta",
+  "que": "Credenciales: «conservar la clave» con otro host o URL mandaba el secreto a cualquier servidor",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-113",
+  "gravedad": "Alta",
+  "que": "El markup que el consolidador pone a una agencia era de la agencia: ella lo veía, lo borraba y se contaba como su margen",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-114",
+  "gravedad": "Alta",
+  "que": "El simulador de cascada mostraba a vendedores y agencias el neto y los márgenes del consolidador",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-115",
+  "gravedad": "Alta",
+  "que": "Un markup fijo se sumaba en la moneda de quien vende: COP 20.000 del consolidador se cobraba como PEN 20.000 (también en hoteles)",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-116",
+  "gravedad": "Media",
+  "que": "Dos cuentas activas del mismo proveedor en un nodo: se usaba una u otra al azar",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-117",
+  "gravedad": "Media",
+  "que": "Un admin de rango bajo desconectaba a un admin de agencia",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-118",
+  "gravedad": "Media",
+  "que": "La auditoría de credenciales guardaba la configuración completa (claves que el listado esconde)",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-119",
+  "gravedad": "Mejora",
+  "que": "«Red» listaba el árbol de un nodo suspendido",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-120",
+  "gravedad": "Media",
+  "que": "Inicio → Hoy: con 50 plazos vencidos viejos no se veían los que vencen pronto, y los contadores salían de esos 50",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-121",
+  "gravedad": "Media",
+  "que": "La relectura de cierre podía devolver a «pendiente» una reserva cancelada o emitida",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-122",
+  "gravedad": "Media",
+  "que": "CRM: asignar una tarea a un compañero daba error 500",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-123",
+  "gravedad": "Media",
+  "que": "Cliente con documento repetido: error 500 (crear, editar o dos reservas a la vez)",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-124",
+  "gravedad": "Media",
+  "que": "Borrar un cliente borraba su CRM (también el de otros vendedores) sin auditoría",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-125",
+  "gravedad": "Mejora",
+  "que": "El aviso de plazo de emisión podía llegar dos veces si el SMTP tardaba",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-126",
+  "gravedad": "Mejora",
+  "que": "Barrido de autos pendientes: sin Redis al arrancar no corría; sin cierre ordenado",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-127",
+  "gravedad": "Mejora",
+  "que": "Relectura de cierre encolada dos veces; listado de clientes sin tope",
+  "donde": "Revisión de código: LATAM, red y precios, tareas y reportes",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 7",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-128",
+  "gravedad": "Alta",
+  "que": "Un superadmin supervisado podía resetear la 2FA, forzar clave, cerrar sesiones o desbloquear a un superadmin pleno sin aprobación (rutas de soporte, sesión suelta y liberar puesto)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-129",
+  "gravedad": "Alta",
+  "que": "El apagado de emergencia de un proveedor no frenaba la emisión ni la venta de servicios; en nivel «todo», tampoco la post-venta",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-130",
+  "gravedad": "Media",
+  "que": "Cambios pedidos por un supervisado: se aprobaban sobre el estado actual (un «quitar apagado» viejo borraba el de otro incidente), no vencían y seguían vivos si el pedido perdía el acceso (0113)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-131",
+  "gravedad": "Media",
+  "que": "Quien aprueba veía sólo UUIDs y el motivo libre mezclado con el texto del sistema",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-132",
+  "gravedad": "Mejora",
+  "que": "tenantId que no es UUID en divulgación y credenciales: error 500",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-133",
+  "gravedad": "Media",
+  "que": "Cada pedido anónimo consultaba la base por el dominio antes del límite de peticiones, sin usar el resultado (y marcaba fallos de ingreso con otra agencia)",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-134",
+  "gravedad": "Media",
+  "que": "Se podía enviar por correo una cotización cancelada, rechazada, vencida o reservada, con «responde para confirmar»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-135",
+  "gravedad": "Mejora",
+  "que": "Enviar cotización sin límite por vendedor y con textos sin tope en asunto y cuerpo",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-136",
+  "gravedad": "Mejora",
+  "que": "Subir logo o favicon sin límite de peticiones",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-137",
+  "gravedad": "Mejora",
+  "que": "Correo de hotel en COP con «,00»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-138",
+  "gravedad": "Mejora",
+  "que": "Un ítem de paquete sin detalle sumaba al total y no salía en el documento",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-139",
+  "gravedad": "Alta",
+  "que": "Pago de LATAM «en proceso» se mostraba como pagado y se podía pagar otra vez",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-140",
+  "gravedad": "Media",
+  "que": "«Más tarifas» que llegaban tarde se mezclaban en otra búsqueda u otro vuelo de ida",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-141",
+  "gravedad": "Media",
+  "que": "Tras enviar la cotización por correo seguía «Borrador» y sin «Marcar aceptada / rechazada»",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-142",
+  "gravedad": "Media",
+  "que": "«Pagar / Emitir» en reservas pendientes; el diálogo culpaba a la red de no tener formas de pago",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-143",
+  "gravedad": "Media",
+  "que": "Servicios y recotización mostraban «no hay» cuando el API fallaba",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-144",
+  "gravedad": "Mejora",
+  "que": "Cotizaciones guardadas: una carga fallida se veía como lista vacía",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-145",
+  "gravedad": "Mejora",
+  "que": "Totales de reservas y cotizaciones redondeados a enteros también en USD, BRL y PEN",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 8",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-146",
+  "gravedad": "Mejora",
+  "que": "Sin 2FA reciente para credenciales de proveedor, encendido de proveedores, gobierno y depósitos de cartera; un supervisado puede fondear carteras",
+  "donde": "Revisión de código: consola de plataforma, cotizaciones y panel de venta",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-11"
+ },
+ {
+  "id": "CAMP-147",
+  "gravedad": "Alta",
+  "que": "Credenciales malas de una agencia (LATAM, Travelport) abrían el circuito del proveedor para toda la red",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-148",
+  "gravedad": "Alta",
+  "que": "LATAM cotizaba un infante con asiento como infante en brazos (y la dedupe la prefería)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-149",
+  "gravedad": "Media",
+  "que": "La búsqueda esperaba al proveedor más lento (hasta 45 s): ahora tiene un presupuesto de 20 s",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-150",
+  "gravedad": "Media",
+  "que": "El proveedor de respaldo no se llamaba si las tarifas del primero eran de otra moneda",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-151",
+  "gravedad": "Media",
+  "que": "Recotizar no comprobaba la agencia y guardaba en la cotización el pricing que mandó el navegador",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-152",
+  "gravedad": "Media",
+  "que": "La caché de búsquedas servía tarifas ya vencidas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-153",
+  "gravedad": "Media",
+  "que": "La caché ignoraba qué cuenta del proveedor dio el resultado: al cambiar de credencial se veían tarifas de la otra",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-154",
+  "gravedad": "Media",
+  "que": "Elegir vuelta y «más tarifas» no contaban en la cuota de búsquedas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-155",
+  "gravedad": "Mejora",
+  "que": "Circuito medio abierto dejaba pasar todas las llamadas a un proveedor caído",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-156",
+  "gravedad": "Mejora",
+  "que": "Orden «Mejor» inestable; filtro de precio máximo sin mirar la moneda",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-158",
+  "gravedad": "Alta",
+  "que": "Autos «pago en destino» cotizaba y reservaba la tarifa prepaga",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-159",
+  "gravedad": "Alta",
+  "que": "Autos: una confirmación 2xx sin código o con error era «en duda» en el API pero fallo en el panel (se podía reservar otra vez)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-160",
+  "gravedad": "Media",
+  "que": "Barrido de autos pendientes: 50 órdenes viejas sin código tapaban las nuevas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-161",
+  "gravedad": "Media",
+  "que": "Reservas de auto hechas más de 120 días antes del retiro salían del barrido",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-162",
+  "gravedad": "Media",
+  "que": "Autos: la reserva no se ataba a la búsqueda cotizada (fechas, lugares, modo de pago) y el panel podía mezclar búsquedas",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-163",
+  "gravedad": "Alta",
+  "que": "Autos: una cuenta propia sin token usaba el token de la plataforma con la URL de la agencia (y veía el reporte de toda la cuenta)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-164",
+  "gravedad": "Mejora",
+  "que": "Autos: selección sin precio o sin moneda se tomaba como USD 0",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-165",
+  "gravedad": "Mejora",
+  "que": "Autos: el apagado no frenaba activar una reserva en espera; fechas y edad sin validar en el API",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-166",
+  "gravedad": "Media",
+  "que": "Autos: la cartera retiene el total aunque el cliente pague impuestos o todo en el mostrador (pago en destino)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-167",
+  "gravedad": "Alta",
+  "que": "Despegar: una cancelación con timeout o 5xx se tomaba como «no enviada» y la reserva volvía a confirmada",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-168",
+  "gravedad": "Alta",
+  "que": "Despegar: una respuesta de reserva sin estado o con uno nuevo cerraba la orden como fallida y liberaba la cartera",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-169",
+  "gravedad": "Media",
+  "que": "Despegar: «no se puede cancelar» terminaba en revisión manual en vez de un rechazo claro",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-170",
+  "gravedad": "Media",
+  "que": "Penalidad estimada de 100 % en reservas de Despegar con cancelación gratis (regla de no-show)",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-171",
+  "gravedad": "Media",
+  "que": "Cargo en el hotel de Despegar mostrado dos veces",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-172",
+  "gravedad": "Mejora",
+  "que": "Despegar: caché del adaptador sin la cuenta; moneda faltante tomada como USD",
+  "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
+  "casos": "",
+  "estado": "en_vps",
+  "nota": "✅ lote 9",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-173",
+  "gravedad": "Media",
+  "que": "Cambiar la contraseña probaba la actual sin bloqueo ni auditoría (con una sesión robada se adivinaba sin límite)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-174",
+  "gravedad": "Mejora",
+  "que": "Los enlaces de restablecer seguían valiendo tras cambiar la contraseña, suspender la cuenta o pedir uno nuevo",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-175",
+  "gravedad": "Mejora",
+  "que": "Diferencia de tiempo residual en «Olvidé mi contraseña» según exista la cuenta",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-176",
+  "gravedad": "Mejora",
+  "que": "Cualquiera puede mantener bloqueada una cuenta conocida con 5 claves malas cada 15 min",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ founder",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-177",
+  "gravedad": "Mejora",
+  "que": "Cookies de sesión sin prefijo __Host-: un subdominio hermano podría plantarlas",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ infra",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-178",
+  "gravedad": "Media",
+  "que": "hold-booking retenía cartera en órdenes de prueba o de LATAM (pago directo)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-179",
+  "gravedad": "Media",
+  "que": "Quien es miembro del nodo podía acreditar su propia cartera con un depósito o ajuste manual, sin cuatro ojos",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-180",
+  "gravedad": "Media",
+  "que": "La misma transferencia se podía acreditar dos veces (dos reportes o reporte + depósito manual)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-181",
+  "gravedad": "Media",
+  "que": "Retenciones de autos sin código de confirmación nunca se liberaban",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-182",
+  "gravedad": "Media",
+  "que": "Reservas de hotel con cuentas de prueba retenían carteras reales y contaban como venta",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-183",
+  "gravedad": "Mejora",
+  "que": "Si un proveedor con retención recotiza al crear, la retención queda en el monto viejo (hoy sólo LATAM, que no retiene)",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "confirmado",
+  "nota": "⬜ latente",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-184",
+  "gravedad": "Alta",
+  "que": "Sabre: una emisión «sin confirmar» bloqueaba la reserva para siempre aunque las relecturas mostraran que no se emitió nada",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-185",
+  "gravedad": "Alta",
+  "que": "Sabre: un 200 con errores al emitir perdía los números de tiquete de una emisión parcial y ofrecía reintentar",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-186",
+  "gravedad": "Media",
+  "que": "Sabre: emitir con servicios en CLP/PYG siempre se bloqueaba por un cobro que «no coincidía»",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-187",
+  "gravedad": "Media",
+  "que": "Sabre: emisión con servicios marcada emitida sin comprobar los EMD",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-188",
+  "gravedad": "Media",
+  "que": "Sabre H-07: la emisión se enruta por la configuración de la cuenta, no por la oficina dueña de cada reserva",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10 (log y paso en docs/sabre/12; falta guardar la oficina en la orden)",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-189",
+  "gravedad": "Media",
+  "que": "Sabre: tramos cancelados por la aerolínea o con cambio de horario no se veían y se intentaba emitir igual",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-190",
+  "gravedad": "Mejora",
+  "que": "Sabre: «emitida» por contar tiquetes y no por pasajero",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-191",
+  "gravedad": "Mejora",
+  "que": "El panel decía «no confirmó la emisión» también ante una emisión parcial conocida",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ },
+ {
+  "id": "CAMP-192",
+  "gravedad": "Media",
+  "que": "Las reservas de la arrendadora falsa (stack E2E) contaban como ventas reales en USD en Reportes, Inicio y Mi Red",
+  "donde": "Revisión de código: acceso, carteras y emisión de Sabre",
+  "casos": "",
+  "estado": "corregido",
+  "nota": "🔧 lote 10",
+  "fecha": "2026-12-12"
+ }
+]

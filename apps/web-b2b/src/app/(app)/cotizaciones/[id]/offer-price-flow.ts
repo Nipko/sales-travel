@@ -147,7 +147,7 @@ export const PRICE_CHECK_FRESH_MS = 5 * 60_000;
  * llamada al proveedor sólo gastaría cuota.
  */
 export function shouldAutoVerifyPrice(status: string): boolean {
-  return status !== 'accepted' && status !== 'cancelled';
+  return !['accepted', 'cancelled', 'rejected', 'booked'].includes(status);
 }
 
 /**

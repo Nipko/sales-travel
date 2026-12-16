@@ -8,6 +8,8 @@ import { LatamNdcProviderFactory } from '../providers-latam/latam-ndc.factory.js
 import { LatamNdcProviderModule } from '../providers-latam/latam-ndc.module.js';
 import { SabreProviderFactory } from '../providers-sabre/sabre.factory.js';
 import { SabreProviderModule } from '../providers-sabre/sabre.module.js';
+import { TravelportProviderFactory } from '../providers-travelport/travelport.factory.js';
+import { TravelportProviderModule } from '../providers-travelport/travelport.module.js';
 import { FlightProviderRegistry } from './flight-provider.registry.js';
 import { describeLegacyOptIn, parseLegacyOptIn, type LegacyOptIn } from './legacy-opt-in.js';
 import {
@@ -18,6 +20,7 @@ import {
   type ProviderFlagsPort,
   type TenantProviderFactory,
 } from './provider.types.js';
+import { FakeFlightsFactory, fakeProvidersEnabled } from '../providers-fake/fake-flights.js';
 
 /**
  * LEGADO: el encendido de proveedores de vuelos por variable de entorno de antes de que el
@@ -67,15 +70,25 @@ export class EnvProviderFlags implements ProviderFlagsPort {
  * La habilitación por tenant la dan los ajustes del superadmin, con la variable legado detrás.
  */
 @Module({
-  imports: [LatamNdcProviderModule, SabreProviderModule, ProviderEnablementModule],
+  imports: [
+    LatamNdcProviderModule,
+    SabreProviderModule,
+    TravelportProviderModule,
+    ProviderEnablementModule,
+  ],
   providers: [
     {
       provide: FLIGHT_PROVIDER_FACTORIES,
       useFactory: (
         latam: LatamNdcProviderFactory,
         sabre: SabreProviderFactory,
-      ): TenantProviderFactory<FlightProviderAdapter>[] => [latam, sabre],
-      inject: [LatamNdcProviderFactory, SabreProviderFactory],
+        travelport: TravelportProviderFactory,
+      ): TenantProviderFactory<FlightProviderAdapter>[] =>
+        // El proveedor falso sólo en el stack E2E (INF-4); fuera de él, el arranque falla.
+        fakeProvidersEnabled()
+          ? [latam, sabre, travelport, new FakeFlightsFactory()]
+          : [latam, sabre, travelport],
+      inject: [LatamNdcProviderFactory, SabreProviderFactory, TravelportProviderFactory],
     },
     EnvProviderFlags,
     {

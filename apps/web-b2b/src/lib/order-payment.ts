@@ -211,9 +211,18 @@ function warningsOf(body: Record<string, unknown>): string[] {
 export function paymentLinkOutcomeOf(status: number, body: unknown): PaymentOutcome {
   if (status >= 200 && status < 300 && isRecord(body)) {
     if (body['success'] === true) return { ok: true, warnings: warningsOf(body) };
-    return { ok: false, message: errorMessageOf(body) ?? PAYMENT_MESSAGES.sendFailed };
+    return { ok: false, message: linkErrorText(errorMessageOf(body)) };
   }
   return { ok: false, message: rejectionMessage(status, body, PAYMENT_MESSAGES.sendFailed) };
+}
+
+/**
+ * El rechazo de LATAM llega como «LATAM error <código>: <descripción en inglés>»: el vendedor lee
+ * nuestro texto, no el técnico. Un mensaje nuestro (en español) pasa tal cual.
+ */
+function linkErrorText(message: string | null | undefined): string {
+  if (message == null || /^latam[\s:]/i.test(message)) return PAYMENT_MESSAGES.sendFailed;
+  return message;
 }
 
 /** Lo que respondió `POST /pay`: pagado (con el estado nuevo, si vino), o por qué no. */

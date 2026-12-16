@@ -340,3 +340,122 @@ describe('AllExceptionsFilter — marcas de conciliación y detalles publicables
     expect(cuerpo(r)).not.toHaveProperty('details');
   });
 });
+
+describe('AllExceptionsFilter — id de ruta mal formado (QA-H-01)', () => {
+  function conParams(
+    params: Record<string, string>,
+    query: Record<string, string> = {},
+  ): Respuesta {
+    const json = vi.fn();
+    const status = vi.fn(() => ({ json }));
+    const host = {
+      switchToHttp: () => ({
+        getResponse: () => ({ status }),
+        getRequest: () => ({ method: 'GET', url: '/orders/x', params, query }),
+      }),
+    } as unknown as ArgumentsHost;
+    return { host, status, json };
+  }
+  const pg22P02 = () =>
+    Object.assign(new Error('invalid input syntax for type uuid: "abc"'), { code: '22P02' });
+
+  it('un 22P02 con un parámetro que no es UUID sale como 400 INVALID_ID, sin el texto de Postgres', () => {
+    const r = conParams({ id: 'no-es-un-uuid' });
+    new AllExceptionsFilter().catch(pg22P02(), r.host);
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(cuerpo(r)).toMatchObject({ statusCode: 400, reason: 'INVALID_ID' });
+    expect(JSON.stringify(cuerpo(r))).not.toContain('invalid input syntax');
+  });
+
+  it('un 22P02 con todos los parámetros bien formados sigue siendo 500: es un bug nuestro', () => {
+    const r = conParams({ id: '7d0f1a3e-2b4c-4d5e-8f60-718293a4b5c6' });
+    new AllExceptionsFilter().catch(pg22P02(), r.host);
+    expect(r.status).toHaveBeenCalledWith(500);
+  });
+
+  it('otro error de base con un id mal formado no se disfraza de 400', () => {
+    const r = conParams({ id: 'abc' });
+    new AllExceptionsFilter().catch(Object.assign(new Error('boom'), { code: '23503' }), r.host);
+    expect(r.status).toHaveBeenCalledWith(500);
+  });
+
+  it('también un id mal formado en la query (QA-H-36)', () => {
+    const r = conParams({}, { tenantId: 'no-es-uuid' });
+    new AllExceptionsFilter().catch(pg22P02(), r.host);
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(cuerpo(r)).toMatchObject({ reason: 'INVALID_ID' });
+  });
+});
+
+describe('AllExceptionsFilter — índice único (23505)', () => {
+  it('sale como 409 DUPLICATE_RECORD, en tú y sin el texto de Postgres', () => {
+    const r = respuesta();
+    const pg = Object.assign(
+      new Error('duplicate key value violates unique constraint "idx_customers_unique_document"'),
+      { code: '23505', constraint: 'idx_customers_unique_document', detail: 'Key (x)=(y)' },
+    );
+    new AllExceptionsFilter().catch(pg, r.host);
+    expect(r.status).toHaveBeenCalledWith(409);
+    expect(cuerpo(r)).toMatchObject({
+      statusCode: 409,
+      error: 'Conflict',
+      reason: 'DUPLICATE_RECORD',
+    });
+    const texto = JSON.stringify(cuerpo(r));
+    expect(texto).not.toContain('idx_customers');
+    expect(texto).not.toContain('Key (x)');
+    expect(voseoIn(String(cuerpo(r)['message']))).toEqual([]);
+  });
+
+  it('un 23505 ya traducido por el servicio (HttpException) se respeta', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(
+      new ConflictException({ error: 'Conflict', message: 'Propio.', reason: 'PROPIO' }),
+      r.host,
+    );
+    expect(cuerpo(r)).toMatchObject({ statusCode: 409, message: 'Propio.', reason: 'PROPIO' });
+  });
+});
+
+describe('AllExceptionsFilter — errores del parser del cuerpo (QA-H-35)', () => {
+  const parserError = (type: string, status: number) =>
+    Object.assign(new Error('raw-body'), { type, status, statusCode: status, expose: true });
+
+  it('un cuerpo demasiado grande sale como 413, no como 500', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(parserError('entity.too.large', 413), r.host);
+    expect(r.status).toHaveBeenCalledWith(413);
+    expect(cuerpo(r)).toMatchObject({ statusCode: 413, reason: 'PAYLOAD_TOO_LARGE' });
+  });
+
+  it('un JSON roto que Nest ya envolvió en BadRequestException también sale como MALFORMED_BODY', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(
+      new BadRequestException('Expected double-quoted property name in JSON at position 19'),
+      r.host,
+    );
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(cuerpo(r)).toMatchObject({
+      reason: 'MALFORMED_BODY',
+      message: 'No pudimos leer los datos enviados.',
+    });
+    expect(JSON.stringify(cuerpo(r))).not.toContain('position');
+  });
+
+  it('un 400 propio que menciona JSON no se confunde con un cuerpo roto', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(
+      new BadRequestException({ message: 'el detalle no es un JSON válido', fields: [] }),
+      r.host,
+    );
+    expect(cuerpo(r)).not.toMatchObject({ reason: 'MALFORMED_BODY' });
+  });
+
+  it('un JSON roto sale como 400 sin el texto del parser', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(parserError('entity.parse.failed', 400), r.host);
+    expect(r.status).toHaveBeenCalledWith(400);
+    expect(cuerpo(r)).toMatchObject({ reason: 'MALFORMED_BODY' });
+    expect(JSON.stringify(cuerpo(r))).not.toContain('raw-body');
+  });
+});

@@ -7,6 +7,7 @@ import { ProviderEnablementController } from './provider-enablement.controller.j
 import { ProviderEnablementModule } from './provider-enablement.module.js';
 import { ProviderEnablementService } from './provider-enablement.service.js';
 import { ProviderHealthService } from './provider-health.service.js';
+import { KillSwitchNoticeService } from './kill-switch-notice.service.js';
 
 /**
  * El panel de la plataforma para la habilitación de proveedores y su salud. Aparte de
@@ -24,7 +25,7 @@ import { ProviderHealthService } from './provider-health.service.js';
     SearchModule,
   ],
   controllers: [ProviderEnablementController],
-  providers: [ProviderEnablementService, ProviderHealthService],
+  providers: [ProviderEnablementService, ProviderHealthService, KillSwitchNoticeService],
   exports: [ProviderEnablementService],
 })
 export class ProviderEnablementAdminModule {}

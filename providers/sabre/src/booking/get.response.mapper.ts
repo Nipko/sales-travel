@@ -1,6 +1,7 @@
 import type {
   AirlineLocator,
   OrderForModification,
+  OrderSegmentAlert,
   OrderView,
   TicketDocument,
   TicketingDeadline,
@@ -100,7 +101,8 @@ export type SabreBookingWarningCode =
   | 'ancillary-malformed'
   | 'booking-signature-absent'
   | 'booking-signature-in-display-response'
-  | 'provider-reported-issue';
+  | 'provider-reported-issue'
+  | OrderSegmentAlert;
 
 /** Un ítem cancelable. `itemId` es **string** con patrón `^[A-Z0-9]+$` (`:1874-1880`), no número. */
 export interface SabreBookingItem {
@@ -635,6 +637,60 @@ function resolveTicketingDeadline(
   );
 }
 
+/** Los estados de un tramo de vuelo que se pueden emitir. */
+const SABRE_SEGMENT_CONFIRMED_NAMES: ReadonlySet<SabreStatusName> = new Set<SabreStatusName>([
+  'Confirmed',
+  'Infant/No Seat',
+]);
+
+/**
+ * Códigos de estado del tramo que dicen «cambio de horario» (`TK` confirmado con otro horario, `TL`
+ * en espera, `TN` pendiente). El contrato no tiene enum para `flightStatusCode`: son los códigos
+ * de estado de segmento del GDS.
+ */
+const SABRE_SCHEDULE_CHANGE_CODES: ReadonlySet<string> = new Set(['TK', 'TL', 'TN']);
+
+/**
+ * Códigos que dicen «no confirmado» aunque el nombre falte o diga otra cosa: rechazado o
+ * cancelado por la aerolínea (`UN`, `UC`, `UU`, `US`, `HX`, `NO`), en espera (`HL`, `LL`) o
+ * solicitado sin respuesta (`HN`, `NN`, `PN`).
+ */
+const SABRE_SEGMENT_UNCONFIRMED_CODES: ReadonlySet<string> = new Set([
+  'UN',
+  'UC',
+  'UU',
+  'US',
+  'HX',
+  'NO',
+  'HL',
+  'LL',
+  'HN',
+  'NN',
+  'PN',
+]);
+
+/**
+ * Si algún tramo de vuelo no está confirmado o cambió de horario. `segment-not-confirmed` gana:
+ * es el que impide emitir. Un tramo sin estado no alerta: no se sabe, y la emisión lo dirá.
+ */
+export function sabreSegmentAlertOf(
+  items: readonly SabreBookingItem[],
+): OrderSegmentAlert | undefined {
+  let alert: OrderSegmentAlert | undefined;
+  for (const item of items) {
+    if (item.kind !== 'FLIGHT') continue;
+    const code = item.statusCode?.trim().toUpperCase();
+    if (
+      (code !== undefined && SABRE_SEGMENT_UNCONFIRMED_CODES.has(code)) ||
+      (item.statusName !== undefined && !SABRE_SEGMENT_CONFIRMED_NAMES.has(item.statusName))
+    ) {
+      return 'segment-not-confirmed';
+    }
+    if (code !== undefined && SABRE_SCHEDULE_CHANGE_CODES.has(code)) alert = 'schedule-change';
+  }
+  return alert;
+}
+
 /**
  * Cancelada sólo si HAY ítems y **todos** están en `Cancelled`. Con cero ítems el resultado es
  * `NO_CONTENT`, nunca `CANCELLED`: no distinguiríamos una reserva vaciada de una lectura filtrada
@@ -657,6 +713,9 @@ function buildSnapshot(
   const ticketingDeadline = resolveTicketingDeadline(response, warnings);
   const ancillaries = collectAncillaries(response, warnings);
   const status = resolveStatus(items);
+  // Una reserva cancelada entera no alerta por tramo: ya lo dice su estado.
+  const segmentAlert = status === 'CANCELLED' ? undefined : sabreSegmentAlertOf(items);
+  if (segmentAlert !== undefined) addWarning(warnings, segmentAlert);
   const hasTicketingDocuments =
     (response.flightTickets?.length ?? 0) > 0 ||
     (response.nonElectronicTickets?.length ?? 0) > 0 ||
@@ -687,6 +746,8 @@ function buildSnapshot(
     ...(ticketNumbers.length === 0 ? {} : { ticketNumbers }),
     ...(documents === undefined ? {} : { documents }),
     ...(ticketingDeadline === undefined ? {} : { ticketingDeadline }),
+    ...(isTicketed === undefined ? {} : { isTicketed }),
+    ...(segmentAlert === undefined ? {} : { segmentAlert }),
     status,
   };
 

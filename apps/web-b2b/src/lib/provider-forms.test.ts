@@ -19,7 +19,7 @@ import {
   providerFormsForNode,
   statusEnablesProvider,
   statusNotice,
-  keepsStoredCredentials,
+  credentialsForSave,
   validateProviderDraft,
   type AccountEditorDraft,
   type AccountSubmission,
@@ -45,14 +45,31 @@ function validSabreDraft(): DraftSections {
 }
 
 describe('catálogo de proveedores', () => {
-  it('incluye a Sabre, TBO Holidays y Despegar junto a los dos que ya estaban', () => {
+  it('incluye a Sabre, Travelport, TBO Holidays y Despegar junto a los dos que ya estaban', () => {
     expect(Object.keys(PROVIDERS).sort()).toEqual([
       'agent-cars',
       'despegar-hotels',
       'latam-ndc',
       'sabre',
       'tbo-hotels',
+      'travelport',
     ]);
+  });
+
+  it('Travelport: secretos OAuth sin recortar, PCC o access group, y arranca en sandbox', () => {
+    const form = providerFormFor('travelport')!;
+    expect(form.initialStatus).toBe('sandbox');
+    expect(form.fallsBackToPlatformCredentials).toBe(false);
+    const payload = buildProviderAccountPayload(form, {
+      credentials: { username: 'u', password: ' p ', clientId: 'c', clientSecret: 's' },
+      config: {},
+    });
+    expect(payload.credentials['password']).toBe(' p ');
+    expect(payload.config).toMatchObject({ environment: 'pp', gds: '1G', contentSources: 'GDS' });
+    expect(form.draftIssues!(payload)['pcc']).toBeDefined();
+    expect(form.draftIssues!({ ...payload, config: { ...payload.config, pcc: '79JP' } })).toEqual(
+      {},
+    );
   });
 
   it('Despegar: api key cifrada, factura en el blob cifrado y entorno por URL', () => {
@@ -199,19 +216,43 @@ describe('editar una cuenta sin volver a cargar las credenciales', () => {
   const soloConfig = { credentials: {}, config: { ticketPrinterCountry: 'CO' } };
 
   it('al editar, credenciales vacías se conservan: valida sólo la configuración', () => {
-    expect(keepsStoredCredentials(sabre(), soloConfig, true)).toBe(true);
+    expect(credentialsForSave(sabre(), soloConfig, true)).toEqual({ keepCredentials: true });
     expect(validateProviderDraft(sabre(), soloConfig, { editing: true }).ok).toBe(true);
   });
 
   it('al conectar, vacías siguen sin poder guardarse', () => {
-    expect(keepsStoredCredentials(sabre(), soloConfig, false)).toBe(false);
+    expect(credentialsForSave(sabre(), soloConfig, false)).toEqual({ credentials: {} });
     expect(validateProviderDraft(sabre(), soloConfig).ok).toBe(false);
   });
 
-  it('con una credencial tecleada al editar, se cargan todas como al conectar', () => {
-    const draft = { credentials: { epr: '1234567' }, config: {} };
-    expect(keepsStoredCredentials(sabre(), draft, true)).toBe(false);
-    expect(validateProviderDraft(sabre(), draft, { editing: true }).ok).toBe(false);
+  it('con una credencial tecleada al editar, viaja sólo ésa y el resto se conserva', () => {
+    const draft = { credentials: { password: ' nueva ' }, config: {} };
+    expect(credentialsForSave(sabre(), draft, true)).toEqual({
+      keepCredentials: true,
+      credentials: { password: 'nueva' },
+    });
+    expect(validateProviderDraft(sabre(), draft, { editing: true }).ok).toBe(true);
+  });
+
+  it('lo tecleado al editar se sigue validando', () => {
+    const draft = { credentials: { homePcc: 'ABCDE' }, config: {} };
+    const result = validateProviderDraft(sabre(), draft, { editing: true });
+    expect(result.fieldErrors[fieldKey('credentials', 'homePcc')]).toBeDefined();
+  });
+
+  it('Despegar: cambiar sólo la facturación no exige la API key ni manda defaults', () => {
+    const form = providerFormFor('despegar-hotels');
+    if (!form) throw new Error('despegar-hotels tiene que seguir en el catálogo');
+    const draft = {
+      credentials: { invoiceIdNumber: '900123456', invoiceStreet: 'Calle 100' },
+      config: {},
+    };
+    expect(validateProviderDraft(form, draft, { editing: true }).ok).toBe(true);
+    // Sin `invoiceFiscalStatus`: su default no es lo guardado y lo pisaría.
+    expect(credentialsForSave(form, draft, true)).toEqual({
+      keepCredentials: true,
+      credentials: { invoiceIdNumber: '900123456', invoiceStreet: 'Calle 100' },
+    });
   });
 });
 
@@ -1290,7 +1331,7 @@ describe('TBO Holidays — nace en Sandbox y la pantalla lo explica', () => {
     expect(note).toContain('no habilita TBO');
     expect(note).toContain('estado Activo');
     // Promover exige volver a cargar la credencial: el API no la devuelve.
-    expect(note).toContain('carga de nuevo usuario y contraseña');
+    expect(note).toContain('usuario y contraseña se conservan');
   });
 
   it('no promete que Activo alcance: TBO además se enciende agencia por agencia (opt-in)', () => {

@@ -80,6 +80,7 @@ export {
   buildDistribution,
 } from './availability/request.builder';
 export {
+  hasPriceCurrency,
   isBookableRoompack,
   mapAvailability,
   mapMealPlan,

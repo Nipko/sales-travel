@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   Zap,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '../../../../components/ui/button';
 import { Card, CardContent } from '../../../../components/ui/card';
 import { cn } from '../../../../lib/cn';
@@ -40,7 +40,7 @@ import {
   type AccountEditorDraft,
   type Notice,
   type ProviderAccountStatus,
-  keepsStoredCredentials,
+  credentialsForSave,
   validateProviderDraft,
 } from '../../../../lib/provider-forms';
 import { networkRoot, nodeKindLabel, treeOrder } from '../../../../lib/tenant-network';
@@ -171,6 +171,10 @@ export default function ProveedoresPage() {
   );
 
   const activeTenantId = selectedTenant?.id;
+  // La agencia vigente, para descartar respuestas de una que ya se dejó: cambiando rápido A→B→C
+  // la última en llegar pisaba a la elegida, y editar desde esa tarjeta copiaba en B la cuenta de A.
+  const currentTenant = useRef(activeTenantId);
+  currentTenant.current = activeTenantId;
 
   // Cargar cuentas y resolución de orígenes para la agencia seleccionada
   const loadAccounts = useCallback(async () => {
@@ -180,9 +184,10 @@ export default function ProveedoresPage() {
         `/api/provider-accounts?tenantId=${encodeURIComponent(activeTenantId)}`,
       );
       const data = (await res.json()) as { accounts?: ProviderAccount[] };
+      if (currentTenant.current !== activeTenantId) return;
       setAccounts((data.accounts ?? []).filter((a) => a.providerCode !== 'email'));
     } catch {
-      setAccounts([]);
+      if (currentTenant.current === activeTenantId) setAccounts([]);
     }
   }, [activeTenantId]);
 
@@ -202,6 +207,7 @@ export default function ProveedoresPage() {
         }
       }),
     );
+    if (currentTenant.current !== activeTenantId) return;
     setOrigins(new Map(entries));
   }, [activeTenantId]);
 
@@ -213,6 +219,7 @@ export default function ProveedoresPage() {
         `/api/tenant/provider-disclosure?tenantId=${encodeURIComponent(activeTenantId)}`,
       );
       const data = (await res.json()) as { error?: string };
+      if (currentTenant.current !== activeTenantId) return;
       // El proxy contesta 200 con el ajuste oculto y `error` al lado cuando el API falla:
       // la pantalla se pinta igual, pero no puede decir que está oculto por decisión de
       // nadie si en realidad no se pudo leer.
@@ -226,6 +233,10 @@ export default function ProveedoresPage() {
 
   useEffect(() => {
     if (activeTenantId) {
+      // Nada de la agencia anterior mientras carga la nueva.
+      setAccounts([]);
+      setOrigins(null);
+      setDisclosure(DISCLOSURE_HIDDEN);
       void loadAccounts();
       void loadOrigins();
       void loadDisclosure();
@@ -388,7 +399,7 @@ export default function ProveedoresPage() {
 
     const editing = editor?.kind === 'edit';
     const validation = validateProviderDraft(provider, { credentials, config }, { editing });
-    const keepCredentials = keepsStoredCredentials(provider, { credentials, config }, editing);
+    const sentCredentials = credentialsForSave(provider, { credentials, config }, editing);
     if (!validation.ok) {
       setFieldErrors(validation.fieldErrors);
       setError(validation.summary ?? 'Revisa los campos marcados.');
@@ -405,9 +416,7 @@ export default function ProveedoresPage() {
           tenantId: selectedTenant.id,
           providerCode,
           label: submission.label,
-          ...(keepCredentials
-            ? { keepCredentials: true }
-            : { credentials: submission.payload.credentials }),
+          ...sentCredentials,
           config: submission.payload.config,
           isInheritable,
           status,
@@ -459,6 +468,7 @@ export default function ProveedoresPage() {
           <div className="flex items-center gap-2 rounded-xl border border-[var(--color-border)]/60 bg-[var(--color-surface)] p-1.5 shadow-xs">
             <Building2 className="size-4 text-[var(--color-fg-subtle)] ml-2" />
             <select
+              aria-label="Agencia"
               value={selectedTenant?.id ?? ''}
               onChange={(e) => {
                 const found = tenants.find((t) => t.id === e.target.value);
@@ -485,8 +495,8 @@ export default function ProveedoresPage() {
           </strong>{' '}
           Las credenciales se cifran con estándar AES-GCM (32 bytes) y nunca se transmiten en claro
           al navegador. Cuando una cuenta se encuentra en estado{' '}
-          <strong className="text-emerald-700">Activo</strong>, el motor de cotización la incluye
-          automáticamente en cada búsqueda en paralelo.
+          <strong className="text-emerald-700 dark:text-emerald-300">Activo</strong>, el motor de
+          cotización la incluye automáticamente en cada búsqueda en paralelo.
         </div>
       </div>
 
@@ -511,6 +521,9 @@ export default function ProveedoresPage() {
           const idleOwn = activeOwn ? undefined : ownAccounts[0];
           const ownable = canOwnAccount(form, selectedTenant?.tenantType ?? '');
           const isResolved = isResolvedOrigin(origin);
+          // Mientras se consulta la resolución no se sabe nada: «No configurado» se leía como un
+          // proveedor sin cuenta aunque la agencia la heredara (CAMP-11).
+          const checking = origins === null;
 
           return (
             <Card
@@ -538,7 +551,11 @@ export default function ProveedoresPage() {
 
                   {/* Estado Badge */}
                   <div>
-                    {isResolved ? (
+                    {checking ? (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-2.5 py-1 text-[10px] font-medium text-[var(--color-fg-subtle)]">
+                        Consultando…
+                      </span>
+                    ) : isResolved ? (
                       <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-700 shadow-2xs">
                         <span className="size-1.5 rounded-full bg-emerald-500 animate-pulse" />
                         Conectado ({origin.inherited ? 'Heredado' : 'Propio'})
@@ -564,13 +581,15 @@ export default function ProveedoresPage() {
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-[var(--color-fg-subtle)] font-medium">Resolución:</span>
                     <span className="font-semibold text-[var(--color-fg)]">
-                      {isResolved
-                        ? origin.inherited
-                          ? `Heredada de ${ownerNameOf(origin.ownerTenantId)}`
-                          : `Cuenta propia (${origin.label})`
-                        : form.fallsBackToPlatformCredentials
-                          ? 'Credenciales globales de plataforma'
-                          : 'Sin cuenta activa (no cotiza)'}
+                      {checking
+                        ? 'Consultando…'
+                        : isResolved
+                          ? origin.inherited
+                            ? `Heredada de ${ownerNameOf(origin.ownerTenantId)}`
+                            : `Cuenta propia (${origin.label})`
+                          : form.fallsBackToPlatformCredentials
+                            ? 'Credenciales globales de plataforma'
+                            : 'Sin cuenta activa (no cotiza)'}
                     </span>
                   </div>
 
@@ -645,7 +664,7 @@ export default function ProveedoresPage() {
                   ) : ownable ? (
                     <Button
                       size="sm"
-                      className="gap-1.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold shadow-xs cursor-pointer"
+                      className="gap-1.5 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-[var(--color-primary-fg)] text-xs font-semibold shadow-xs cursor-pointer"
                       onClick={() => startCreate(code)}
                     >
                       <Plus className="size-3.5" />

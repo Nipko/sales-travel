@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   createOrderReconciliationView,
   createOrderTransportFailureView,
+  closedQuotationNotice,
   isAmbiguousCreateHttpStatus,
+  isBookableQuotation,
   shouldShowBookingForm,
   type BookingOutcomeView,
 } from './create-order-reconciliation';
@@ -90,6 +92,8 @@ describe('fallos de transporte después del POST', () => {
 
     expect(isAmbiguousCreateHttpStatus(504)).toBe(true);
     expect(isAmbiguousCreateHttpStatus(502)).toBe(true);
+    // 501: la operación no existe para ese proveedor y no se llamó a nadie (QA-H-14).
+    expect(isAmbiguousCreateHttpStatus(501)).toBe(false);
     expect(view.outcome).toBe('UNCERTAIN');
     expect(view.error).toMatch(/No volver a reservar/i);
     expect(shouldShowBookingForm(view)).toBe(false);
@@ -109,5 +113,24 @@ describe('shouldShowBookingForm', () => {
     expect(shouldShowBookingForm(result('PENDING'))).toBe(false);
     expect(shouldShowBookingForm(result('PARTIAL'))).toBe(false);
     expect(shouldShowBookingForm(result('CONFIRMED'))).toBe(false);
+  });
+});
+
+describe('reservar según el estado de la cotización', () => {
+  it('sólo se reserva una cotización en borrador, enviada o aceptada', () => {
+    for (const s of ['draft', 'sent', 'accepted']) expect(isBookableQuotation(s)).toBe(true);
+    for (const s of ['booked', 'cancelled', 'rejected', 'expired']) {
+      expect(isBookableQuotation(s)).toBe(false);
+    }
+  });
+
+  it('una cerrada explica por qué; una ya reservada no agrega nada', () => {
+    expect(closedQuotationNotice('rejected')).toBe(
+      'Esta cotización está rechazada: no se puede reservar. Crea una nueva búsqueda.',
+    );
+    expect(closedQuotationNotice('cancelled')).toMatch(/está cancelada/);
+    expect(closedQuotationNotice('expired')).toMatch(/está expirada/);
+    expect(closedQuotationNotice('booked')).toBeUndefined();
+    expect(closedQuotationNotice('draft')).toBeUndefined();
   });
 });

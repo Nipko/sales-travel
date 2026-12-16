@@ -19,8 +19,19 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  cloneElement,
+  isValidElement,
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useState,
+} from 'react';
+import { useAgencySwitcher } from '../../../components/layout/agency-switcher';
+import { NoAccess } from '../../../components/layout/no-access';
 import { useViewer } from '../../../components/layout/viewer-context';
+import { seesAdministration } from '../../../lib/nav';
 import { NodeKindBadge, NodeKindPicker } from '../../../components/network/node-kind';
 import { Button } from '../../../components/ui/button';
 import { Dialog } from '../../../components/ui/dialog';
@@ -43,7 +54,7 @@ import {
   providerFormFor,
   providerFormsForNode,
   statusEnablesProvider,
-  keepsStoredCredentials,
+  credentialsForSave,
   validateProviderDraft,
   type AccountEditorDraft,
   type Notice,
@@ -82,6 +93,7 @@ import {
   statusLabel,
   type CreatableKind,
 } from '../../../lib/tenant-network';
+import { canInviteNodeAdmin } from '../../../lib/tenant-admin-team';
 
 interface NetworkTenant {
   id: string;
@@ -183,6 +195,8 @@ interface SalesRow {
 
 export default function RedPage() {
   const { superadmin } = useViewer();
+  const rolActual = useAgencySwitcher().current?.role;
+  const administra = superadmin || seesAdministration(rolActual);
   const [tenants, setTenants] = useState<NetworkTenant[]>([]);
   const [loading, setLoading] = useState(true);
   const [createFor, setCreateFor] = useState<NetworkTenant | null>(null);
@@ -313,14 +327,17 @@ export default function RedPage() {
               >
                 <Percent className="size-3.5" />
                 Reglas
+                <span className="sr-only"> de {t.name}</span>
               </Button>
               <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setCredsFor(t)}>
                 <KeyRound className="size-3.5" />
                 Credenciales
+                <span className="sr-only"> de {t.name}</span>
               </Button>
               <Button variant="ghost" size="sm" className="gap-1.5" onClick={() => setEmailFor(t)}>
                 <Mail className="size-3.5" />
                 Email
+                <span className="sr-only"> de {t.name}</span>
               </Button>
               <Button asChild variant="ghost" size="sm" className="gap-1.5">
                 <Link href={`/admin/usuarios?tenant=${encodeURIComponent(t.id)}`}>
@@ -356,6 +373,15 @@ export default function RedPage() {
         ...renderRows(kids, level + 1),
       ];
     });
+  }
+
+  if (!administra) {
+    return (
+      <NoAccess
+        title="Mi Red es de quien administra la agencia"
+        reason="Con tu rol en esta agencia no puedes ver ni cambiar su red. Si necesitas algo de aquí, pídeselo a un administrador."
+      />
+    );
   }
 
   return (
@@ -448,6 +474,7 @@ export default function RedPage() {
         <CreateAgencyModal
           parent={createFor}
           superadmin={superadmin}
+          actorRole={rolActual}
           onClose={() => setCreateFor(null)}
           onCreated={() => {
             setCreateFor(null);
@@ -482,17 +509,20 @@ export default function RedPage() {
 function CreateAgencyModal({
   parent,
   superadmin,
+  actorRole,
   onClose,
   onCreated,
 }: {
   parent: NetworkTenant;
   superadmin: boolean;
+  actorRole: string | undefined;
   onClose: () => void;
   onCreated: () => void;
 }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const kinds = creatableKinds(parent, { superadmin });
+  const invitaAdmin = canInviteNodeAdmin(actorRole, superadmin);
   const [form, setForm] = useState<CreateForm>({
     name: '',
     slug: '',
@@ -551,7 +581,7 @@ function CreateAgencyModal({
           ...createFields(kind),
           parentTenantId: parent.id,
           // Vacío es "sin admin": no se manda, en vez de un '' que el API tenga que interpretar.
-          ...(adminEmail.trim() ? { adminEmail: adminEmail.trim() } : {}),
+          ...(invitaAdmin && adminEmail.trim() ? { adminEmail: adminEmail.trim() } : {}),
           ...(seats === undefined ? {} : { concurrentSeats: seats }),
           ...(idle === undefined ? {} : { idleTimeoutMinutes: idle }),
         }),
@@ -673,25 +703,37 @@ function CreateAgencyModal({
             />
           </div>
         ) : null}
-        <div className="sm:col-span-2">
-          <div className="my-1 border-t border-[var(--color-border)]" />
-          <p className="text-xs font-medium text-[var(--color-fg-muted)]">
-            Admin de la agencia (opcional)
-          </p>
-          <p className="mt-0.5 text-xs text-[var(--color-fg-muted)]">
-            Le enviamos una invitación por correo: al aceptarla elige su propia contraseña.
-          </p>
-        </div>
-        <Field className="sm:col-span-2" label="Email admin">
-          <input
-            type="email"
-            autoComplete="off"
-            value={form.adminEmail}
-            onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
-            placeholder="admin@agencia.com"
-            className={inputClass}
-          />
-        </Field>
+        {invitaAdmin ? (
+          <>
+            <div className="sm:col-span-2">
+              <div className="my-1 border-t border-[var(--color-border)]" />
+              <p className="text-xs font-medium text-[var(--color-fg-muted)]">
+                Admin de la agencia (opcional)
+              </p>
+              <p className="mt-0.5 text-xs text-[var(--color-fg-muted)]">
+                Le enviamos una invitación por correo: al aceptarla elige su propia contraseña.
+              </p>
+            </div>
+            <Field className="sm:col-span-2" label="Email admin">
+              <input
+                type="email"
+                autoComplete="off"
+                value={form.adminEmail}
+                onChange={(e) => setForm({ ...form, adminEmail: e.target.value })}
+                placeholder="admin@agencia.com"
+                className={inputClass}
+              />
+            </Field>
+          </>
+        ) : (
+          <div className="sm:col-span-2">
+            <div className="my-1 border-t border-[var(--color-border)]" />
+            <p className="text-xs text-[var(--color-fg-muted)]">
+              Tu rol no alcanza para darle un admin al nodo nuevo: créalo y pide a quien administra
+              tu red que invite a su admin desde Equipo.
+            </p>
+          </div>
+        )}
       </div>
       {error && <ErrorBox>{error}</ErrorBox>}
     </Dialog>
@@ -941,7 +983,7 @@ function CredentialsModal({
 
     const editing = editor?.kind === 'edit';
     const validation = validateProviderDraft(provider, { credentials, config }, { editing });
-    const keepCredentials = keepsStoredCredentials(provider, { credentials, config }, editing);
+    const sentCredentials = credentialsForSave(provider, { credentials, config }, editing);
     if (!validation.ok) {
       setFieldErrors(validation.fieldErrors);
       setError(validation.summary ?? 'Revisa los campos marcados.');
@@ -959,9 +1001,7 @@ function CredentialsModal({
           providerCode,
           // La etiqueta del aviso, no otra: es la misma que decidió qué decía la cartelería.
           label: submission.label,
-          ...(keepCredentials
-            ? { keepCredentials: true }
-            : { credentials: submission.payload.credentials }),
+          ...sentCredentials,
           config: submission.payload.config,
           isInheritable,
           status,
@@ -1288,36 +1328,74 @@ function ProviderOrigin({
 
 interface MarkupRule {
   id: string;
+  /** Nodo que configuró la regla: el override del consolidador se guarda en la agencia pero es suyo. */
+  ownerTenantId?: string;
   vertical: string;
   ruleType: string;
   valueMinor: number;
+  /** Moneda del monto de una regla fija; `null` en porcentajes. */
+  currency?: string | null;
   priority: number;
   status: string;
 }
 
 interface WaterfallStep {
+  tenantId?: string;
   tenantName: string;
   level: number;
   ruleType: string;
   addedMinor: number;
 }
 
+/**
+ * El simulador como lo devuelve el API: el neto y los pasos de los niveles de arriba sólo vienen si
+ * los administras; si no, van sumados en `costMinor` (docs/platform/12 §3.3).
+ */
+interface WaterfallView {
+  netMinor?: number;
+  costMinor: number;
+  finalMinor: number;
+  totalMarkupMinor: number;
+  breakdown: WaterfallStep[];
+  currency: string | null;
+}
+
+const CURRENCY_RE = /^[A-Z]{3}$/;
+
 const VERTICALS = ['all', 'flights', 'hotels', 'cars', 'assistance', 'activities'];
+/** Los verticales en castellano: el código viaja al API, el vendedor lee esto (CAMP-33). */
+const VERTICAL_LABEL: Readonly<Record<string, string>> = {
+  all: 'Todos',
+  flights: 'Vuelos',
+  hotels: 'Hoteles',
+  cars: 'Autos',
+  assistance: 'Asistencia al viajero',
+  activities: 'Actividades',
+};
+const verticalLabelOf = (v: string): string => VERTICAL_LABEL[v] ?? v;
 
 function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () => void }) {
   const [rules, setRules] = useState<MarkupRule[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [form, setForm] = useState({ vertical: 'all', ruleType: 'percentage', value: '' });
+  const [form, setForm] = useState({
+    vertical: 'all',
+    ruleType: 'percentage',
+    value: '',
+    currency: '',
+  });
 
   // Simulador
   const [simVertical, setSimVertical] = useState('flights');
   const [simNet, setSimNet] = useState('100000');
-  const [sim, setSim] = useState<{ final: number; markup: number; steps: WaterfallStep[] } | null>(
-    null,
-  );
+  const [simCurrency, setSimCurrency] = useState('');
+  const [sim, setSim] = useState<WaterfallView | null>(null);
   const [simulating, setSimulating] = useState(false);
+  const [simError, setSimError] = useState('');
+  // Borrar pide confirmar en la misma fila (QA-H-11): antes un clic la borraba sin preguntar.
+  const [confirmingId, setConfirmingId] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   useEffect(() => {
     void load();
@@ -1346,6 +1424,11 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
     // percentage: el usuario ingresa % (ej 5) → value_minor = %×100. fixed: monto en unidad mayor → minor.
     const valueMinor =
       form.ruleType === 'percentage' ? Math.round(value * 100) : Math.round(value * 100);
+    const currency = form.currency.trim().toUpperCase();
+    if (form.ruleType === 'fixed' && currency !== '' && !CURRENCY_RE.test(currency)) {
+      setError('La moneda va en código de 3 letras, por ejemplo COP, PEN o USD.');
+      return;
+    }
     setSaving(true);
     try {
       const res = await fetch('/api/pricing/rules', {
@@ -1356,6 +1439,8 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           vertical: form.vertical,
           ruleType: form.ruleType,
           valueMinor,
+          // Sin moneda, el API toma la del nodo dueño de la regla.
+          ...(form.ruleType === 'fixed' && currency !== '' ? { currency } : {}),
         }),
       });
       const data = (await res.json()) as { error?: string };
@@ -1363,7 +1448,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
         setError(data.error ?? 'Error al crear la regla');
         return;
       }
-      setForm({ vertical: 'all', ruleType: 'percentage', value: '' });
+      setForm({ vertical: 'all', ruleType: 'percentage', value: '', currency: '' });
       void load();
     } catch {
       setError('Error de conexión');
@@ -1373,14 +1458,36 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
   }
 
   async function removeRule(id: string) {
-    await fetch(`/api/pricing/rules/${id}?tenantId=${encodeURIComponent(tenant.id)}`, {
-      method: 'DELETE',
-    });
-    void load();
+    setError('');
+    setRemoving(true);
+    try {
+      const res = await fetch(
+        `/api/pricing/rules/${encodeURIComponent(id)}?tenantId=${encodeURIComponent(tenant.id)}`,
+        { method: 'DELETE' },
+      );
+      if (!res.ok) {
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(data.error ?? 'No se pudo eliminar la regla. Inténtalo de nuevo.');
+        return;
+      }
+      setConfirmingId(null);
+      void load();
+    } catch {
+      setError('Error de conexión: la regla no se eliminó.');
+    } finally {
+      setRemoving(false);
+    }
   }
 
   async function simulate() {
+    const currency = simCurrency.trim().toUpperCase();
+    if (currency !== '' && !CURRENCY_RE.test(currency)) {
+      setSim(null);
+      setSimError('La moneda va en código de 3 letras, por ejemplo COP, PEN o USD.');
+      return;
+    }
     setSimulating(true);
+    setSimError('');
     try {
       const res = await fetch('/api/pricing/waterfall', {
         method: 'POST',
@@ -1389,20 +1496,34 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           tenantId: tenant.id,
           vertical: simVertical,
           netMinor: Math.round(Number(simNet) * 100),
+          ...(currency !== '' ? { currency } : {}),
         }),
       });
-      const data = (await res.json()) as {
-        finalMinor: number;
-        totalMarkupMinor: number;
-        breakdown: WaterfallStep[];
+      const data = (await res.json().catch(() => ({}))) as Partial<WaterfallView> & {
+        error?: string;
       };
+      // Un error ya no queda como «sin resultado» en silencio (QA-H-11).
+      if (
+        !res.ok ||
+        typeof data.finalMinor !== 'number' ||
+        typeof data.totalMarkupMinor !== 'number' ||
+        typeof data.costMinor !== 'number'
+      ) {
+        setSim(null);
+        setSimError(data.error ?? 'No se pudo simular. Revisa el monto e inténtalo de nuevo.');
+        return;
+      }
       setSim({
-        final: data.finalMinor,
-        markup: data.totalMarkupMinor,
-        steps: data.breakdown ?? [],
+        ...(typeof data.netMinor === 'number' ? { netMinor: data.netMinor } : {}),
+        costMinor: data.costMinor,
+        finalMinor: data.finalMinor,
+        totalMarkupMinor: data.totalMarkupMinor,
+        breakdown: data.breakdown ?? [],
+        currency: data.currency ?? null,
       });
     } catch {
       setSim(null);
+      setSimError('Error de conexión: no se pudo simular.');
     } finally {
       setSimulating(false);
     }
@@ -1429,7 +1550,9 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
     >
       <p className="mb-3 text-xs text-[var(--color-fg-muted)]">
         Las reglas de este nodo se aplican <strong>en cascada</strong> junto con las de sus
-        ancestros (consolidador → agencia → sub-agencia) sobre el neto del proveedor.
+        ancestros (consolidador → agencia → sub-agencia) sobre el neto del proveedor. Las que
+        configura un nivel superior sólo las ve y las elimina ese nivel. Un monto fijo se cobra sólo
+        en tarifas de su moneda.
       </p>
 
       {/* Reglas propias */}
@@ -1448,22 +1571,49 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             >
               <div className="flex items-center gap-2">
                 <span className="rounded bg-[var(--color-surface-muted)] px-1.5 py-0.5 text-[10px] font-medium uppercase text-[var(--color-fg-muted)]">
-                  {r.vertical}
+                  {verticalLabelOf(r.vertical)}
                 </span>
                 <span className="font-medium text-[var(--color-fg)]">
                   {r.ruleType === 'percentage'
                     ? `+${(r.valueMinor / 100).toLocaleString('es-CO')}%`
-                    : `+${money(r.valueMinor)}`}
+                    : `+${money(r.valueMinor)}${r.currency ? ` ${r.currency}` : ''}`}
                 </span>
+                {r.ownerTenantId && r.ownerTenantId !== tenant.id ? (
+                  <span className="text-[10px] text-[var(--color-fg-subtle)]">
+                    Configurada desde un nivel superior
+                  </span>
+                ) : null}
               </div>
-              <button
-                type="button"
-                onClick={() => void removeRule(r.id)}
-                className="rounded p-1 text-[var(--color-fg-subtle)] hover:bg-red-50 hover:text-red-600"
-                aria-label="Eliminar regla"
-              >
-                <Trash2 className="size-3.5" />
-              </button>
+              {confirmingId === r.id ? (
+                <div className="flex items-center gap-1.5 text-xs">
+                  <span className="text-[var(--color-fg-muted)]">¿Eliminarla?</span>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={removing}
+                    onClick={() => void removeRule(r.id)}
+                  >
+                    {removing ? 'Eliminando…' : 'Sí, eliminar'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={removing}
+                    onClick={() => setConfirmingId(null)}
+                  >
+                    No
+                  </Button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingId(r.id)}
+                  className="rounded p-1 text-[var(--color-fg-subtle)] hover:bg-red-50 hover:text-red-600"
+                  aria-label="Eliminar regla"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -1480,7 +1630,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           >
             {VERTICALS.map((v) => (
               <option key={v} value={v}>
-                {v}
+                {verticalLabelOf(v)}
               </option>
             ))}
           </select>
@@ -1506,6 +1656,23 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             className={inputClass + ' w-28'}
           />
         </div>
+        {form.ruleType === 'fixed' ? (
+          <div className="space-y-1">
+            <Label htmlFor="pricing-rule-currency">Moneda</Label>
+            <input
+              id="pricing-rule-currency"
+              value={form.currency}
+              onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase() })}
+              placeholder="La del nodo"
+              maxLength={3}
+              aria-describedby="pricing-rule-currency-hint"
+              className={inputClass + ' w-28 uppercase'}
+            />
+            <span id="pricing-rule-currency-hint" className="sr-only">
+              Código de 3 letras. Si lo dejas vacío, se usa la moneda de tu nodo.
+            </span>
+          </div>
+        ) : null}
         <Button size="sm" className="gap-1.5" disabled={saving} onClick={() => void addRule()}>
           <Plus className="size-3.5" />
           {saving ? '…' : 'Agregar'}
@@ -1529,7 +1696,7 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             >
               {VERTICALS.filter((v) => v !== 'all').map((v) => (
                 <option key={v} value={v}>
-                  {v}
+                  {verticalLabelOf(v)}
                 </option>
               ))}
             </select>
@@ -1543,6 +1710,17 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
               className={inputClass + ' w-32'}
             />
           </div>
+          <div className="space-y-1">
+            <Label htmlFor="pricing-sim-currency">Moneda de la tarifa</Label>
+            <input
+              id="pricing-sim-currency"
+              value={simCurrency}
+              onChange={(e) => setSimCurrency(e.target.value.toUpperCase())}
+              placeholder="La del nodo"
+              maxLength={3}
+              className={inputClass + ' w-28 uppercase'}
+            />
+          </div>
           <Button
             variant="secondary"
             size="sm"
@@ -1553,9 +1731,20 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
           </Button>
         </div>
 
+        {simError ? (
+          <p role="alert" className="mt-3 text-xs text-[var(--color-danger)]">
+            {simError}
+          </p>
+        ) : null}
         {sim && (
           <div className="mt-3 space-y-1.5 text-sm">
-            {sim.steps.map((s, i) => (
+            {sim.netMinor === undefined ? (
+              <div className="flex items-center justify-between text-xs text-[var(--color-fg-muted)]">
+                <span>Costo (neto más lo que cobran los niveles superiores)</span>
+                <span>{money(sim.costMinor)}</span>
+              </div>
+            ) : null}
+            {sim.breakdown.map((s, i) => (
               <div
                 key={i}
                 className="flex items-center justify-between text-xs text-[var(--color-fg-muted)]"
@@ -1570,9 +1759,10 @@ function PricingModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () 
             <div className="mt-1 flex items-center justify-between border-t border-[var(--color-border)] pt-2 font-medium text-[var(--color-fg)]">
               <span>Precio final</span>
               <span>
-                {money(sim.final)}{' '}
+                {money(sim.finalMinor)}
+                {sim.currency ? ` ${sim.currency}` : ''}{' '}
                 <span className="text-xs font-normal text-emerald-600">
-                  (+{money(sim.markup)} markup)
+                  (+{money(sim.totalMarkupMinor)} markup)
                 </span>
               </span>
             </div>
@@ -2080,7 +2270,10 @@ function EmailModal({ tenant, onClose }: { tenant: NetworkTenant; onClose: () =>
             </span>
             {testMsg && (
               <span
-                className={cn('w-full text-xs', testMsg.ok ? 'text-emerald-700' : 'text-red-700')}
+                className={cn(
+                  'w-full text-xs',
+                  testMsg.ok ? 'text-emerald-700' : 'text-[var(--color-danger)]',
+                )}
               >
                 {testMsg.text}
               </span>
@@ -2103,12 +2296,21 @@ function Field({
   children: React.ReactNode;
   className?: string;
 }) {
+  const id = useId();
+  const control = controlConId(children, id);
   return (
     <div className={cn('space-y-1', className)}>
-      <Label>{label}</Label>
-      {children}
+      <Label htmlFor={control ? id : undefined}>{label}</Label>
+      {control ?? children}
     </div>
   );
+}
+
+/** Ata la etiqueta al campo (WCAG 1.3.1): sin `for`/`id` el lector de pantalla no lo nombra. */
+function controlConId(children: React.ReactNode, id: string): React.ReactElement | null {
+  if (!isValidElement<{ id?: string }>(children)) return null;
+  if (!['input', 'select', 'textarea'].includes(children.type as string)) return null;
+  return cloneElement(children, { id: children.props.id ?? id });
 }
 
 /** `role="alert"` para que el error se anuncie al aparecer: sin eso sólo lo ve quien mira. */

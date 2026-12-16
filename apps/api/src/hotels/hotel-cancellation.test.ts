@@ -73,6 +73,15 @@ describe('el snapshot de la orden (orders.selected_offer)', () => {
     expect(hotelCancellationSnapshotOf(ofertaGuardada)).toEqual(snapshot());
   });
 
+  it('con la salida guardada, las noches de la estadía; una salida que no sigue a la entrada, ninguna', () => {
+    expect(hotelCancellationSnapshotOf({ ...ofertaGuardada, checkoutDate: '2026-10-13' })).toEqual(
+      snapshot({ nights: 3 }),
+    );
+    expect(hotelCancellationSnapshotOf({ ...ofertaGuardada, checkoutDate: '2026-10-10' })).toEqual(
+      snapshot(),
+    );
+  });
+
   it('también de la columna como texto JSON', () => {
     expect(hotelCancellationSnapshotOf(JSON.stringify(ofertaGuardada))).toEqual(snapshot());
   });
@@ -273,12 +282,11 @@ describe('la penalidad estimada (RF-25; D-TBO-26 A)', () => {
         fromLocalDateTime: '2026-10-01T00:00:00',
         penaltyAmount: { amountMinor: 1, currency: 'EUR' },
       }),
-      // Por noches: la API no da el precio por noche que haría falta.
+      // Sin importe, porcentaje ni noches: no se sabe qué cobra.
       tramo({
-        type: 'Nights',
+        type: 'Other',
         roomIndex: 2,
         fromLocalDateTime: '2026-10-01T00:00:00',
-        penaltyNights: 1,
       }),
     ];
     expect(
@@ -342,6 +350,97 @@ describe('la penalidad estimada (RF-25; D-TBO-26 A)', () => {
         now: Date.parse('2026-09-20T12:00:00Z'),
       }),
     ).toMatchObject({ penalty: { amountMinor: 0 }, basis: 'free', conservative: true });
+  });
+
+  it('el no-show no es un tramo de cancelación: sin fecha no se da por vigente (Despegar)', () => {
+    // Así llega un pack de Despegar: el no-show queda sin fecha a propósito
+    // (`despegar-cancellation-dates.ts`), y antes cobraba su 100 % a una cancelación anticipada.
+    const conNoShow = [
+      tramo({ fromLocalDateTime: '2026-10-07T00:00:00', penaltyPercentage: 50 }),
+      tramo({ type: 'NO_SHOW', penaltyPercentage: 100 }),
+    ];
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ cancellation: politica({ rules: conNoShow }) }),
+        now: Date.parse('2026-09-20T12:00:00Z'),
+        timeZone: BOGOTA,
+      }),
+    ).toMatchObject({ penalty: { amountMinor: 0 }, basis: 'free', conservative: false });
+
+    // Sólo el no-show: no hay tramo de cancelación, y tampoco se inventa "gratis".
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({
+          cancellation: politica({ rules: [tramo({ type: 'No Show', penaltyPercentage: 100 })] }),
+        }),
+        now: Date.parse('2026-09-20T12:00:00Z'),
+      }),
+    ).toEqual({ kind: 'unavailable', reason: 'no-policy' });
+  });
+
+  it('un tramo por noches cobra esas noches del total repartido entre las de la estadía', () => {
+    const unaNoche = [
+      tramo({ type: 'PENALTY', fromLocalDateTime: '2026-09-01T00:00:00', penaltyNights: 1 }),
+    ];
+    const ahora = { now: Date.parse('2026-09-20T12:00:00Z'), timeZone: BOGOTA };
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ nights: 4, cancellation: politica({ rules: unaNoche }) }),
+        ...ahora,
+      }),
+    ).toMatchObject({ penalty: { amountMinor: 25_000 }, basis: 'charged', conservative: false });
+
+    // Más noches que la estadía: el total, nunca más.
+    const cinco = [tramo({ fromLocalDateTime: '2026-09-01T00:00:00', penaltyNights: 5 })];
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ nights: 2, cancellation: politica({ rules: cinco }) }),
+        ...ahora,
+      }),
+    ).toMatchObject({ penalty: TOTAL, conservative: false });
+
+    // Por habitación: su parte del total, repartida entre las noches.
+    const porHabitacion = [
+      tramo({ roomIndex: 1, fromLocalDateTime: '2026-09-01T00:00:00', penaltyNights: 1 }),
+    ];
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ nights: 4, cancellation: politica({ rules: porHabitacion }) }),
+        ...ahora,
+      }),
+    ).toMatchObject({ penalty: { amountMinor: 12_500 } });
+
+    // Porcentaje y noches en el mismo tramo: lo mayor de los dos.
+    const ambos = [
+      tramo({
+        fromLocalDateTime: '2026-09-01T00:00:00',
+        penaltyPercentage: 10,
+        penaltyNights: 1,
+      }),
+    ];
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ nights: 4, cancellation: politica({ rules: ambos }) }),
+        ...ahora,
+      }),
+    ).toMatchObject({ penalty: { amountMinor: 25_000 } });
+
+    // Sin saber cuántas noches son: la parte entera, como un cargo que no se entiende.
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ cancellation: politica({ rules: unaNoche }) }),
+        ...ahora,
+      }),
+    ).toMatchObject({ penalty: TOTAL, conservative: true });
+
+    // Sin inicio, también por noches.
+    const sinInicio = [tramo({ fromHours: 72, penaltyNights: 2 })];
+    expect(
+      estimateHotelCancellationPenalty({
+        snapshot: snapshot({ nights: 4, cancellation: politica({ rules: sinInicio }) }),
+        now: ahora.now,
+      }),
+    ).toMatchObject({ penalty: { amountMinor: 50_000 }, conservative: true });
   });
 
   it('el orden de los tramos no cambia el resultado: se ordenan por su inicio', () => {

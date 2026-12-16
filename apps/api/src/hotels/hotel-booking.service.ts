@@ -23,7 +23,7 @@ import {
 import { ORDER_EVENTS } from '../orders/order-events.js';
 import type { OrderRow } from '../orders/orders.service.js';
 import { PortfoliosService } from '../portfolios/portfolios.service.js';
-import { PricingService } from '../pricing/pricing.service.js';
+import { PricingService, rulesForCurrency } from '../pricing/pricing.service.js';
 import { withProviderPayloadScope } from '../provider-payloads/provider-payload-scope.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
 import {
@@ -294,12 +294,35 @@ function pricingSummary(roompack: HotelRoompack): Record<string, unknown> {
 }
 
 /**
+ * Cuántos cobros en el hotel tiene que aceptar el vendedor. Un total en destino sin desglose
+ * (`price.chargeAtDestination`) también se paga allá: sin contarlo, la compuerta dejaba reservar
+ * sin la aceptación que pide el panel.
+ */
+function atPropertyChargeCount(roompack: HotelRoompack): number {
+  const aggregate = roompack.price.chargeAtDestination;
+  return (
+    (roompack.atPropertyCharges?.length ?? 0) +
+    (aggregate !== undefined && aggregate.amountMinor > 0 ? 1 : 0)
+  );
+}
+
+/**
+ * ¿La cuenta con que sale la reserva es la de pruebas del proveedor? Una reserva de sandbox no se
+ * factura (SAB-FD-2 A, como los vuelos): no retiene cartera y su orden queda marcada como prueba.
+ */
+function isTestAccount(provider: ResolvedHotelProvider): boolean {
+  return provider.accountEnvironment === 'test';
+}
+
+/**
  * `orders.selected_offer` de una reserva de hotel (03 §8.4): la tarifa, sus políticas, las
- * condiciones en sus dos versiones, las señales y el precio. Sin datos de huéspedes.
+ * condiciones en sus dos versiones, las señales y el precio. Sin datos de huéspedes. Con la cuenta
+ * de pruebas, `provider.environment = 'test'`: lo leen `isTestSelectedOffer` y los reportes (0108).
  */
 function selectedOfferOf(
   snapshot: HotelPrebookSnapshot,
   prebookRef: string,
+  testAccount: boolean,
   rate?: RevalidatedRate,
   nonRefundable?: Record<string, unknown>,
 ): Record<string, unknown> {
@@ -330,6 +353,7 @@ function selectedOfferOf(
     },
     pricing: pricingSummary(roompack),
     ...(nonRefundable === undefined ? {} : { nonRefundable }),
+    ...(testAccount ? { provider: { code: snapshot.providerCode, environment: 'test' } } : {}),
   };
 }
 
@@ -494,7 +518,7 @@ export class HotelBookingService {
       now,
       expiresAt: snapshot.expiresAt,
       signals: snapshot.signals,
-      atPropertyCharges: snapshot.roompack.atPropertyCharges?.length ?? 0,
+      atPropertyCharges: atPropertyChargeCount(snapshot.roompack),
       atPropertyAcknowledged: input.atPropertyAcknowledged === true,
       nonRefundable: nonRefundable !== undefined,
       nonRefundableBlocked: blocked === true,
@@ -536,6 +560,7 @@ export class HotelBookingService {
       selectedOffer: selectedOfferOf(
         snapshot,
         input.prebookRef,
+        isTestAccount(provider),
         undefined,
         nonRefundable === undefined || acknowledgement === undefined
           ? undefined
@@ -653,12 +678,15 @@ export class HotelBookingService {
     // Va después de abrir la orden y no antes para que un reintento con la misma clave siga siendo
     // un 409 de duplicado aunque la primera retención ya haya gastado el saldo. Es una lectura: la
     // retención que vale se toma con las carteras bloqueadas, después de C2. Con la orden abierta,
-    // un rechazo de la red le avisa al nivel que bloqueó.
-    await this.portfolios.assertBookingHoldAffordable(
-      tenantId,
-      hotelHoldQuoteOf(snapshot.roompack, provider.code, snapshot.account.accountId),
-      { reportOrderId: intent.id },
-    );
+    // un rechazo de la red le avisa al nivel que bloqueó. La cuenta de pruebas no retiene nada.
+    const testAccount = isTestAccount(provider);
+    if (!testAccount) {
+      await this.portfolios.assertBookingHoldAffordable(
+        tenantId,
+        hotelHoldQuoteOf(snapshot.roompack, provider.code, snapshot.account.accountId),
+        { reportOrderId: intent.id },
+      );
+    }
 
     let found: HotelPrebookWithContext;
     try {
@@ -700,7 +728,13 @@ export class HotelBookingService {
       throw err;
     }
 
-    const rules = await this.pricing.getApplicableRules(tenantId, 'hotels');
+    // Un fijo sólo se suma en su propia moneda (0111): el de un consolidador en COP no cae en
+    // una tarifa en PEN.
+    const rules = rulesForCurrency(
+      await this.pricing.getApplicableRules(tenantId, 'hotels'),
+      found.result.roompack.price.total.currency,
+      undefined,
+    );
     const priced = priceRoompack(found.result.roompack, rules, tenantId);
     const rate: RevalidatedRate = {
       found,
@@ -768,7 +802,13 @@ export class HotelBookingService {
         : nonRefundableRecordOf(nonRefundable, rate.roompack, c.acknowledgement);
 
     const revised = await this.intents.reviseExternalCreateIntent(tenantId, intent, {
-      selectedOffer: selectedOfferOf(snapshot, input.prebookRef, rate, nonRefundableRecord),
+      selectedOffer: selectedOfferOf(
+        snapshot,
+        input.prebookRef,
+        testAccount,
+        rate,
+        nonRefundableRecord,
+      ),
       totalAmountMinor: revalidatedTotal.amountMinor,
       currency: revalidatedTotal.currency,
     });
@@ -777,8 +817,11 @@ export class HotelBookingService {
     // D-TBO-21 A: el precio de venta que la orden ya dice, retenido antes del Book. Con `Limit` el
     // proveedor lo carga al crédito de la cuenta en cuanto confirma, y una reserva cuyo cobro no
     // alcanza tiene que fallar aquí, sin salir. Con la cuenta propia de la agencia la base no
-    // retiene nada (`own-account`): le cobra el proveedor a ella, con su contrato.
-    await this.portfolios.holdBookingIntent(tenantId, intent.id, c.userId, revalidatedTotal);
+    // retiene nada (`own-account`): le cobra el proveedor a ella, con su contrato. Con la cuenta de
+    // pruebas tampoco: el sandbox no cobra, y retener debitaba carteras reales.
+    if (!testAccount) {
+      await this.portfolios.holdBookingIntent(tenantId, intent.id, c.userId, revalidatedTotal);
+    }
 
     if (nonRefundable !== undefined && c.acknowledgement !== undefined) {
       // Quién aceptó, cuándo, el 100 % y la política, sobre la orden y antes de llamar. Sin texto del
@@ -1347,7 +1390,8 @@ export class HotelBookingService {
       ...this.base(run),
       status: order.status,
       providerBookingId: order.provider_order_id,
-      total: { amountMinor: order.total_amount, currency: order.currency },
+      // `total_amount` es BIGINT: pg lo entrega como texto aunque el tipo diga `number`.
+      total: { amountMinor: Number(order.total_amount), currency: order.currency },
     };
   }
 

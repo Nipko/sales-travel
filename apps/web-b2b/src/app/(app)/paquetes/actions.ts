@@ -98,6 +98,7 @@ export async function updatePackageAction(
     notes?: string | null;
     status?: 'draft' | 'sent' | 'accepted';
     showBreakdown?: boolean;
+    expiresAt?: string;
   },
 ): Promise<ActionResult<PackageSummary>> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false, error: 'Paquete no encontrado.' };

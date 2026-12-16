@@ -111,7 +111,7 @@ export interface BookInput {
 
 export interface BookOutcome {
   reservationId: string;
-  status: 'SUCCESS' | 'PROCESSING';
+  status: 'SUCCESS' | 'PROCESSING' | 'UNKNOWN';
   pnr?: string;
   recorded: boolean;
   saleMinor: number;

@@ -330,6 +330,63 @@ describe('mapSelection', () => {
     expect(selection.base).toEqual({ amountMinor: 13296, currency: 'EUR' });
     expect(selection.tax).toEqual({ amountMinor: 0, currency: 'EUR' });
   });
+
+  /*
+   * A5 de la auditoría 19: la selección tomaba la primera tarifa y prefería prepago aunque se
+   * hubiera buscado «pago en destino»; un monto o una moneda faltantes salían como 0 o USD.
+   */
+  const rates = {
+    '7': { ppd: { currency: 'EUR', baseAprox: '100', taxAprox: '20', totalAprox: '120' } },
+    '9': { pod: { currency: 'EUR', baseAprox: '110', taxAprox: '25', totalAprox: '135' } },
+  };
+
+  it('con pago en destino toma la tarifa pod, aunque la primera sea ppd', () => {
+    const selection = mapSelection({ uniqid: 'u', rates }, { paymentType: 'pod' });
+    expect(selection.paymentOption).toBe('pod');
+    expect(selection.rateCode).toBe('9');
+    expect(selection.rateAmount).toEqual({ amountMinor: 13500, currency: 'EUR' });
+  });
+
+  it('sin modo de pago pedido sigue prefiriendo prepago; con rateType pedido va ese grupo', () => {
+    expect(mapSelection({ uniqid: 'u', rates }).paymentOption).toBe('ppd');
+    const both = {
+      '7': { ppd: { currency: 'EUR', totalAprox: '120' } },
+      '8': { ppd: { currency: 'EUR', totalAprox: '99' } },
+    };
+    expect(mapSelection({ uniqid: 'u', rates: both }, { rateType: '8' }).rateCode).toBe('8');
+  });
+
+  it('si no hay tarifa con el modo de pago pedido, falla con un error claro', () => {
+    const only = { '7': { ppd: { currency: 'EUR', totalAprox: '120' } } };
+    expect(() => mapSelection({ uniqid: 'u', rates: only }, { paymentType: 'pod' })).toThrow(
+      /selección inválida: sin tarifa de pago en destino/,
+    );
+    expect(() => mapSelection({ uniqid: 'u' })).toThrow(/sin tarifas/);
+  });
+
+  it.each([
+    ['sin total', { currency: 'EUR' }],
+    ['total en cero', { currency: 'EUR', totalAprox: '0' }],
+    ['total ilegible', { currency: 'EUR', totalAprox: 'n/a' }],
+    ['base negativa', { currency: 'EUR', totalAprox: '10', baseAprox: '-1' }],
+  ])('rechaza la tarifa %s', (_caso, ppd) => {
+    expect(() => mapSelection({ uniqid: 'u', rates: { '7': { ppd } } })).toThrow(
+      /selección inválida/,
+    );
+  });
+
+  it('sin moneda válida no inventa USD', () => {
+    expect(() =>
+      mapSelection({ uniqid: 'u', rates: { '7': { ppd: { totalAprox: '10' } } } }),
+    ).toThrow(/sin moneda/);
+    // La moneda de la raíz sí vale si la tarifa no la trae.
+    const sel = mapSelection({
+      uniqid: 'u',
+      currency: 'usd',
+      rates: { '7': { ppd: { totalAprox: '10' } } },
+    });
+    expect(sel.rateAmount).toEqual({ amountMinor: 1000, currency: 'USD' });
+  });
 });
 
 // ─────────────────────────── RateDetail ───────────────────────────

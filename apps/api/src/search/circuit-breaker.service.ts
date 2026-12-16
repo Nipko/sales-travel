@@ -28,6 +28,12 @@ interface Circuit {
   openedAt: number;
   /** Cuándo sumó el último fallo (0 = nunca). Sólo para el panel: no decide nada. */
   lastFailureAt: number;
+  /**
+   * Hay una sonda del half-open en vuelo. Mientras tanto el resto sigue rechazándose: sin esto,
+   * todas las búsquedas concurrentes pasaban como «sonda» y esperaban juntas el timeout de un
+   * proveedor que quizá sigue caído.
+   */
+  probing: boolean;
 }
 
 /** El circuito de un proveedor como lo ve el panel de la plataforma. */
@@ -229,7 +235,7 @@ export class CircuitBreakerService {
   private get(providerCode: string): Circuit {
     let c = this.circuits.get(providerCode);
     if (!c) {
-      c = { failures: 0, state: 'closed', openedAt: 0, lastFailureAt: 0 };
+      c = { failures: 0, state: 'closed', openedAt: 0, lastFailureAt: 0, probing: false };
       this.circuits.set(providerCode, c);
     }
     return c;
@@ -288,6 +294,7 @@ export class CircuitBreakerService {
       c.failures = 0;
       c.state = 'closed';
       c.openedAt = 0;
+      c.probing = false;
       this.logger.warn(`circuito de ${providerCode} cerrado desde el panel`);
     }
     return before;
@@ -324,21 +331,25 @@ export class CircuitBreakerService {
     }
 
     const c = this.get(providerCode);
+    const rechazo = (): BreakerRejectionError =>
+      new BreakerRejectionError(
+        providerCode,
+        'provider-circuit',
+        `${providerCode} no está respondiendo. Inténtalo de nuevo en unos segundos.`,
+      );
 
-    if (c.state === 'open') {
-      if (Date.now() - c.openedAt < OPEN_MS) {
-        throw new BreakerRejectionError(
-          providerCode,
-          'provider-circuit',
-          `${providerCode} no está respondiendo. Inténtalo de nuevo en unos segundos.`,
-        );
-      }
-      // Vencida la ventana, se deja pasar UNA llamada de sonda. Una pasiva pasa sin serlo: su
-      // resultado no se escucha, así que la sonda queda para la siguiente que sí.
-      if (!passive) c.state = 'half-open';
-    }
+    if (c.state === 'open' && Date.now() - c.openedAt < OPEN_MS) throw rechazo();
+    // Vencida la ventana pasa UNA sonda y las demás se rechazan hasta que vuelva.
+    if (c.state !== 'closed' && c.probing) throw rechazo();
+    // Una pasiva pasa sin ser la sonda: su resultado no se escucha, así que la sonda queda para la
+    // siguiente que sí.
     if (passive) return run();
 
+    const esSonda = c.state !== 'closed';
+    if (esSonda) {
+      c.state = 'half-open';
+      c.probing = true;
+    }
     try {
       const result = await run();
       if (c.state !== 'closed' || c.failures > 0) {
@@ -350,6 +361,8 @@ export class CircuitBreakerService {
     } catch (err) {
       this.recordFailure(providerCode, c, accountKey, err, declared);
       throw err;
+    } finally {
+      if (esSonda) c.probing = false;
     }
   }
 

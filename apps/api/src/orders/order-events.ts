@@ -26,6 +26,11 @@ export const ORDER_EVENTS = {
   /** Necesita una persona. Es la rama que impide que un desenlace desconocido pase por bueno. */
   escalated: 'OrderEscalated',
   /**
+   * El proveedor confirmó la reserva a otro precio que el cotizado (LATAM 70K). La orden guarda el
+   * total nuevo. `{ provider, currency, fromMinor, toMinor }`.
+   */
+  repricedAtCreate: 'OrderRepricedAtCreate',
+  /**
    * La reserva quedó confirmada con todos sus vuelos, pero la aerolínea no confirmó uno o más de los
    * asientos elegidos (SAB-16). `{ provider, seats }`: cuántos, nunca cuáles ni de quién.
    */
@@ -61,6 +66,16 @@ export const ORDER_EVENTS = {
    * retiene cartera; nunca a quién se escribió.
    */
   ticketingDeadlineApproaching: 'OrderTicketingDeadlineApproaching',
+  /**
+   * El barrido de post-venta concilió el estado de una reserva de vuelo vencida o atascada
+   * (CAMP-08). `{ provider, source: 'lifecycle-sweep', previous, current, reason, trigger,
+   * testContent }` y, si la movió una lectura, `providerStatus` (sólo uno de los estados de
+   * cancelación reconocidos). `reason`: `provider-cancelled` (la lectura la dio por cancelada) o
+   * `create-unresolved` (creación sin localizador cerrada sin llamar al proveedor, con
+   * `reconciliationRequired`). `trigger`: `departed`, `deadline-passed` o `stuck`. Nunca el
+   * localizador ni datos del pasajero.
+   */
+  lifecycleReconciled: 'OrderLifecycleReconciled',
 
   // Maletas y servicios adicionales antes de emitir (SAB-20). Conteos, montos en unidades menores de
   // la moneda de la orden y vocabulario cerrado: nunca ids del proveedor ni datos del pasajero.

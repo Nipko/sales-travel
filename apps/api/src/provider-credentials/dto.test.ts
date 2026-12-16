@@ -137,9 +137,15 @@ describe('POST /provider-accounts — editar conservando las credenciales guarda
     expect(out.credentials).toBeUndefined();
   });
 
-  it('keepCredentials con credenciales se rechaza: o se conservan o se cargan', () => {
-    const { fields } = rejection({ ...body(), keepCredentials: true } as UpsertBody);
-    expect(fields.some((f) => f.field === 'credentials')).toBe(true);
+  it('keepCredentials con credenciales parciales pasa el borde: el servicio las combina con las guardadas', () => {
+    const out = pipe.transform({
+      tenantId: TENANT,
+      providerCode: 'sabre',
+      keepCredentials: true,
+      credentials: { password: 'nueva' },
+      config: {},
+    }) as { credentials?: Record<string, unknown> };
+    expect(out.credentials).toEqual({ password: 'nueva' });
   });
 
   it('sin keepCredentials y sin credenciales sigue siendo 400', () => {

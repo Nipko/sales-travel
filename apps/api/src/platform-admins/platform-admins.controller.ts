@@ -76,13 +76,14 @@ export class PlatformAdminsController implements OnModuleInit {
     });
     this.supervision.register(PLATFORM_ADMIN_CHANGE_KINDS.supervision, {
       schema: SupervisionInputSchema,
-      summary: (i) =>
-        `Superadmins: pasar a ${i.supervised ? 'supervisado' : 'pleno'} a la cuenta ${i.userId}`,
+      summary: async (i, actor) =>
+        `Superadmins: pasar a ${i.supervised ? 'supervisado' : 'pleno'} a ${await this.supervision.describeUser(actor, i.userId)}`,
       execute: (actor, i) => this.admins.setSupervised(actor, i),
     });
     this.supervision.register(PLATFORM_ADMIN_CHANGE_KINDS.revoke, {
       schema: RevokeInputSchema,
-      summary: (i) => `Superadmins: quitarle el acceso a la cuenta ${i.userId}`,
+      summary: async (i, actor) =>
+        `Superadmins: quitarle el acceso a ${await this.supervision.describeUser(actor, i.userId)}`,
       execute: (actor, i) => this.admins.revoke(actor, i),
     });
   }
@@ -110,6 +111,7 @@ export class PlatformAdminsController implements OnModuleInit {
     @Body(new ZodValidationPipe(GrantPlatformAdminSchema)) dto: GrantPlatformAdminDto,
   ): Promise<PlatformAdminView[]> {
     const actor = requireUser(userId);
+    await this.admins.assertGrantable(actor, dto);
     await this.supervision.gate(actor, PLATFORM_ADMIN_CHANGE_KINDS.grant, dto);
     return this.admins.grant(actor, dto);
   }
@@ -159,7 +161,7 @@ export class ChangeRequestsController {
     @CurrentUser() userId: string | undefined,
     @Query(new ZodValidationPipe(ChangeRequestListQuerySchema)) query: ChangeRequestListQuery,
   ): Promise<ChangeRequestView[]> {
-    return this.supervision.list(requireUser(userId), query.status);
+    return this.supervision.list(requireUser(userId), query.status, query.before);
   }
 
   @Post(':id/approve')

@@ -585,7 +585,12 @@ describe('HotelsService.searchAvailability — pricing waterfall', () => {
     const b = banco();
     const res = await b.service.searchAvailability(TENANT, entrada());
 
-    expect(sinProveedor(res.hotels)).toEqual(ofertasDespegar(CATALOGO));
+    // El código crudo del régimen (`mealPlanId`) es del ACL: el listado neutral no lo expone.
+    const delAcl = ofertasDespegar(CATALOGO).map((o) => ({
+      ...o,
+      roompacks: o.roompacks.map(({ mealPlanId: _meal, ...rp }) => rp),
+    }));
+    expect(sinProveedor(res.hotels)).toEqual(delAcl);
     expect(res.hotels.flatMap((o) => o.roompacks).some((rp) => 'pricing' in rp)).toBe(false);
   });
 
@@ -668,11 +673,23 @@ describe('HotelsService.getHotelDetail', () => {
     const res = await b.service.getHotelDetail(TENANT, detalle);
 
     const delAcl = (await b.adapter.getHotelDetail.mock.results[0]?.value) as DespegarHotelOffer;
-    // El código de régimen del ACL (`mealPlanId`) sale en el contrato neutral como `mealTypeRaw`.
+    // El código de régimen del ACL (`mealPlanId`) sale en el contrato neutral como `mealTypeRaw`, y
+    // el total en destino pasa del precio a `atPropertyCharges`: en los dos lados se listaba dos veces.
     const comoNeutral = {
       ...delAcl,
-      roompacks: delAcl.roompacks.map(({ mealPlanId, ...rp }) =>
-        mealPlanId === undefined ? rp : { ...rp, mealTypeRaw: mealPlanId },
+      roompacks: delAcl.roompacks.map(
+        ({ mealPlanId, price: { chargeAtDestination, ...price }, ...rp }) => ({
+          ...rp,
+          price,
+          ...(mealPlanId === undefined ? {} : { mealTypeRaw: mealPlanId }),
+          ...(chargeAtDestination === undefined
+            ? {}
+            : {
+                atPropertyCharges: [
+                  { description: 'Cargo en destino', amount: chargeAtDestination },
+                ],
+              }),
+        }),
       ),
     };
     expect(sinProveedor([res])).toEqual([comoNeutral]);

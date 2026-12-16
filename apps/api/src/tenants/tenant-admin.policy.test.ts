@@ -282,6 +282,33 @@ describe('assertCanSupportMember: restablecer el 2FA o cerrar las sesiones de un
     ).toBe('403/MEMBER_SELF_ACTION');
   });
 
+  it('a quien tiene un rol de plataforma, nadie (ni el superadmin) desde un nodo: 403', () => {
+    const PLATAFORMA = 'plataforma';
+    expect(
+      outcome(
+        pedido(
+          [
+            [AGENCIA, 'vendedor'],
+            [PLATAFORMA, 'superadmin'],
+          ],
+          [[AGENCIA, 'superadmin']],
+          { superadmin: true },
+        ),
+      ),
+    ).toBe('403/PLATFORM_ROLE_MANAGED_ELSEWHERE');
+    expect(
+      outcome(
+        pedido(
+          [
+            [AGENCIA, 'vendedor'],
+            [PLATAFORMA, 'superadmin'],
+          ],
+          [[AGENCIA, 'consolidator_admin']],
+        ),
+      ),
+    ).toBe('403/PLATFORM_ROLE_MANAGED_ELSEWHERE');
+  });
+
   it('si el objetivo también trabaja en otra red que el actor no administra: 403', () => {
     expect(
       outcome(
@@ -314,7 +341,6 @@ describe('assertCanSupportMember: restablecer el 2FA o cerrar las sesiones de un
     ['tenant_admin', 'tenant_admin'],
     ['admin', 'tenant_admin'],
     ['agency_admin', 'consolidator_admin'],
-    ['consolidator_admin', 'superadmin'],
   ])('un %s no puede sobre un %s (rango igual o superior): 403', (actor, target) => {
     expect(outcome(pedido([[AGENCIA, target]], [[AGENCIA, actor]]))).toBe('403/ROLE_NOT_GRANTABLE');
   });
@@ -336,13 +362,13 @@ describe('assertCanSupportMember: restablecer el 2FA o cerrar las sesiones de un
     ).toBe('403/ROLE_NOT_GRANTABLE');
   });
 
-  it('el superadmin puede sobre cualquiera, en cualquier red y de cualquier rango', () => {
+  it('el superadmin puede sobre cualquier rol de nodo, en cualquier red', () => {
     expect(
       outcome(
         pedido(
           [
             [AGENCIA, 'consolidator_admin'],
-            [OTRA_RED, 'superadmin'],
+            [OTRA_RED, 'tenant_admin'],
           ],
           [],
           { superadmin: true },

@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  MOVEMENTS_PAGE,
   NETWORK_HOLDS_PAGE,
+  SELF_REPORTED_LABEL,
   combineNetworkHolds,
   currencyName,
+  currencyParam,
   financesNetwork,
   formatDay,
   formatMinor,
@@ -11,6 +14,7 @@ import {
   movementLabel,
   movementTone,
   movementsIn,
+  movementsTruncated,
   networkHoldCurrencies,
   networkHoldStatus,
   networkHoldsEmpty,
@@ -18,6 +22,7 @@ import {
   networkOriginLabel,
   nodeFinancesNetwork,
   openNetworkHolds,
+  otherFinancierOf,
   parseAgencyWallets,
   parseDepositReports,
   parseFinancedWallets,
@@ -26,6 +31,7 @@ import {
   parseWallet,
   pendingReportsLabel,
   reportStatus,
+  resolutionBlockedLabel,
   sortDepositReports,
   walletCurrencies,
   walletNotice,
@@ -175,6 +181,63 @@ describe('parseFinancedWallets — lo que ve quien financia', () => {
   it('sin el nodo no hay vista', () => {
     expect(parseFinancedWallets({ portfolios: [] })).toBeUndefined();
   });
+
+  const node = {
+    id: TENANT,
+    name: 'Agencia Sur',
+    tenantType: 'agency',
+    status: 'active',
+  };
+
+  it('quién la financia y si es quien mira', () => {
+    const view = parseFinancedWallets({
+      tenant: node,
+      portfolios: [],
+      financier: { tenantId: FINANCIER, name: 'Consolidador Andino', tenantType: 'consolidator' },
+      financedByViewer: false,
+    });
+    expect(view?.financier).toEqual({ tenantId: FINANCIER, name: 'Consolidador Andino' });
+    expect(view?.financedByViewer).toBe(false);
+    expect(otherFinancierOf(view!)).toBe('Consolidador Andino');
+  });
+
+  it('los aprueba quien mira si la financia, si no hay financiador o si el API no lo dice', () => {
+    const financier = { tenantId: FINANCIER, name: 'Consolidador Andino' };
+    expect(otherFinancierOf({ financier, financedByViewer: true })).toBeUndefined();
+    expect(otherFinancierOf({ financedByViewer: false })).toBeUndefined();
+    expect(otherFinancierOf({ financier })).toBeUndefined();
+    const legacy = parseFinancedWallets({ tenant: node, portfolios: [] });
+    expect(legacy?.financier).toBeUndefined();
+    expect(legacy?.financedByViewer).toBeUndefined();
+  });
+});
+
+describe('resolutionBlockedLabel — por qué quien mira no resuelve un depósito', () => {
+  it('lo financia otro nodo: lo aprueba él, como en la cola de la plataforma', () => {
+    expect(resolutionBlockedLabel({}, 'Consolidador Andino')).toBe(
+      'Lo aprueba Consolidador Andino',
+    );
+  });
+
+  it('lo informó quien mira: cuatro ojos', () => {
+    expect(resolutionBlockedLabel({ reportedByViewer: true }, undefined)).toBe(SELF_REPORTED_LABEL);
+  });
+
+  it('si no, se resuelve', () => {
+    expect(resolutionBlockedLabel({}, undefined)).toBeUndefined();
+  });
+});
+
+describe('movimientos por moneda y su tope', () => {
+  it("'all' se pide sin moneda; otra, tal cual", () => {
+    expect(currencyParam('all')).toBeUndefined();
+    expect(currencyParam('USD')).toBe('USD');
+  });
+
+  it('la lista llega al tope del API: hay más viejos sin mostrar', () => {
+    expect(movementsTruncated(new Array(MOVEMENTS_PAGE - 1).fill(0))).toBe(false);
+    expect(movementsTruncated(new Array(MOVEMENTS_PAGE).fill(0))).toBe(true);
+  });
 });
 
 describe('movimientos y depósitos informados', () => {
@@ -206,6 +269,14 @@ describe('movimientos y depósitos informados', () => {
     expect(report?.depositedOn).toBeNull();
     expect(report?.reportedByName).toBe('Ana Pérez');
     expect(parseDepositReports({ reports: [apiReport({ status: 'maybe' })] })).toEqual([]);
+  });
+
+  it('reportedByViewer sólo si el API dice que lo informó quien mira', () => {
+    const [mine] = parseDepositReports({ reports: [apiReport({ reportedByViewer: true })] }) ?? [];
+    expect(mine?.reportedByViewer).toBe(true);
+    const [theirs] =
+      parseDepositReports({ reports: [apiReport({ reportedByViewer: false })] }) ?? [];
+    expect(theirs).not.toHaveProperty('reportedByViewer');
   });
 
   it('los pendientes primero, y del más nuevo al más viejo', () => {

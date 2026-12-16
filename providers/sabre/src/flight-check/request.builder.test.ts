@@ -180,6 +180,50 @@ describe('buildSabreFlightCheckRequest', () => {
     });
   });
 
+  it('H-09: suma el fare basis del niño y del infante; sin él Flight Check no cotiza al niño', () => {
+    const input = offer();
+    input.provider = {
+      ...input.provider,
+      raw: {
+        otherPaxFareBases: [
+          { paxType: 'CNN', fareBasisCode: 'MLOWCOCH', segmentRefs: [0, 1] },
+          { paxType: 'CNN', fareBasisCode: 'QFLEXCH', segmentRefs: [2] },
+          { paxType: 'INF', fareBasisCode: 'MLOWCOIN', segmentRefs: [0, 1] },
+          { paxType: 'INF', fareBasisCode: 'MLOWCO', segmentRefs: [0] },
+          'basura',
+          null,
+          ['x'],
+          { fareBasisCode: 7, segmentRefs: [0] },
+          { fareBasisCode: 'SINREFS' },
+          { fareBasisCode: 'REFMALA', segmentRefs: ['0'] },
+        ],
+      },
+    };
+    expect(buildSabreFlightCheckRequest(input, CRITERIA).fare).toEqual({
+      currencyCode: 'USD',
+      fareBasisCode: {
+        preferences: [
+          { values: ['MLOWCO', 'MLOWCOCH', 'MLOWCOIN'], journeyIndices: [0] },
+          { values: ['QFLEX', 'QFLEXCH'], journeyIndices: [1] },
+        ],
+      },
+    });
+  });
+
+  it('H-09: sin otros pasajeros en raw, sólo los del primero', () => {
+    const input = offer();
+    input.provider = { ...input.provider, raw: { otherPaxFareBases: 'no-es-lista' } };
+    expect(buildSabreFlightCheckRequest(input, CRITERIA).fare).toEqual({
+      currencyCode: 'USD',
+      fareBasisCode: {
+        preferences: [
+          { values: ['MLOWCO'], journeyIndices: [0] },
+          { values: ['QFLEX'], journeyIndices: [1] },
+        ],
+      },
+    });
+  });
+
   it('manda el fare basis sin el designador de tiquete (con él, «No combinable fares»)', () => {
     const input = offer();
     input.fareComponents = [{ fareBasisCode: 'OLN0AHM5/SHRF', segmentRefs: [0, 1, 2] }];

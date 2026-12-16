@@ -59,13 +59,43 @@ export interface FinancedNodeView {
   defaultCurrency: string;
 }
 
+/** Quien financia al nodo (`tenant_financier_id`, 0052): a su cuenta llegan los depósitos. */
+export interface NodeFinancierView {
+  tenantId: string;
+  name: string;
+  tenantType: string;
+}
+
 export interface FinancedWalletsView {
   tenant: FinancedNodeView;
+  /** `null` para la raíz o un nodo legado sin padre, que sólo financia el superadmin. */
+  financier: NodeFinancierView | null;
+  /**
+   * ¿Quien mira es quien lo financia? `false` cuando el superadmin entra a un nodo que financia un
+   * consolidador o una agencia: el dinero de sus depósitos llegó a la cuenta de ese nodo, no a la de
+   * Planetour, y los aprueba él (como en la cola de la plataforma).
+   */
+  financedByViewer: boolean;
   portfolios: WalletView[];
   /** Depósitos que informó el nodo y esperan que quien lo financia los apruebe o rechace. */
   pendingDepositReports: number;
   /** Monedas que se le pueden habilitar: las de ISO 4217 con centésimos que todavía no tiene. */
   availableCurrencies: string[];
+}
+
+export interface FinancedDepositReportView extends DepositReportView {
+  /**
+   * ¿Lo informó quien mira? Entonces no lo resuelve él: lo aprueba o lo rechaza otra persona (los
+   * cuatro ojos de 0109).
+   */
+  reportedByViewer: boolean;
+}
+
+export function withViewer<T extends Pick<DepositReportView, 'reportedBy'>>(
+  report: T,
+  actorUserId: string,
+): T & { reportedByViewer: boolean } {
+  return { ...report, reportedByViewer: report.reportedBy === actorUserId };
 }
 
 export interface WalletEntryResult {
@@ -87,6 +117,15 @@ interface FinancedNodeRow {
   status: string;
   default_currency: string;
   allowed: boolean;
+  self_member: boolean;
+}
+
+/**
+ * El nodo, con lo que sólo usa este servicio: ¿quien actúa tiene membership activa en él? Entonces
+ * no le acredita saldo (`portfolio_self_credit`, 0114), aunque también lo financie.
+ */
+interface FinancedNode extends FinancedNodeView {
+  readonly actorIsMember: boolean;
 }
 
 type EntryType = 'DEPOSIT_PAYMENT' | 'MANUAL_ADJUSTMENT';
@@ -97,6 +136,16 @@ interface EntryInput {
   readonly amountMinor: number;
   readonly reason: string;
   readonly idempotencyKey: string;
+}
+
+/**
+ * El 403 limpio de `portfolio_self_credit` (0114) antes de escribir: la base lo vuelve a exigir en el
+ * asiento. Un ajuste negativo no acredita nada y sigue permitido.
+ */
+function assertNotSelfCredit(node: FinancedNode, type: EntryType, amountMinor: number): void {
+  if (node.actorIsMember && (type === 'DEPOSIT_PAYMENT' || amountMinor > 0)) {
+    throw new PortfolioForbiddenError('PORTFOLIO_SELF_CREDIT');
+  }
 }
 
 /**
@@ -123,7 +172,7 @@ export class WalletFinancingService {
 
   /** Las carteras del nodo, cuántos depósitos informados esperan y qué monedas le faltan. */
   async overview(actorUserId: string, tenantId: string): Promise<FinancedWalletsView> {
-    return this.run(actorUserId, tenantId, async (trx, node) => {
+    return this.run(actorUserId, tenantId, async (trx, { actorIsMember: _internal, ...node }) => {
       const wallets = await listWallets(trx, tenantId);
       const pending = await trx
         .selectFrom('portfolio_deposit_reports')
@@ -132,8 +181,15 @@ export class WalletFinancingService {
         .where('status', '=', 'pending')
         .executeTakeFirst();
       const enabled = new Set(wallets.map((w) => w.currency));
+      const financier = await this.financierOf(trx, actorUserId, tenantId);
       return {
         tenant: node,
+        financier:
+          financier === undefined
+            ? null
+            : { tenantId: financier.id, name: financier.name, tenantType: financier.tenant_type },
+        financedByViewer:
+          financier === undefined || financier.tenant_type === 'platform' || financier.viewer_admin,
         portfolios: wallets.map(walletView),
         pendingDepositReports: Number(pending?.n ?? 0),
         availableCurrencies: walletCurrencies([node.defaultCurrency, 'USD']).filter(
@@ -309,10 +365,11 @@ export class WalletFinancingService {
     actorUserId: string,
     tenantId: string,
     status?: DepositReportStatus,
-  ): Promise<DepositReportView[]> {
-    return this.run(actorUserId, tenantId, (trx) =>
+  ): Promise<FinancedDepositReportView[]> {
+    const reports = await this.run(actorUserId, tenantId, (trx) =>
       listDepositReports(trx, tenantId, status === undefined ? {} : { status }),
     );
+    return reports.map((report) => withViewer(report, actorUserId));
   }
 
   /**
@@ -328,7 +385,8 @@ export class WalletFinancingService {
     reportId: string,
     input: ApproveDepositReportDto,
   ): Promise<ResolvedDepositReport> {
-    return this.run(actorUserId, tenantId, async (trx) => {
+    return this.run(actorUserId, tenantId, async (trx, node) => {
+      assertNotSelfCredit(node, 'DEPOSIT_PAYMENT', 1);
       const report = await this.lockedPendingReport(trx, tenantId, reportId);
       const wallet = await this.lockedWallet(trx, tenantId, report.portfolio_id);
       const amountMinor = Number(report.amount_minor);
@@ -405,7 +463,7 @@ export class WalletFinancingService {
   private async run<T>(
     actorUserId: string,
     tenantId: string,
-    fn: (trx: Transaction<DB>, node: FinancedNodeView) => Promise<T>,
+    fn: (trx: Transaction<DB>, node: FinancedNode) => Promise<T>,
   ): Promise<T> {
     try {
       return await this.db.withRequestContext({ userId: actorUserId, tenantId }, async (trx) =>
@@ -420,7 +478,7 @@ export class WalletFinancingService {
    * El nodo, si quien actúa lo financia. Un nodo que no existe responde lo mismo que uno ajeno: 403,
    * sin confirmar qué ids existen fuera de la red de quien pregunta.
    */
-  private async financedNode(trx: Transaction<DB>, tenantId: string): Promise<FinancedNodeView> {
+  private async financedNode(trx: Transaction<DB>, tenantId: string): Promise<FinancedNode> {
     // `tenants` no tiene RLS; can_finance_tenant mira app.current_user_id de esta transacción.
     const row: FinancedNodeRow | undefined = await trx
       .selectFrom('tenants')
@@ -432,6 +490,7 @@ export class WalletFinancingService {
         'status',
         'default_currency',
         sql<boolean>`can_finance_tenant(id)`.as('allowed'),
+        sql<boolean>`portfolio_actor_is_owner_member(id)`.as('self_member'),
       ])
       .where('id', '=', tenantId)
       .executeTakeFirst();
@@ -443,7 +502,31 @@ export class WalletFinancingService {
       isBranch: row.is_branch,
       status: row.status,
       defaultCurrency: row.default_currency,
+      actorIsMember: row.self_member === true,
     };
+  }
+
+  /**
+   * Quien financia al nodo y si quien actúa lo administra. `tenants` no tiene RLS y `memberships`
+   * deja leer las propias (0029). Los roles son los de `can_finance_tenant` (0052).
+   */
+  private async financierOf(trx: Transaction<DB>, actorUserId: string, tenantId: string) {
+    return trx
+      .selectFrom('tenants as f')
+      .select([
+        'f.id',
+        'f.name',
+        'f.tenant_type',
+        sql<boolean>`EXISTS (
+          SELECT 1 FROM memberships m
+           WHERE m.user_id = ${actorUserId}::uuid
+             AND m.tenant_id = f.id
+             AND m.status = 'active'
+             AND m.role IN ('consolidator_admin', 'tenant_admin', 'agency_admin', 'admin')
+        )`.as('viewer_admin'),
+      ])
+      .where(sql<boolean>`f.id = tenant_financier_id(${tenantId}::uuid)`)
+      .executeTakeFirst();
   }
 
   private async lockedWallet(
@@ -491,7 +574,8 @@ export class WalletFinancingService {
     input: EntryInput,
   ): Promise<WalletEntryResult> {
     const attempt = () =>
-      this.run(actorUserId, tenantId, async (trx) => {
+      this.run(actorUserId, tenantId, async (trx, node) => {
+        assertNotSelfCredit(node, input.type, input.amountMinor);
         const wallet = await this.lockedWallet(trx, tenantId, portfolioId);
         // La clave se busca en TODAS las carteras del nodo, no sólo en ésta: reenviarla contra la
         // cartera de otra moneda es otro movimiento con la misma clave (409), no un reintento que
@@ -519,6 +603,17 @@ export class WalletFinancingService {
               await this.actorName(trx, actorUserId),
             ),
           };
+        }
+
+        // QA-M-09 (founder, 2026-11-30): un débito no deja la cartera por debajo de −cupo. Antes
+        // sólo topaba el rango numérico y un ajuste podía dejarla en −3·10¹² sin error.
+        const balance = Number(wallet.balance_minor);
+        const floor = -Number(wallet.credit_limit_minor);
+        if (input.amountMinor < 0 && balance + input.amountMinor < floor) {
+          throw new PortfolioConflictError(
+            'PORTFOLIO_BALANCE_OUT_OF_RANGE',
+            'El débito deja la cartera por debajo de su cupo de crédito. Ajusta un monto menor o amplía el cupo primero.',
+          );
         }
 
         const entry = await this.insertEntry(trx, wallet, {

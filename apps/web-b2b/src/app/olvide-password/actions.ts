@@ -24,7 +24,14 @@ export async function forgotPasswordAction(
     if (res.error.status === 429) {
       return { error: 'Demasiados pedidos. Espera un minuto antes de reintentar.' };
     }
-    return { error: res.error.message };
+    // El 400 del API trae el validador en inglés («email: Invalid email»); el navegador acepta
+    // `nombre@agencia`, que el API rechaza.
+    if (res.error.status === 400) {
+      return {
+        error: 'Revisa el correo: falta el dominio completo (por ejemplo, @tuagencia.com).',
+      };
+    }
+    return { error: 'No pudimos enviar el pedido. Inténtalo de nuevo en un momento.' };
   }
 
   // La API responde igual exista o no la cuenta (anti-enumeración), así que el mensaje

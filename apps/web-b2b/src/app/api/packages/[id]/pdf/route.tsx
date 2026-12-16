@@ -19,7 +19,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const images = await loadImages(model, branding);
   const quoteRef = quoteRefOf(id);
   const buffer = await renderToBuffer(
-    <PackagePDF model={model} branding={branding} images={images} quoteRef={quoteRef} />,
+    <PackagePDF
+      model={model}
+      branding={branding}
+      images={images}
+      quoteRef={quoteRef}
+      now={Date.now()}
+    />,
   );
   return new NextResponse(new Uint8Array(buffer), {
     headers: {

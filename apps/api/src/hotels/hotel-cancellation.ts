@@ -54,10 +54,13 @@ export interface HotelCancellationSnapshot {
   readonly cancellation: HotelCancellation;
   /** YYYY-MM-DD, como lo pidió la búsqueda. */
   readonly checkinDate: string;
+  /** Noches de la estadía; ausente si la orden no guarda una salida legible. */
+  readonly nights?: number;
 }
 
 const SelectedOfferSchema = z.object({
   checkinDate: z.string().date(),
+  checkoutDate: z.string().date().optional(),
   roompack: z.object({
     price: z.object({ total: MoneySchema }),
     rooms: z.array(z.unknown()).min(1),
@@ -82,12 +85,17 @@ export function hotelCancellationSnapshotOf(
   }
   const parsed = SelectedOfferSchema.safeParse(value);
   if (!parsed.success) return undefined;
-  const { roompack, checkinDate } = parsed.data;
+  const { roompack, checkinDate, checkoutDate } = parsed.data;
+  const nights =
+    checkoutDate === undefined
+      ? 0
+      : Math.round((Date.parse(checkoutDate) - Date.parse(checkinDate)) / (24 * HOUR));
   return {
     total: roompack.price.total,
     roomCount: roompack.rooms.length,
     cancellation: roompack.cancellation,
     checkinDate,
+    ...(nights > 0 ? { nights } : {}),
   };
 }
 
@@ -183,6 +191,7 @@ function chargeOf(
   shareMinor: number,
   divisor: number,
   currency: string,
+  nights: number | undefined,
 ): RuleCharge {
   if (rule.penaltyAmount !== undefined) {
     if (rule.penaltyAmount.currency === currency) {
@@ -190,15 +199,32 @@ function chargeOf(
     }
     return { amountMinor: Math.round(shareMinor / divisor), guessed: true };
   }
+  const charges: number[] = [];
   if (rule.penaltyPercentage !== undefined) {
     // Centésimas de punto en enteros: 33,33 % de un total no puede depender del redondeo de un float.
     const hundredths = Math.round(rule.penaltyPercentage * 100);
-    return {
-      amountMinor: Math.round((shareMinor * hundredths) / (10_000 * divisor)),
-      guessed: false,
-    };
+    charges.push(Math.round((shareMinor * hundredths) / (10_000 * divisor)));
   }
+  if (rule.penaltyNights !== undefined) {
+    // El proveedor no desglosa la noche: se reparte el total parejo entre las noches. Sin saber
+    // cuántas son, la parte entera (avisar de más es el error barato).
+    if (nights === undefined)
+      return { amountMinor: Math.round(shareMinor / divisor), guessed: true };
+    const charged = Math.min(rule.penaltyNights, nights);
+    charges.push(Math.round((shareMinor * charged) / (nights * divisor)));
+  }
+  // Un tramo que trae porcentaje y noches cobra lo mayor de los dos.
+  if (charges.length > 0) return { amountMinor: Math.max(...charges), guessed: false };
   return { amountMinor: Math.round(shareMinor / divisor), guessed: true };
+}
+
+/**
+ * El no-show rige si el huésped no llega, después de la entrada: no es un tramo de cancelación.
+ * Despegar lo deja sin fecha a propósito (`despegar-cancellation-dates.ts`), y sin fecha la
+ * estimación lo daba por vigente y cobraba su 100 % a una cancelación anticipada.
+ */
+function isNoShow(rule: HotelCancellationRule): boolean {
+  return /no.?show/i.test(rule.type);
 }
 
 /** Un tramo con inicio: el único que se puede ubicar en el tiempo. */
@@ -248,7 +274,9 @@ function penaltyAt(
     at,
   );
   const wholeCharge =
-    whole === undefined ? undefined : chargeOf(whole, total.amountMinor, 1, total.currency);
+    whole === undefined
+      ? undefined
+      : chargeOf(whole, total.amountMinor, 1, total.currency, snapshot.nights);
 
   let roomsMinor = 0;
   let roomsGuessed = false;
@@ -259,7 +287,7 @@ function penaltyAt(
       at,
     );
     if (rule === undefined) continue;
-    const charge = chargeOf(rule, total.amountMinor, roomCount, total.currency);
+    const charge = chargeOf(rule, total.amountMinor, roomCount, total.currency, snapshot.nights);
     roomsMinor += charge.amountMinor;
     roomsGuessed ||= charge.guessed;
   }
@@ -274,7 +302,9 @@ function penaltyAt(
  * La penalidad estimada de cancelar AHORA (04 §4.4 punto 1, §4.5; D-TBO-26 A).
  *
  * - Tarifa no reembolsable: el total.
- * - Reembolsable sin tramos: sin estimación (no se inventa "gratis").
+ * - Reembolsable sin tramos: sin estimación (no se inventa "gratis"). El no-show no cuenta como
+ *   tramo: rige después de la entrada, no al cancelar.
+ * - Un tramo por noches cobra esas noches del total repartido parejo entre las de la estadía.
  * - Un tramo sin inicio legible no se puede ubicar en el tiempo: rige el más caro de todos.
  * - Sin la zona del hotel: el tramo más caro que puede estar vigente en alguna zona real.
  */
@@ -305,22 +335,24 @@ export function estimateHotelCancellationPenalty(
       conservative: false,
     };
   }
-  if (cancellation.rules.length === 0) return { kind: 'unavailable', reason: 'no-policy' };
+  const rules = cancellation.rules.filter((rule) => !isNoShow(rule));
+  if (rules.length === 0) return { kind: 'unavailable', reason: 'no-policy' };
 
-  const dated = cancellation.rules.filter(isDated);
+  const dated = rules.filter(isDated);
   // Sin inicio no hay forma de saber si ya rige: se da por vigente el tramo más caro de la reserva
   // y, de cada habitación, el suyo. Las habitaciones se cancelan juntas (04 PV-19): sus cargos se
   // suman, como en `penaltyAt`; el mayor de un solo tramo subestimaría una reserva de varias.
-  if (dated.length !== cancellation.rules.length) {
+  if (dated.length !== rules.length) {
     let wholeMinor = 0;
     const roomsMinor = new Map<number, number>();
-    for (const rule of cancellation.rules) {
+    for (const rule of rules) {
       const room = rule.roomIndex;
       const { amountMinor } = chargeOf(
         rule,
         total.amountMinor,
         room === undefined ? 1 : snapshot.roomCount,
         total.currency,
+        snapshot.nights,
       );
       if (room === undefined) wholeMinor = Math.max(wholeMinor, amountMinor);
       else roomsMinor.set(room, Math.max(roomsMinor.get(room) ?? 0, amountMinor));

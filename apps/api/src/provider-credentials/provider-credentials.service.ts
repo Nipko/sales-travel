@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -14,6 +15,7 @@ import {
   accountReadiness,
   providerAccountIssues,
   safeConfigView,
+  secretTargetChanges,
   type ProviderAccountReadiness,
 } from './provider-specs.js';
 
@@ -114,6 +116,27 @@ function inUseMessage(change: ProviderAccountRelease, activeOrders: number): str
  * proveedor deja leerlas y cancelarlas (RF-29 CA 2; D-TBO-28 A). Rotar la contraseña del mismo
  * usuario sí se puede.
  */
+/**
+ * Proveedores cuya cuenta sólo puede ser de la plataforma o de un consolidador (`tenants.tenant_type`,
+ * que fija el superadmin). Despegar: decisión del founder del 2026-11-30 (QA-M-05). Las agencias de
+ * su red heredan la del consolidador y no pueden cargar una propia.
+ */
+export const CONSOLIDATOR_ONLY_PROVIDERS: ReadonlySet<string> = new Set(['despegar-hotels']);
+export const CONSOLIDATOR_OWNER_TYPES: ReadonlySet<TenantType> = new Set<TenantType>([
+  'platform',
+  'consolidator',
+]);
+
+export class ProviderAccountConsolidatorOnlyError extends ForbiddenException {
+  readonly reason = 'PROVIDER_ACCOUNT_CONSOLIDATOR_ONLY';
+  constructor(providerCode: string) {
+    super(
+      `La cuenta de ${providerCode === 'despegar-hotels' ? 'Despegar' : providerCode} sólo la puede cargar una agencia consolidadora. Las agencias de su red usan la del consolidador.`,
+    );
+    this.name = 'ProviderAccountConsolidatorOnlyError';
+  }
+}
+
 export class ProviderAccountInUseError extends ConflictException {
   readonly reason = 'PROVIDER_ACCOUNT_IN_USE';
   /** Sólo conteos: el dueño de la cuenta ve cuántas, no de quién ni cuáles. */
@@ -131,8 +154,44 @@ export class ProviderAccountInUseError extends ConflictException {
 export interface ProviderAccountSnapshot {
   status: ProviderAccountStatus;
   isInheritable: boolean;
-  /** No secreta por contrato (0012): PCC, IATA, endpoints, país. */
+  /**
+   * Sólo las claves que el listado también muestra (`safeConfigView`). `domain_events` lo leen más
+   * roles que la pantalla de credenciales: lo que el listado esconde (el `epr` de Sabre, lo que no
+   * se declaró) no puede quedar en claro en la auditoría.
+   */
   config: Record<string, unknown>;
+  /** Nombres —nunca valores— de las claves de `config` que no se registran. */
+  redactedConfigKeys: readonly string[];
+}
+
+function auditSnapshot(
+  providerCode: string,
+  status: ProviderAccountStatus,
+  isInheritable: boolean,
+  config: Record<string, unknown>,
+): ProviderAccountSnapshot {
+  const view = safeConfigView(providerCode, config);
+  return {
+    status,
+    isInheritable,
+    config: view.config,
+    redactedConfigKeys: view.redactedConfigKeys,
+  };
+}
+
+/**
+ * Editar conservando el secreto guardado, pero apuntándolo a otro host o a otro usuario. Quien edita
+ * no tiene por qué conocer el secreto: si pudiera moverlo, se lo llevaría a un servidor suyo en la
+ * siguiente llamada. Sólo nombres de clave en el mensaje.
+ */
+export class KeptCredentialsRetargetError extends BadRequestException {
+  readonly reason = 'PROVIDER_ACCOUNT_KEEP_RETARGET';
+  constructor(keys: readonly string[]) {
+    super(
+      `Cambiaste ${keys.map((k) => `\`${k}\``).join(', ')}, que decide${keys.length === 1 ? '' : 'n'} adónde se envía la credencial guardada o a nombre de quién se presenta. Para cambiarlo tienes que volver a ingresar las credenciales completas; no se pueden conservar las guardadas.`,
+    );
+    this.name = 'KeptCredentialsRetargetError';
+  }
 }
 
 export interface ProviderAccountChange {
@@ -218,7 +277,7 @@ export class ProviderCredentialsService {
     const row = result.rows[0];
     if (!row?.id || !row.credentials_enc || !row.tenant_id) {
       throw new NotFoundException(
-        `no active provider account for '${providerCode}' resolvable from tenant ${tenantId}`,
+        `Ni este nodo ni los de arriba tienen una cuenta activa de ${providerCode} que se pueda usar.`,
       );
     }
 
@@ -336,6 +395,11 @@ export class ProviderCredentialsService {
     label?: string;
     /** `'keep'`: editar sin volver a cargar los secretos; la cuenta tiene que existir. */
     credentials: Record<string, unknown> | 'keep';
+    /**
+     * Con `'keep'`: los campos que reemplazan a los guardados; el resto se conserva. Así se cambia
+     * un dato (la facturación de Despegar, la contraseña) sin volver a cargar la cuenta entera.
+     */
+    credentialChanges?: Record<string, unknown>;
     config?: Record<string, unknown>;
     isInheritable?: boolean;
     status?: ProviderAccountStatus;
@@ -343,6 +407,13 @@ export class ProviderCredentialsService {
     const label = input.label ?? 'default';
     const status = input.status ?? 'sandbox';
     const isInheritable = input.isInheritable ?? true;
+
+    if (CONSOLIDATOR_ONLY_PROVIDERS.has(input.providerCode)) {
+      const type = await this.ownerTenantType(input.tenantId);
+      if (type === undefined || !CONSOLIDATOR_OWNER_TYPES.has(type)) {
+        throw new ProviderAccountConsolidatorOnlyError(input.providerCode);
+      }
+    }
 
     return this.db.withTenant(input.tenantId, async (trx) => {
       // FOR UPDATE choca con el FOR KEY SHARE que toma la FK de `orders.provider_account_id`: una
@@ -358,12 +429,14 @@ export class ProviderCredentialsService {
         .forUpdate()
         .executeTakeFirst();
 
+      const changes = input.credentialChanges ?? {};
+      const untouched = input.credentials === 'keep' && Object.keys(changes).length === 0;
       const credentials =
         input.credentials === 'keep'
-          ? this.keptCredentials(existing, input.providerCode, input.config ?? {})
+          ? this.keptCredentials(existing, input.providerCode, input.config ?? {}, changes)
           : input.credentials;
       const enc =
-        input.credentials === 'keep' && existing
+        untouched && existing
           ? existing.credentials_enc
           : encryptCredentials(JSON.stringify(credentials));
 
@@ -387,12 +460,13 @@ export class ProviderCredentialsService {
         return {
           id: existing.id,
           change: {
-            before: {
-              status: existing.status,
-              isInheritable: existing.is_inheritable,
-              config: asConfig(existing.config),
-            },
-            after: { status, isInheritable, config: input.config ?? {} },
+            before: auditSnapshot(
+              input.providerCode,
+              existing.status,
+              existing.is_inheritable,
+              asConfig(existing.config),
+            ),
+            after: auditSnapshot(input.providerCode, status, isInheritable, input.config ?? {}),
             credentialsChanged: credentialsDiffer(existing.credentials_enc, credentials),
           },
         };
@@ -415,7 +489,7 @@ export class ProviderCredentialsService {
         id: created.id,
         change: {
           before: null,
-          after: { status, isInheritable, config: input.config ?? {} },
+          after: auditSnapshot(input.providerCode, status, isInheritable, input.config ?? {}),
           credentialsChanged: true,
         },
       };
@@ -498,31 +572,46 @@ export class ProviderCredentialsService {
 
   /** El blob guardado, para comparar la identidad de la cuenta. `null` si no se puede leer. */
   /**
-   * Las credenciales guardadas, para editar una cuenta sin volver a cargarlas. Se valida la cuenta
-   * entera —guardadas más la config nueva— igual que si llegaran por el borde. Los mensajes llevan
+   * Las credenciales guardadas, para editar una cuenta sin volver a cargarlas, con `changes`
+   * encima: lo que se mandó reemplaza a lo guardado y lo demás se conserva. Se valida la cuenta
+   * entera —combinada más la config nueva— igual que si llegara por el borde. Los mensajes llevan
    * nombres de campo, nunca valores.
    */
   private keptCredentials(
-    existing: { id: string; credentials_enc: Buffer } | undefined,
+    existing: { id: string; credentials_enc: Buffer; config: unknown } | undefined,
     providerCode: string,
     config: Record<string, unknown>,
+    changes: Record<string, unknown>,
   ): Record<string, unknown> {
     if (!existing) {
       throw new BadRequestException(
         'No hay credenciales guardadas que conservar: es una cuenta nueva, cárgalas.',
       );
     }
+    // Antes de descifrar nada: el secreto guardado sólo se reutiliza hacia el mismo destino.
+    const retargeted = secretTargetChanges(providerCode, asConfig(existing.config), config);
+    if (retargeted.length > 0) {
+      if (Object.keys(changes).length === 0) throw new KeptCredentialsRetargetError(retargeted);
+      // Hacia otro destino no viaja NADA de lo guardado: la cuenta queda con lo cargado ahora, que
+      // tiene que estar completo. Es el mismo trato que un alta con credenciales nuevas.
+      const issues = providerAccountIssues({ providerCode, credentials: changes, config });
+      if (issues.length > 0) throw new KeptCredentialsRetargetError(retargeted);
+      return changes;
+    }
     const stored = this.storedCredentials(existing.credentials_enc, existing.id, providerCode);
-    if (stored === null) {
+    // Ilegibles y sin nada nuevo no hay cuenta que guardar. Con campos nuevos se sigue con ellos
+    // solos: si están todos los obligatorios, es la forma de recuperar la cuenta desde el panel.
+    if (stored === null && Object.keys(changes).length === 0) {
       throw new BadRequestException(
         'Las credenciales guardadas no se pueden leer. Vuelve a cargarlas.',
       );
     }
-    const issues = providerAccountIssues({ providerCode, credentials: stored, config });
+    const merged = { ...(stored ?? {}), ...changes };
+    const issues = providerAccountIssues({ providerCode, credentials: merged, config });
     if (issues.length > 0) {
       throw new BadRequestException(issues.map((i) => i.message));
     }
-    return stored;
+    return merged;
   }
 
   private storedCredentials(

@@ -118,9 +118,7 @@ function mapModality(m: Obj): ActivityModality | undefined {
       return [{ date, hours: [...new Set(hours)].sort() }];
     }),
     referencePrices: unitPrices(m['prices']),
-    ageRanges: Object.fromEntries(
-      Object.entries(ranges).filter(([, r]) => r !== undefined),
-    ),
+    ageRanges: Object.fromEntries(Object.entries(ranges).filter(([, r]) => r !== undefined)),
     additionals: arr(m['additionals'])
       .map(mapAdditional)
       .filter((a): a is ActivityAdditional => a !== undefined),

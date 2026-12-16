@@ -16,7 +16,7 @@ import type { CarSearchCriteria } from './car-search-model';
 
 const noop = () => undefined;
 const usd = (major: number) => ({ amountMinor: Math.round(major * 100), currency: 'USD' });
-const money = (s: string) => new RegExp(s.replace('.', '\\.') + '\\s*US\\$');
+const money = (s: string) => new RegExp('US\\$\\s*' + s.replace('.', '\\.'));
 
 function auto(sippCode: string, netMajor: number, extra: Partial<CarOffer> = {}): CarOffer {
   return {
@@ -70,9 +70,9 @@ describe('CarResultCard', () => {
     const html = card(CON_MARKUP);
     expect(html).toMatch(money('130,00'));
     expect(html).toContain('Total 7 días');
-    expect(html).toMatch(/18,57\s*US\$ por día/);
-    expect(html).toMatch(/neto 110,00\s*US\$/);
-    expect(html).toMatch(/\+ markup 20,00\s*US\$/);
+    expect(html).toMatch(/US\$\s*18,57 por día/);
+    expect(html).toMatch(/neto US\$\s*110,00/);
+    expect(html).toMatch(/\+ markup US\$\s*20,00/);
   });
 
   it('nunca el neto del proveedor', () => {
@@ -100,8 +100,8 @@ describe('CarResults', () => {
   });
 
   it('las clases con su precio "desde", para comparar de un vistazo', () => {
-    expect(html).toMatch(/Económico.*desde 180,00\s*US\$/);
-    expect(html).toMatch(/SUV.*desde 420,00\s*US\$/);
+    expect(html).toMatch(/Económico.*desde US\$\s*180,00/);
+    expect(html).toMatch(/SUV.*desde US\$\s*420,00/);
   });
 
   it('del más barato al más caro por defecto', () => {

@@ -194,7 +194,10 @@ describe('aislamiento del caché de adapters de hoteles entre tenants', () => {
   function despegarCon(
     resolve: ProviderCredentialsService['resolve'],
   ): DespegarHotelsProviderFactory {
-    return new DespegarHotelsProviderFactory({ resolve } as unknown as ProviderCredentialsService);
+    return new DespegarHotelsProviderFactory({
+      resolve,
+      ownerTenantType: () => Promise.resolve('consolidator' as const),
+    } as unknown as ProviderCredentialsService);
   }
 
   afterEach(() => {

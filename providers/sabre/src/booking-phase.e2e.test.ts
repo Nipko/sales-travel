@@ -33,6 +33,7 @@ import { SABRE_PRICE_PATH, SABRE_RAW_KEYS } from './price/request.builder';
 import {
   SabreCardBinPricingDeniedError,
   SabreOfferPriceAdapter,
+  SabreOfferPriceEmptyError,
   buildSabrePriceRequestedTravelers,
 } from './sabre-offer-price.adapter';
 import { SABRE_BOOKING_USE_CASES, SabreOrderCreateAdapter } from './sabre-order-create.adapter';
@@ -587,6 +588,29 @@ describe('binding explícito del request de Offer Price', () => {
     expect(quote.fareIdentityChanged).toBe(true);
     expect(quote.priceChanged).toBe(true);
     expect(quote.warnings.map((warning) => warning.code)).toContain('fare-identity-changed');
+  });
+
+  it('SAB-22: una respuesta sin ofertas no se vende ni se inventa: SabreOfferPriceEmptyError', async () => {
+    const vacia = structuredClone(multipaxFixture) as { response: { offers: unknown[] } };
+    vacia.response.offers = [];
+    const harness = wire({ [SABRE_PRICE_PATH]: [ok(vacia)] });
+    const err = await harness.price.priceQuote(shopOffer(), CRITERIA, CTX).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(SabreOfferPriceEmptyError);
+    expect((err as SabreOfferPriceEmptyError).droppedOffers).toBe(0);
+  });
+
+  it('SAB-22: priceOffer avisa que el total puede cambiar al cobrar si se tarificó sin forma de pago', async () => {
+    const harness = wire({ [SABRE_PRICE_PATH]: [ok(priceResponse())] });
+    const result = await harness.price.priceOffer(shopOffer(), CRITERIA, CTX);
+    const quote = await wire({ [SABRE_PRICE_PATH]: [ok(priceResponse())] }).price.priceQuote(
+      shopOffer(),
+      CRITERIA,
+      CTX,
+    );
+    expect(result.warnings.includes('price-subject-to-form-of-payment')).toBe(
+      quote.priceSubjectToFormOfPayment,
+    );
+    expect(result.priceChanged).toBe(quote.priceChanged);
   });
 });
 
@@ -1325,6 +1349,8 @@ describe('emitir lo que se reservó: createBooking → issueTickets → checkTic
       [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())],
       [SABRE_GET_BOOKING_PATH]: [
         ok(bookingView({ lane: 'ATPCO', isTicketed: false })),
+        // Con dos pasajeros, `ISSUED` se confirma con una lectura (de quién es cada tiquete).
+        ok(bookingIssuedForTwo()),
         ok(bookingIssuedForTwo()),
       ],
       [SABRE_FULFILL_PATH]: [ok(fulfilledForTwo())],
@@ -1363,6 +1389,7 @@ describe('emitir lo que se reservó: createBooking → issueTickets → checkTic
       SABRE_CREATE_BOOKING_PATH,
       SABRE_GET_BOOKING_PATH,
       SABRE_FULFILL_PATH,
+      SABRE_GET_BOOKING_PATH,
       SABRE_CHECK_FLIGHT_TICKETS_PATH,
       SABRE_GET_BOOKING_PATH,
       SABRE_CHECK_FLIGHT_TICKETS_PATH,
@@ -1781,7 +1808,47 @@ describe('el documento identifica a su titular, no sólo al documento', () => {
     await harness.create.createBooking(orderRequest(shopOffer(), { passengers: infante }), CTX);
 
     const body = harness.bodyAt(SABRE_CREATE_BOOKING_PATH);
-    expect(at(body, 'travelers.0.identityDocuments.0.gender')).toBe('INFANT_MALE');
     expect(at(body, 'travelers.0.gender')).toBe('INFANT_MALE');
+    // El documento del infante va en su adulto (H-10): el viajero infante no lleva documentos.
+    expect(at(body, 'travelers.0.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.1.identityDocuments.1.gender')).toBe('INFANT_MALE');
+    expect(at(body, 'travelers.1.identityDocuments.1.birthDate')).toBe(
+      at(body, 'travelers.0.birthDate'),
+    );
+    expect(at(body, 'travelers.1.identityDocuments.0.gender')).toBe(at(body, 'travelers.1.gender'));
+  });
+
+  it('H-10: el documento de cada infante en brazos va en el adulto que Sabre le empareja, en orden', async () => {
+    // CERT rechaza documentos sobre el infante (UNABLE_TO_ADD_IDENTITY_DOCUMENT_INFANT_ASSOCIATION).
+    // Sabre empareja el primer infante con el primer adulto, el segundo con el segundo.
+    const harness = wire({ [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())] });
+    const [a, b] = passengers();
+    const familia: Passenger[] = [
+      { ...a!, paxType: 'INF', gender: 'F', birthdate: '2026-01-01' },
+      a!,
+      { ...b!, paxType: 'INF', gender: 'M', birthdate: '2026-02-02' },
+      b!,
+    ];
+
+    await harness.create.createBooking(orderRequest(shopOffer(), { passengers: familia }), CTX);
+
+    const body = harness.bodyAt(SABRE_CREATE_BOOKING_PATH);
+    expect(at(body, 'travelers.0.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.2.identityDocuments')).toBeUndefined();
+    expect(at(body, 'travelers.1.identityDocuments.1.birthDate')).toBe('2026-01-01');
+    expect(at(body, 'travelers.1.identityDocuments.1.gender')).toBe('INFANT_FEMALE');
+    expect(at(body, 'travelers.3.identityDocuments.1.birthDate')).toBe('2026-02-02');
+    expect(at(body, 'travelers.3.identityDocuments.1.gender')).toBe('INFANT_MALE');
+  });
+
+  it('H-10: más infantes en brazos que adultos no sale', async () => {
+    const harness = wire({ [SABRE_CREATE_BOOKING_PATH]: [ok(createConfirmed())] });
+    const [a, b] = passengers();
+    const sinAdulto: Passenger[] = [a!, { ...a!, paxType: 'INF' }, { ...b!, paxType: 'INF' }];
+
+    await expect(
+      harness.create.createBooking(orderRequest(shopOffer(), { passengers: sinAdulto }), CTX),
+    ).rejects.toThrow(/más infantes en brazos que adultos/);
+    expect(harness.paths()).not.toContain(SABRE_CREATE_BOOKING_PATH);
   });
 });

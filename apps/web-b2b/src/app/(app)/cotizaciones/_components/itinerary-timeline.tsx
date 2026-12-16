@@ -322,7 +322,7 @@ function LegCard({
           <Heading id={headingId} className="text-sm font-semibold text-[var(--color-fg)]">
             {leg.origin} → {leg.destination}
           </Heading>
-          <span className="text-xs capitalize text-[var(--color-fg-muted)]">{leg.longDate}</span>
+          <span className="text-xs text-[var(--color-fg-muted)]">{leg.longDate}</span>
         </div>
         <p className="flex items-center gap-2 text-xs text-[var(--color-fg-muted)]">
           {leg.durationMinutes === null ? null : (

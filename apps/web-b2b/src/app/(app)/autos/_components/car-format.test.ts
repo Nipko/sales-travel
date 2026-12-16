@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   carClassOf,
+  formatMinor,
+  formatMoney,
   fuelOf,
   hasUnlimitedKm,
   kmLabel,
@@ -103,5 +105,16 @@ describe('saleOf', () => {
 
   it('sin reglas, el neto del proveedor', () => {
     expect(saleOf({ rateAmount })).toEqual(rateAmount);
+  });
+});
+
+describe('formatMoney / formatMinor — mismo formato que vuelos', () => {
+  it('agrupa los miles también con cuatro cifras', () => {
+    expect(formatMinor(4_321_50, 'USD')).toMatch(/4\.321,50/);
+  });
+
+  it('sin importe, una raya; con una moneda que Intl no conoce, el número y el código', () => {
+    expect(formatMoney(undefined)).toBe('—');
+    expect(formatMinor(1_000, 'XX1')).toBe('10.00 XX1');
   });
 });

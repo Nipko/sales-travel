@@ -1,9 +1,13 @@
 import { Injectable, Module } from '@nestjs/common';
+import { DatabaseService } from '../database/database.service.js';
 import { ProviderEnablementModule } from '../provider-enablement/provider-enablement.module.js';
 import { GovernanceStore } from '../governance/governance.store.js';
 import { GovernedProviderFlags } from '../governance/governed-provider-flags.js';
 import { PlatformProviderFlags } from '../provider-enablement/platform-provider-flags.js';
 import { ProviderEnablementStore } from '../provider-enablement/provider-enablement.store.js';
+import { fakeProvidersEnabled } from '../providers-fake/fake-flights.js';
+import { DbFakeHotelAccounts } from '../providers-fake/fake-hotel-accounts.js';
+import { FakeHotelsFactory } from '../providers-fake/fake-hotels.js';
 import { DespegarHotelsProviderFactory } from '../providers-despegar/despegar-hotels.factory.js';
 import { DespegarHotelsProviderModule } from '../providers-despegar/despegar-hotels.module.js';
 import { TboHotelsProviderFactory } from '../providers-tbo/tbo-hotels.factory.js';
@@ -74,8 +78,13 @@ export class EnvHotelProviderFlags implements ProviderFlagsPort {
       useFactory: (
         despegar: DespegarHotelsProviderFactory,
         tbo: TboHotelsProviderFactory,
-      ): HotelProviderFactory[] => [despegar, tbo],
-      inject: [DespegarHotelsProviderFactory, TboHotelsProviderFactory],
+        db: DatabaseService,
+      ): HotelProviderFactory[] =>
+        // INF-4: el falso sólo existe en el stack E2E (`fakeProvidersEnabled` lanza en otro lado).
+        fakeProvidersEnabled()
+          ? [despegar, tbo, new FakeHotelsFactory(new DbFakeHotelAccounts(db))]
+          : [despegar, tbo],
+      inject: [DespegarHotelsProviderFactory, TboHotelsProviderFactory, DatabaseService],
     },
     EnvHotelProviderFlags,
     {

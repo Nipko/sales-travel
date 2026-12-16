@@ -117,6 +117,27 @@ export const GOVERNANCE_CATALOG: readonly GovernedProvider[] = [
     ],
   },
   {
+    code: 'travelport',
+    label: 'Travelport',
+    vertical: 'flights',
+    paymentMethods: [
+      {
+        code: 'cash',
+        use: 'ticket-issue',
+        label: 'Emisión en efectivo (BSP)',
+        description: 'Forma de pago de emisión FormOfPaymentCash, liquidada por BSP.',
+        pci: 'none',
+      },
+      {
+        code: 'invoice',
+        use: 'ticket-issue',
+        label: 'Emisión con factura',
+        description: 'Forma de pago de emisión FormOfPaymentInvoice (sólo GDS).',
+        pci: 'none',
+      },
+    ],
+  },
+  {
     code: 'despegar-hotels',
     label: 'Despegar hoteles',
     vertical: 'hotels',

@@ -54,8 +54,12 @@ interface State {
  * publica el estado si el callback termina, así un error revierte asiento y saldo. `financiers` son
  * los usuarios para los que `can_finance_tenant` da true.
  */
-function banco(opts: { financiers?: string[]; balance?: number; credit?: number } = {}) {
+function banco(
+  opts: { financiers?: string[]; members?: string[]; balance?: number; credit?: number } = {},
+) {
   const financiers = new Set(opts.financiers ?? [CONSOLIDADOR_ADMIN]);
+  // Los usuarios con membership activa en la agencia (`portfolio_actor_is_owner_member`, 0114).
+  const members = new Set(opts.members ?? []);
   const state: State = {
     wallet: {
       id: CARTERA,
@@ -117,6 +121,7 @@ function banco(opts: { financiers?: string[]; balance?: number; credit?: number 
                       status: 'active',
                       default_currency: 'COP',
                       allowed: ctx.userId !== undefined && financiers.has(ctx.userId),
+                      self_member: ctx.userId !== undefined && members.has(ctx.userId),
                     }
                   : undefined,
               );
@@ -282,6 +287,47 @@ describe('WalletFinancingService: sólo quien financia al nodo', () => {
   });
 });
 
+describe('WalletFinancingService: nadie se acredita saldo en un nodo del que es parte (0114)', () => {
+  it('quien financia y además es miembro de la agencia no le registra un depósito ni un ajuste positivo', async () => {
+    const b = banco({ members: [CONSOLIDADOR_ADMIN] });
+
+    for (const attempt of [
+      b.service.recordDeposit(CONSOLIDADOR_ADMIN, AGENCIA, CARTERA, DEPOSITO, KEY_A),
+      b.service.recordAdjustment(
+        CONSOLIDADOR_ADMIN,
+        AGENCIA,
+        CARTERA,
+        { amountMinor: 1, reason: 'Reintegro' },
+        KEY_B,
+      ),
+      b.service.approveDepositReport(CONSOLIDADOR_ADMIN, AGENCIA, 'reporte', { reason: null }),
+    ]) {
+      const err = await rechazo(attempt);
+      expect(err).toBeInstanceOf(PortfolioForbiddenError);
+      expect((err as PortfolioForbiddenError).getStatus()).toBe(HttpStatus.FORBIDDEN);
+      expect((err as PortfolioForbiddenError).reason).toBe('PORTFOLIO_SELF_CREDIT');
+      expect((err as PortfolioForbiddenError).message).toMatch(/^Tienes acceso a este nodo/);
+    }
+    expect(b.state.entries).toHaveLength(0);
+    expect(b.state.wallet.balance_minor).toBe(100_000);
+    expect(b.audit.events).toHaveLength(0);
+  });
+
+  it('un ajuste negativo no acredita nada: lo sigue pudiendo registrar', async () => {
+    const b = banco({ members: [CONSOLIDADOR_ADMIN] });
+
+    const { portfolio } = await b.service.recordAdjustment(
+      CONSOLIDADOR_ADMIN,
+      AGENCIA,
+      CARTERA,
+      { amountMinor: -1_000, reason: 'Comisión bancaria' },
+      KEY_A,
+    );
+
+    expect(portfolio.balanceMinor).toBe(99_000);
+  });
+});
+
 describe('WalletFinancingService: depósitos y ajustes idempotentes', () => {
   it('acredita, firma el asiento por quien actúa y deja el evento con el motivo', async () => {
     const b = banco();
@@ -360,22 +406,33 @@ describe('WalletFinancingService: depósitos y ajustes idempotentes', () => {
     expect(b.state.entries).toHaveLength(1);
   });
 
-  it('un ajuste negativo registra la deuda aunque deje la cartera por debajo del cupo', async () => {
+  it('QA-M-09: un ajuste negativo que deja la cartera por debajo de −cupo → 409, sin asiento', async () => {
     const b = banco({ balance: 10_000, credit: 5_000 });
 
-    const { portfolio, transaction } = await b.service.recordAdjustment(
+    await expect(
+      b.service.recordAdjustment(
+        CONSOLIDADOR_ADMIN,
+        AGENCIA,
+        CARTERA,
+        { amountMinor: -40_000, reason: 'Reverso de un depósito aprobado por error' },
+        KEY_B,
+      ),
+    ).rejects.toMatchObject({ reason: 'PORTFOLIO_BALANCE_OUT_OF_RANGE', status: 409 });
+    expect(b.audit.types()).toEqual([]);
+  });
+
+  it('QA-M-09: un ajuste negativo hasta −cupo exacto se registra', async () => {
+    const b = banco({ balance: 10_000, credit: 5_000 });
+
+    const { portfolio } = await b.service.recordAdjustment(
       CONSOLIDADOR_ADMIN,
       AGENCIA,
       CARTERA,
-      { amountMinor: -40_000, reason: 'Reverso de un depósito aprobado por error' },
+      { amountMinor: -15_000, reason: 'Comisión de la red' },
       KEY_B,
     );
 
-    expect(transaction).toMatchObject({
-      amountMinor: -40_000,
-      transactionType: 'MANUAL_ADJUSTMENT',
-    });
-    expect(portfolio).toMatchObject({ balanceMinor: -30_000, availableMinor: -25_000 });
+    expect(portfolio).toMatchObject({ balanceMinor: -5_000, availableMinor: 0 });
     expect(b.audit.types()).toEqual([WALLET_EVENTS.adjustmentRecorded]);
   });
 });
