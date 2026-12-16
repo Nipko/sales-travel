@@ -44,10 +44,10 @@ export function canMovePackage(from: string, to: PackageStatus): boolean {
 }
 
 /** Las formas de snapshot que sabe mostrar la cotización del panel (`asSnapshot`). */
-export const PACKAGE_ITEM_KINDS = ['flight', 'hotel', 'car', 'manual'] as const;
+export const PACKAGE_ITEM_KINDS = ['flight', 'hotel', 'car', 'activity', 'manual'] as const;
 
 const RAW_DETAILS_MESSAGE =
-  'falta el detalle del servicio: rawDetails con kind flight, hotel, car o manual';
+  'falta el detalle del servicio: rawDetails con kind flight, hotel, car, activity o manual';
 
 /** Tope del snapshot de presentación de un ítem: alcanza para un itinerario y unas fotos. */
 const MAX_RAW_DETAILS_BYTES = 64 * 1024;

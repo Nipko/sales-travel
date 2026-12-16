@@ -94,6 +94,15 @@ const ENTRADAS: [string, Clase][] = [
     'POST /cars/reservations/release',
   ),
   ...venta(
+    'actividades de Despegar: búsqueda, modalidades, disponibilidad con precio, Orlando por shopping, prebook y book',
+    'GET /activities/search',
+    'GET /activities/:id/modalities',
+    'POST /activities/availability',
+    'POST /activities/shopping',
+    'POST /activities/prebook',
+    'POST /activities/book',
+  ),
+  ...venta(
     'órdenes: crear, pagar o emitir, recotizar y vender servicios adicionales',
     'POST /orders',
     'POST /orders/:id/pay',
@@ -350,6 +359,13 @@ const ENTRADAS: [string, Clase][] = [
     'GET /portfolios/transactions',
     'GET /portfolios/deposit-reports',
     'GET /portfolios/network-holds',
+  ),
+  ...noVenta(
+    'actividades: si el proveedor está encendido, y la post-venta de una reserva hecha (leerla, cotizar y hacer la cancelación)',
+    'GET /activities/status',
+    'GET /activities/reservations/:reservationId',
+    'POST /activities/reservations/:reservationId/cancel-preview',
+    'POST /activities/reservations/:reservationId/cancel',
   ),
   ...noVenta(
     'post-venta: reenvía la confirmación de una reserva ya hecha',
