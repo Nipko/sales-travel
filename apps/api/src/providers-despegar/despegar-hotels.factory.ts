@@ -495,6 +495,9 @@ const InvoiceConfigSchema = z
 
 const PaymentTypeSchema = z.enum(['CURRENT_ACCOUNT', 'ONE_CARD', 'DEFERRED']);
 
+/** La condición fiscal que el formulario del panel propone por defecto. */
+const DEFAULT_INVOICE_FISCAL_STATUS = 'PERSONA_JURIDICA';
+
 /**
  * La factura como la carga el formulario del panel (claves planas, `invoice*`, en el blob
  * cifrado). `undefined` si no hay ninguna: así manda el objeto `invoice` si alguien lo cargó por API.
@@ -515,7 +518,9 @@ function flatInvoice(c: Record<string, unknown>): Record<string, unknown> | unde
   const hasAddress = Object.values(address).some((v) => v !== undefined);
   return JSON.parse(
     JSON.stringify({
-      fiscalStatus: s('invoiceFiscalStatus'),
+      // El default del formulario. El panel no reenvía un default al editar (pisaría lo guardado),
+      // así que una cuenta que nunca lo guardó quedaría sin condición fiscal y sin factura.
+      fiscalStatus: s('invoiceFiscalStatus') ?? DEFAULT_INVOICE_FISCAL_STATUS,
       fiscalIdentification: {
         type: s('invoiceIdType'),
         number: s('invoiceIdNumber'),
