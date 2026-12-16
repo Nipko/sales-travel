@@ -360,3 +360,26 @@ describe('POST /provider-accounts — lo que ya funcionaba sigue funcionando', (
     expect(() => pipe.transform(body({ providerCode: 'Sabre GDS' }))).toThrow(BadRequestException);
   });
 });
+
+describe('POST /provider-accounts — Despegar: la factura con la regla con que se reserva', () => {
+  const despegar = (credentials: Record<string, unknown>) =>
+    body({ providerCode: 'despegar-hotels', credentials: { apiKey: 'k', ...credentials } });
+
+  it('sin datos de facturación se acepta: la factura es opcional para buscar', () => {
+    expect(() => pipe.transform(despegar({}))).not.toThrow();
+  });
+
+  it('una factura sin tipo de documento se rechaza en vez de perderse al reservar', () => {
+    const { fields } = rejection(
+      despegar({ invoiceIdNumber: '900123456', invoiceFiscalName: 'Agencia SAS' }),
+    );
+    expect(fields.map((f) => f.field)).toEqual(['credentials.invoiceIdType']);
+    expect(JSON.stringify(fields)).not.toContain('900123456');
+  });
+
+  it('una factura completa pasa', () => {
+    expect(() =>
+      pipe.transform(despegar({ invoiceIdType: 'NIT', invoiceIdNumber: '900123456' })),
+    ).not.toThrow();
+  });
+});

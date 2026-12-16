@@ -327,8 +327,74 @@ const AGENT_CARS: ProviderSpec = {
   secretTargetConfigKeys: ['baseUrl', 'suggestUrl'],
 };
 
+/** Tope de cada campo de la factura: los mismos de `InvoiceConfigSchema` en el factory. */
+const DESPEGAR_INVOICE_MAX: Readonly<Record<string, number>> = {
+  invoiceFiscalStatus: 40,
+  invoiceIdType: 20,
+  invoiceIdNumber: 40,
+  invoiceFiscalName: 200,
+  invoiceStreet: 200,
+  invoiceStreetNumber: 20,
+  invoiceCityId: 20,
+  invoiceZipCode: 20,
+};
+
+const DESPEGAR_INVOICE_LABELS: Readonly<Record<string, string>> = {
+  invoiceFiscalStatus: 'la condición fiscal',
+  invoiceIdType: 'el tipo de documento fiscal',
+  invoiceIdNumber: 'el número de documento fiscal',
+  invoiceFiscalName: 'la razón social',
+  invoiceStreet: 'la calle',
+  invoiceStreetNumber: 'el número de la dirección',
+  invoiceCityId: 'la ciudad',
+  invoiceZipCode: 'el código postal',
+};
+
+/**
+ * La factura de la agencia, con la MISMA regla con la que el factory la lee al reservar. Sin esto
+ * una factura a medias (sin tipo de documento, por ejemplo) se guardaba sin protestar, el factory
+ * la descartaba en silencio y la reserva decía «no están cargados los datos de facturación» aunque
+ * el operador los acababa de cargar. Al editar se aplica sobre la cuenta combinada (guardadas +
+ * lo nuevo), que es la única que ve todos los campos. Los mensajes nunca llevan el valor.
+ */
+function despegarAccountIssues(account: {
+  readonly credentials: Record<string, unknown>;
+}): readonly ProviderAccountIssue[] {
+  const c = account.credentials;
+  const text = (k: string): string => (typeof c[k] === 'string' ? c[k].trim() : '');
+  const loaded = Object.keys(DESPEGAR_INVOICE_MAX).some((k) => text(k) !== '');
+  if (!loaded) return [];
+
+  const issues: ProviderAccountIssue[] = [];
+  for (const key of ['invoiceIdType', 'invoiceIdNumber'] as const) {
+    if (text(key) === '') {
+      issues.push({
+        path: ['credentials', key],
+        message: `Falta ${DESPEGAR_INVOICE_LABELS[key]}: Despegar no factura sin tipo y número de documento, y la reserva a cuenta corriente se rechaza.`,
+      });
+    }
+  }
+  for (const [key, max] of Object.entries(DESPEGAR_INVOICE_MAX)) {
+    if (text(key).length > max) {
+      issues.push({
+        path: ['credentials', key],
+        message: `${DESPEGAR_INVOICE_LABELS[key] ?? key} admite como máximo ${max} caracteres.`,
+      });
+    }
+  }
+  const country = text('invoiceIssueCountry');
+  if (country !== '' && !/^[A-Za-z]{2}$/.test(country)) {
+    issues.push({
+      path: ['credentials', 'invoiceIssueCountry'],
+      message: 'El país del documento fiscal va en dos letras (ISO 3166-1), por ejemplo CO.',
+    });
+  }
+  return issues;
+}
+
 const DESPEGAR_HOTELS: ProviderSpec = {
   label: 'Despegar Hotels',
+  accountIssues: despegarAccountIssues,
   // `paymentType` es cómo se le paga a Despegar (cuenta corriente, diferido): no es secreto. Los
   // datos de facturación (`invoice*`) van en el blob cifrado.
   safeConfigKeys: ['baseUrl', 'language', 'countryCode', 'currency', 'locale', 'paymentType'],

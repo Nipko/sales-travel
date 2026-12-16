@@ -193,6 +193,14 @@ describe('factura cargada desde el panel (claves planas)', () => {
     expect(await invoiceDe({ invoiceFiscalStatus: 'PERSONA_FISICA' })).toBeUndefined();
     expect(await invoiceDe({ invoiceIdType: '  ' })).toBeUndefined();
   });
+
+  it('sin condición fiscal guardada usa la del formulario (persona jurídica)', async () => {
+    // Al editar, el panel no reenvía el default: una cuenta que nunca lo guardó no pierde la factura.
+    expect(await invoiceDe({ invoiceIdType: 'NIT', invoiceIdNumber: '900123456' })).toEqual({
+      fiscalStatus: 'PERSONA_JURIDICA',
+      fiscalIdentification: { type: 'NIT', number: '900123456' },
+    });
+  });
 });
 
 describe('post-venta por orden y conciliación por cuenta', () => {

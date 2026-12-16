@@ -509,6 +509,19 @@ describe('PreBook con contexto', () => {
     ).rejects.toBeInstanceOf(DespegarHotelInputError);
     expect(calls).toEqual([]);
   });
+
+  it('un roompack con un id largo (token de ~1 KB) se reserva igual', async () => {
+    // El tope viejo de 255 lo rechazaba como «la tarifa no trae lo que hace falta».
+    const largo = 'r'.repeat(1000);
+    const { calls } = stubSequence([{ body: detalle() }, { body: PREBOOK }]);
+    await adapter()
+      .prebookWithContext(
+        prebookRequest({ providerData: { ...PROVIDER_DATA, roompackId: largo } }),
+        CTX,
+      )
+      .catch(() => undefined);
+    expect(calls[0]?.url).toContain(`roompack_id=${largo}`);
+  });
 });
 
 describe('regímenes del catálogo de Despegar', () => {
