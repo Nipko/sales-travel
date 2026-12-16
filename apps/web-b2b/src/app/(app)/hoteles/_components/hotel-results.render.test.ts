@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HotelOffer, HotelProviderOutcome, HotelRoompack } from '../actions';
 import { encodeHotelKey, hotelRefsOf } from './hotel-key';
 import { testAccountView, type TestAccountView } from './hotel-provider-view';
-import { HotelResultCard, HotelResultRates } from './hotel-result-card';
+import { HotelResultCard, HotelResultRates, hotelTypeLabel } from './hotel-result-card';
 import { HotelResults } from './hotel-results';
 import { RATE_SELECTION_STORAGE_KEY, parseRateSelections } from './hotel-rate-selection';
 import {
@@ -138,6 +138,60 @@ describe('HotelResultCard', () => {
   it('sin divulgación no hay pastilla de proveedor; con ella, la de la tarifa del precio', () => {
     expect(card(SOLO_NR, false)).not.toContain('Proveedor: ');
     expect(card(SOLO_NR, true)).toContain('Proveedor: ');
+  });
+
+  it('desayuno en verde, «Oferta» sobre la foto, comisión y cuándo se paga, junto al precio', () => {
+    const html = card(
+      {
+        hotelId: '2',
+        name: 'Hotel Con Todo',
+        type: 'RESORT',
+        roompacks: [
+          tarifa('C', 600_000_00, {
+            board: 'BB',
+            boardLabel: 'Desayuno incluido',
+            rooms: [
+              {
+                name: 'Doble',
+                reference: 1,
+                bedOptions: [],
+                promotions: ['Oferta de temporada -15 %'],
+              },
+            ],
+            price: {
+              total: { amountMinor: 600_000_00, currency: 'COP' },
+              taxesDetail: [],
+              agencyCommission: {
+                amount: { amountMinor: 60_000_00, currency: 'COP' },
+                percentage: 10,
+              },
+            },
+          }),
+        ],
+      },
+      false,
+    );
+    expect(html).toMatch(/color-success\)\]\/10[^>]*>.*Desayuno incluido/);
+    expect(html).toContain('>Oferta</span>');
+    expect(html).toContain('Oferta de temporada -15 %');
+    expect(html).toMatch(/Comisión .*60\.000.* \(10%\)/);
+    expect(html).toContain('Se paga al reservar');
+    expect(html).toContain('>Resort<');
+  });
+
+  it('sin promoción no hay marca sobre la foto, y «Solo alojamiento» queda neutro', () => {
+    const html = card(SOLO_NR, false);
+    expect(html).not.toContain('>Oferta</span>');
+    expect(html).not.toContain('Comisión');
+  });
+});
+
+describe('hotelTypeLabel', () => {
+  it('sólo cuando dice algo más que «hotel»', () => {
+    expect(hotelTypeLabel('Hotel')).toBeUndefined();
+    expect(hotelTypeLabel('  ')).toBeUndefined();
+    expect(hotelTypeLabel(undefined)).toBeUndefined();
+    expect(hotelTypeLabel('APARTMENT')).toBe('Apartment');
   });
 });
 
