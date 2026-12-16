@@ -20,13 +20,19 @@ import {
 import { CarBookingDone } from './_components/car-booking-done';
 import { CarCheckout } from './_components/car-checkout';
 import { saleOf } from './_components/car-format';
-import { priceBreakdown } from './_components/car-checkout-model';
+import {
+  bookOutcomeOf,
+  expiredSelectedAt,
+  isStaleOpen,
+  priceBreakdown,
+} from './_components/car-checkout-model';
 import { CarResultSkeleton } from './_components/car-result-card';
 import { CarResults } from './_components/car-results';
 import { CarSearchForm } from './_components/car-search-form';
 import { carSearchEcho, rentalDays, type CarSearchCriteria } from './_components/car-search-model';
 import { CarSearchSummaryBar } from './_components/car-search-summary-bar';
 import { ReservationPanel } from './_components/reservation-panel';
+import { UNCERTAIN_BOOKING } from '../../../lib/car-book-outcome';
 
 /*
  * Autos (AgentCars), con el esquema de hoteles: buscador que se pliega detrás de la barra de la
@@ -36,6 +42,11 @@ import { ReservationPanel } from './_components/reservation-panel';
 type Step = 'search' | 'checkout' | 'done';
 
 interface Selected {
+  /**
+   * La búsqueda con la que se abrió la tarifa. La reserva repite esos datos: si el formulario
+   * cambió después, el API la rechazaría (los compara con la selección guardada).
+   */
+  readonly criteria: CarSearchCriteria;
   readonly offer: CarOffer;
   readonly selection: CarSelection;
   readonly rateDetail: CarRateDetail | null;
@@ -56,6 +67,9 @@ async function openRate(
   criteria: CarSearchCriteria,
   offer: CarOffer,
 ): Promise<{ ok: true; selected: Selected } | { ok: false; error: string }> {
+  // La sesión de 15 minutos la abre AgentCars al recibir la selección: el reloj arranca antes de
+  // pedirla, no cuando volvió con el detalle de precio.
+  const at = Date.now();
   const res = await selectCarAction(criteria.values, {
     companyCode: offer.companyCode,
     sippCode: offer.sippCode,
@@ -73,6 +87,7 @@ async function openRate(
   return {
     ok: true,
     selected: {
+      criteria,
       offer,
       // La selección no trae el rateIdentifier: es el de la oferta de la matriz, y la confirmación
       // lo pide.
@@ -80,7 +95,7 @@ async function openRate(
         ? { ...res.selection, rateIdentifier: offer.rateIdentifier }
         : res.selection,
       rateDetail: detail?.ok && detail.detail ? detail.detail : null,
-      at: Date.now(),
+      at,
     },
   };
 }
@@ -106,6 +121,8 @@ export default function AutosPage() {
   const [editing, setEditing] = useState(false);
   const [searchToken, setSearchToken] = useState(0);
   const focusResults = useRef(false);
+  /** Sube con cada búsqueda: una tarifa que vuelve después de otra búsqueda ya no corresponde. */
+  const searchGen = useRef(0);
 
   // ── Selección y reserva ──
   const [selectingKey, setSelectingKey] = useState<string | undefined>(undefined);
@@ -114,6 +131,11 @@ export default function AutosPage() {
   const [renewing, startRenew] = useTransition();
   const [booking, setBooking] = useState(false);
   const bookingLock = useRef(false);
+  // Una clave de idempotencia por tarifa abierta (`uniqid`): un doble envío de la misma tarifa ve
+  // la orden abierta y no reserva otra vez. Renovar la tarifa abre otra clave, por eso con la
+  // confirmación en duda (`uncertain`) no se ofrece ni renovar ni confirmar.
+  const bookKey = useRef<{ uniqid: string; key: string } | null>(null);
+  const [uncertain, setUncertain] = useState<{ lastName: string } | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [booked, setBooked] = useState<Booked | null>(null);
   const [manage, setManage] = useState<{
@@ -141,6 +163,7 @@ export default function AutosPage() {
   }, [searchToken, resultsHeadingId, summaryId]);
 
   const runSearch = useCallback((next: CarSearchCriteria) => {
+    searchGen.current += 1;
     setSearchError('');
     setSelectError('');
     setLastAttempt(next);
@@ -183,8 +206,12 @@ export default function AutosPage() {
     if (!criteria || selectingKey) return;
     setSelectError('');
     setSelectingKey(key);
+    const gen = searchGen.current;
     void openRate(criteria, offer).then((opened) => {
       setSelectingKey(undefined);
+      // Se buscó otra cosa mientras se abría la tarifa: abrirla llevaría al checkout con un auto de
+      // la búsqueda anterior.
+      if (isStaleOpen(gen, searchGen.current)) return;
       if (!opened.ok) {
         setSelectError(opened.error);
         return;
@@ -192,16 +219,17 @@ export default function AutosPage() {
       // El precio de la lista es el que el vendedor eligió: si la selección trae otro, se avisa.
       setSelected({ ...opened.selected, previousSale: saleOf(offer) });
       setCheckoutError('');
+      setUncertain(null);
       setStep('checkout');
       window.scrollTo({ top: 0 });
     });
   }
 
   function renewRate() {
-    if (!criteria || !selected) return;
+    if (!selected || uncertain) return;
     setCheckoutError('');
     startRenew(async () => {
-      const opened = await openRate(criteria, selected.offer);
+      const opened = await openRate(selected.criteria, selected.offer);
       if (!opened.ok) {
         setCheckoutError(opened.error);
         return;
@@ -213,26 +241,43 @@ export default function AutosPage() {
   async function confirmBooking(driver: DriverValues, options: BookOptions) {
     // Candado síncrono: el segundo clic llega antes de que React pinte el botón deshabilitado, y
     // una confirmación repetida es una segunda reserva.
-    if (!criteria || !selected || bookingLock.current) return;
+    if (!selected || uncertain || bookingLock.current) return;
+    const { values } = selected.criteria;
     bookingLock.current = true;
     setBooking(true);
     setCheckoutError('');
     try {
       // Los cargos de mostrador que se le mostraron al vendedor, para que la reserva los guarde.
-      const paymentType = criteria.values.paymentType ?? selected.selection.paymentOption;
+      const paymentType = values.paymentType ?? selected.selection.paymentOption;
       const { counterCharges } = priceBreakdown(
         selected.selection,
         selected.rateDetail,
         paymentType,
       );
-      const res = await bookCarAction(criteria.values, selected.selection, driver, {
-        ...options,
-        ...(counterCharges.length > 0 ? { counterCharges } : {}),
-      });
-      if (!res.ok || !res.result) {
-        setCheckoutError(res.error ?? 'No se pudo confirmar la reserva.');
+      if (bookKey.current?.uniqid !== selected.selection.uniqid) {
+        bookKey.current = { uniqid: selected.selection.uniqid, key: crypto.randomUUID() };
+      }
+      const res = await bookCarAction(
+        values,
+        selected.selection,
+        driver,
+        {
+          ...options,
+          ...(counterCharges.length > 0 ? { counterCharges } : {}),
+        },
+        bookKey.current.key,
+      );
+      const outcome = bookOutcomeOf(res);
+      if (outcome.kind !== 'booked') {
+        setCheckoutError(outcome.error);
+        if (outcome.kind === 'uncertain') setUncertain({ lastName: driver.lastName });
+        if (outcome.kind === 'expired') {
+          const now = Date.now();
+          setSelected((cur) => (cur ? { ...cur, at: expiredSelectedAt(cur.at, now) } : cur));
+        }
         return;
       }
+      if (!res.result) return;
       setBooked({
         result: res.result,
         driverName: `${driver.firstName} ${driver.lastName}`,
@@ -241,9 +286,8 @@ export default function AutosPage() {
       setStep('done');
       window.scrollTo({ top: 0 });
     } catch {
-      setCheckoutError(
-        'No pudimos saber si la reserva se confirmó. Revísala en «Gestionar reserva» antes de intentar de nuevo.',
-      );
+      setCheckoutError(UNCERTAIN_BOOKING);
+      setUncertain({ lastName: driver.lastName });
     } finally {
       bookingLock.current = false;
       setBooking(false);
@@ -255,6 +299,7 @@ export default function AutosPage() {
     setStep('search');
     setSelected(null);
     setBooked(null);
+    setUncertain(null);
     setCheckoutError('');
     setSelectError('');
     setCriteria(null);
@@ -385,15 +430,17 @@ export default function AutosPage() {
         ) : null}
       </div>
 
-      {step === 'checkout' && criteria && selected ? (
+      {step === 'checkout' && selected ? (
         <CarCheckout
-          criteria={criteria}
+          criteria={selected.criteria}
           selection={selected.selection}
           rateDetail={selected.rateDetail}
           selectedAt={selected.at}
           previousSale={selected.previousSale}
           booking={booking}
           renewing={renewing}
+          blocked={uncertain !== null}
+          onManage={() => setManage(uncertain ? { lastName: uncertain.lastName } : {})}
           error={checkoutError}
           onBack={() => {
             setStep('search');
@@ -404,10 +451,10 @@ export default function AutosPage() {
         />
       ) : null}
 
-      {step === 'done' && criteria && selected && booked ? (
+      {step === 'done' && selected && booked ? (
         <CarBookingDone
           result={booked.result}
-          criteria={criteria}
+          criteria={selected.criteria}
           selection={selected.selection}
           driverName={booked.driverName}
           onViewVoucher={() =>

@@ -12,6 +12,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { AGENCY_ADMIN_ROLES } from '../auth/roles.js';
 import { NetworkService } from '../network/network.service.js';
+import { TenantIdParamSchema } from '../tenants/dto.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import type { DisclosureView } from './provider-disclosure.policy.js';
 import {
@@ -19,6 +20,12 @@ import {
   type UpdateProviderDisclosureDto,
 } from './provider-disclosure.schemas.js';
 import { ProviderDisclosureService } from './provider-disclosure.service.js';
+
+/**
+ * El `tenantId` de la query: un uuid (400 si no lo es; antes llegaba a `::uuid` y era un 500). Sin él
+ * sigue siendo el 403 de siempre, que decide el handler.
+ */
+const TenantIdQuerySchema = TenantIdParamSchema.optional();
 
 /**
  * Gobierno de "¿se ve de qué proveedor viene cada oferta?".
@@ -41,7 +48,7 @@ export class ProviderDisclosureController {
   @Get()
   async get(
     @CurrentUser() userId: string | undefined,
-    @Query('tenantId') tenantId: string,
+    @Query('tenantId', new ZodValidationPipe(TenantIdQuerySchema)) tenantId: string | undefined,
   ): Promise<DisclosureView> {
     if (!userId) throw new UnauthorizedException();
     if (!tenantId) throw new ForbiddenException('Falta el nodo (tenantId).');

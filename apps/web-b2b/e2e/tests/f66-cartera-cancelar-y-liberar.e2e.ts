@@ -7,8 +7,10 @@ import { reservaDeVueloFalso } from '../support/vuelo-falso';
 /**
  * Tanda 41 en el navegador (docs/qa/01 §5 CAR): CAR-11, «Cancelar y liberar» una reserva retenida
  * desde Cartera B2B, con el vuelo falso. «Reservas retenidas» lista las órdenes pendientes de emitir
- * que retienen saldo: la reserva se retiene por HTTP y se deja pendiente, como una real a la espera
- * de la emisión.
+ * que retienen saldo: la reserva se retiene y se deja pendiente, como una real a la espera de la
+ * emisión. Desde lote 10 `POST /portfolios/hold-booking` no retiene una reserva de la cuenta de
+ * pruebas (el vuelo falso lo es), así que la retención se toma directo con `wallet_hold_retain`, la
+ * misma función de la base, con el tenant y el vendedor de la orden.
  *
  * - QA-H-72: la lista salía siempre vacía porque `GET /orders` mandaba el total como texto.
  * - QA-H-73: la tarjeta decía «Pasajeros» en vez de los nombres de un vuelo.
@@ -23,8 +25,18 @@ test.use({ storageState: storageStateFile('adminA') });
 async function retenida(apellido: string): Promise<{ id: string; numero: number }> {
   const api = await como('vendedorA');
   const id = (await reservaDeVueloFalso(api, apellido))!;
-  const retener = await api.post('/portfolios/hold-booking', { orderId: id });
-  expect(retener.status, retener.text.slice(0, 200)).toBeLessThan(300);
+  // Una sola sentencia: el contexto (local a su transacción) se fija en la subconsulta, que no se
+  // aplana por llevar funciones volátiles, antes de que corra la retención.
+  const [hold] = await sql<{ hold_status: string }>(
+    `SELECT r.hold_status
+       FROM (SELECT o.id, o.user_id,
+                    set_config('app.current_tenant_id', o.tenant_id::text, true) AS t,
+                    set_config('app.current_user_id', o.user_id::text, true) AS u
+               FROM orders o WHERE o.id = $1) s
+       CROSS JOIN LATERAL wallet_hold_retain(s.id, s.user_id) r`,
+    [id],
+  );
+  expect(hold?.hold_status).toBe('captured');
   const [o] = await sql<{ order_number: number }>(
     `UPDATE orders SET status = 'pending' WHERE id = $1 RETURNING order_number`,
     [id],

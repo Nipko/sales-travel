@@ -5,6 +5,10 @@ import {
   type OrderCreateRequest,
 } from '@sales-travel/domain';
 import { describe, expect, it } from 'vitest';
+import { gdsDocumentNumber, gdsName } from './booking/booking.request.builder';
+import { mapCommitResult } from './booking/reservation.mapper';
+import { catalogExpiry } from './shop/search.response.mapper';
+import { buildBatchVoidRequest } from './ticketing/ticketing.request.builder';
 import { BASE_CONFIG, fakeFetch, type FakeRoute } from './__fixtures__/fake-fetch';
 import {
   PRICE_RESPONSE,
@@ -16,6 +20,7 @@ import {
 import {
   TravelportApiError,
   TravelportBusinessError,
+  TravelportCancelOutcomeUnknownError,
   TravelportCredentialsMissingError,
   TravelportOperationNotSupportedError,
 } from './errors';
@@ -178,7 +183,9 @@ describe('priceOffer', () => {
       pricedCatalogId: 'priced-synthetic-0001',
       pricedOfferIds: ['o0'],
     });
-    expect(result.offer.expiresAtSource).toBe('provider');
+    // El plazo de emisión (≈24 h) no alarga la vida del catálogo tarifado: 11 min en GDS.
+    expect(result.offer.expiresAtSource).toBe('platform-policy');
+    expect(result.offer.expiresAt).toBe('2026-12-01T12:11:00.000Z');
     const body = calls[1]!.body as Record<string, unknown>;
     expect(body['@type']).toBe('OfferQueryBuildFromCatalogProductOfferings');
     expect(body['BuildFromCatalogProductOfferingsRequestAir']).toMatchObject({
@@ -484,5 +491,228 @@ describe('emisión', () => {
     const result = await a.issueTickets('ABC123', ctx, { travelerCount: 1 });
     expect(result.outcome).toBe('ALREADY_ISSUED');
     expect(calls.some((c) => c.url.includes('/formofpayment'))).toBe(false);
+  });
+});
+
+describe('condiciones de los tiquetes (CAMP-04)', () => {
+  const emitida = (): FakeRoute[] => [
+    {
+      method: 'GET',
+      match: '/book/reservation/reservations/ABC123',
+      body: reservation({ locator: 'ABC123', tickets: ['1341234567890'] }),
+    },
+  ];
+
+  it('con `void` encendida ofrece el intento de anulación en lote: decide Travelport', async () => {
+    const { a } = adapter(emitida(), { operations: new Set(['void']) });
+    const check = await a.checkTickets('ABC123', ctx);
+    expect(check.tickets).toEqual([
+      { number: '1341234567890', voidable: 'unknown', refundable: 'no' },
+    ]);
+    expect(check.cancelOffers).toEqual([
+      { offerRef: 'travelport:batch-void:ABC123', kind: 'VOID' },
+    ]);
+  });
+
+  it('sin `void` encendida no ofrece anular', async () => {
+    const { a } = adapter(emitida());
+    expect((await a.checkTickets('ABC123', ctx)).cancelOffers).toEqual([]);
+  });
+});
+
+describe('búsqueda sin ofertas (CAMP-13)', () => {
+  const conError = (message: string, sourceCode = '9000') => ({
+    CatalogProductOfferingsResponse: {
+      CatalogProductOfferings: { Identifier: { value: 'cat-1' } },
+      Result: {
+        Error: [{ StatusCode: 200, SourceID: '1G', SourceCode: sourceCode, Message: message }],
+      },
+    },
+  });
+
+  it('«NO OFFERS FOUND FOR THE CHANNEL» es una ruta sin vuelos, no una falla', async () => {
+    const { a } = adapter([
+      {
+        method: 'POST',
+        match: 'catalogproductofferings',
+        body: conError('NO OFFERS FOUND FOR THE CHANNEL'),
+      },
+    ]);
+    await expect(a.search(criteria, ctx)).resolves.toEqual([]);
+  });
+
+  it('otro error de la búsqueda sigue siendo error', async () => {
+    const { a } = adapter([
+      { method: 'POST', match: 'catalogproductofferings', body: conError('INVALID CITY CODE') },
+    ]);
+    await expect(a.search(criteria, ctx)).rejects.toThrow();
+  });
+});
+
+describe('anulación en lote (CAMP-04)', () => {
+  it('sin EMD en la reserva pide sólo tiquetes: con EMD de más Travelport rechaza el lote (2999)', () => {
+    expect(buildBatchVoidRequest('ABC123')).toEqual({
+      locator: { value: 'ABC123' },
+      documentVoid: [{ documentType: 'Ticket' }],
+    });
+    expect(buildBatchVoidRequest('ABC123', { withEmd: true }).documentVoid).toEqual([
+      { documentType: 'Ticket' },
+      { documentType: 'EMD' },
+    ]);
+  });
+});
+
+describe('escrituras de cancelación con desenlace desconocido', () => {
+  const timeout = (): Error => Object.assign(new Error('timeout'), { name: 'AbortError' });
+  const emitida: FakeRoute = {
+    method: 'GET',
+    match: '/book/reservation/reservations/ABC123',
+    body: reservation({ locator: 'ABC123', tickets: ['1341234567890'] }),
+  };
+
+  it('un timeout en la anulación en lote no se informa como "no se anuló nada"', async () => {
+    const { a } = adapter(
+      [emitida, { method: 'POST', match: 'documents/void', throws: timeout() }],
+      { operations: new Set(['void']) },
+    );
+    await expect(
+      a.cancelOrderAudited('ABC123', ctx, { ticketOperation: 'VOID' }),
+    ).rejects.toMatchObject({ name: 'TravelportCancelOutcomeUnknownError', step: 'void' });
+  });
+
+  it('un rechazo explícito de la anulación sigue siendo un rechazo', async () => {
+    const { a } = adapter(
+      [
+        emitida,
+        {
+          method: 'POST',
+          match: 'documents/void',
+          body: {
+            DocumentVoidListResponse: {},
+            Result: { Error: [{ SourceID: '1G', SourceCode: '2999' }] },
+          },
+        },
+      ],
+      { operations: new Set(['void']) },
+    );
+    const err = await a
+      .cancelOrderAudited('ABC123', ctx, { ticketOperation: 'VOID' })
+      .catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(TravelportCancelOutcomeUnknownError);
+  });
+
+  it('si la anulación entró y la cancelación falla, el desenlace es desconocido', async () => {
+    const { a } = adapter(
+      [
+        emitida,
+        {
+          method: 'POST',
+          match: 'documents/void',
+          body: { DocumentVoidListResponse: { documentStatus: [{ status: 'Voided' }] } },
+        },
+        { method: 'POST', match: 'buildfromlocator', throws: timeout() },
+      ],
+      { operations: new Set(['void']) },
+    );
+    await expect(
+      a.cancelOrderAudited('ABC123', ctx, { ticketOperation: 'VOID' }),
+    ).rejects.toMatchObject({ step: 'cancel-after-void' });
+  });
+
+  it('un timeout en el commit de la cancelación no se reintenta como si no hubiera salido', async () => {
+    const { a } = adapter([
+      { method: 'POST', match: 'buildfromlocator', body: reservation({ locator: 'ABC123' }) },
+      { method: 'POST', match: '/reservations/cancelitems', body: {} },
+      {
+        method: 'POST',
+        match: '/book/reservation/reservations/wb-postcommit-1',
+        throws: timeout(),
+      },
+    ]);
+    await expect(a.cancelOrder('ABC123', ctx)).rejects.toMatchObject({
+      name: 'TravelportCancelOutcomeUnknownError',
+      step: 'cancel-commit',
+    });
+  });
+});
+
+describe('compensación y commit sin localizador', () => {
+  it('una reserva confirmada sin localizador legible no es FAILED: la saga escala', () => {
+    const result = mapCommitResult(reservation({}), []);
+    expect(result.outcome).toBe('PENDING');
+    expect(result.pnr).toBeUndefined();
+  });
+
+  it('sin reserva en la respuesta sí es FAILED', () => {
+    expect(mapCommitResult({}, []).outcome).toBe('FAILED');
+  });
+
+  const cancelable: FakeRoute[] = [
+    {
+      method: 'GET',
+      match: '/book/reservation/reservations/ABC123',
+      body: reservation({ locator: 'ABC123' }),
+    },
+    { method: 'POST', match: 'buildfromlocator', body: reservation({ locator: 'ABC123' }) },
+    { method: 'POST', match: '/reservations/cancelitems', body: {} },
+    {
+      method: 'POST',
+      match: '/book/reservation/reservations/wb-postcommit-1',
+      body: reservation({ locator: 'ABC123', cancelled: true }),
+    },
+  ];
+
+  it('compensar todas las ofertas del PNR cancela la reserva completa', async () => {
+    const { a, calls } = adapter(cancelable);
+    const audit = await a.cancelOrderAudited('ABC123', ctx, { itemIds: ['OFR-1'] });
+    expect(calls.some((c) => c.url.includes('cancelitems'))).toBe(true);
+    expect(audit.audit).toMatchObject({ operation: 'cancel' });
+  });
+
+  it('cancelar sólo parte de las ofertas no se finge', async () => {
+    const { a, calls } = adapter(cancelable);
+    await expect(a.cancelOrderAudited('ABC123', ctx, { itemIds: ['OTRA'] })).rejects.toBeInstanceOf(
+      TravelportOperationNotSupportedError,
+    );
+    expect(calls.some((c) => c.url.includes('cancelitems'))).toBe(false);
+  });
+});
+
+describe('vigencia del catálogo (CAMP-32)', () => {
+  it('el plazo de emisión no extiende la vida de la oferta más allá de la caché', () => {
+    expect(catalogExpiry('2026-12-02T14:00:00', NOW(), 'GDS')).toEqual({
+      at: '2026-12-01T12:11:00.000Z',
+      source: 'platform-policy',
+    });
+    expect(catalogExpiry(undefined, NOW(), 'NDC').at).toBe('2026-12-01T12:33:00.000Z');
+  });
+
+  it('un vencimiento del proveedor anterior a la caché manda, y sin zona se lee en UTC', () => {
+    expect(catalogExpiry('2026-12-01T12:05:00', NOW(), 'GDS')).toEqual({
+      at: '2026-12-01T12:05:00.000Z',
+      source: 'provider',
+    });
+  });
+});
+
+describe('nombres y documentos para el GDS', () => {
+  it.each([
+    ['José', 'JOSE'],
+    ['José', 'JOSE'],
+    ['O’Brien', 'OBRIEN'],
+    ['St. John', 'ST JOHN'],
+    ['Núñez‐Łukasz', 'NUNEZ-LUKASZ'],
+    ['Strauß', 'STRAUSS'],
+  ])('%s → %s', (raw, expected) => {
+    expect(gdsName(raw, 'travelers.0.surname')).toBe(expected);
+  });
+
+  it('rechaza números con la ruta que el vendedor entiende', () => {
+    expect(() => gdsName('J0SE', 'travelers.0.givenName')).toThrow(/travelers\.0\.givenName/);
+  });
+
+  it('el documento con guiones o espacios se compacta', () => {
+    expect(gdsDocumentNumber('ab-123 456', 'travelers.0.documentNumber')).toBe('AB123456');
+    expect(() => gdsDocumentNumber('a/1', 'travelers.0.documentNumber')).toThrow();
   });
 });

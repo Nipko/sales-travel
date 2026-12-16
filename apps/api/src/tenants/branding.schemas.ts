@@ -22,8 +22,8 @@ const HexColor = z
  */
 const ImageUrl = z
   .string()
-  .url()
-  .max(2048)
+  .url('pega la dirección completa de la imagen, por ejemplo https://tuagencia.com/logo.png')
+  .max(2048, 'la dirección puede tener hasta 2048 caracteres')
   .startsWith('https://', 'la URL debe empezar con https://');
 
 export const UpdateBrandingSchema = z
@@ -32,8 +32,18 @@ export const UpdateBrandingSchema = z
     faviconUrl: ImageUrl.nullable().optional(),
     primaryColor: HexColor.nullable().optional(),
     accentColor: HexColor.nullable().optional(),
-    commercialName: z.string().min(1).max(120).nullable().optional(),
-    supportEmail: z.string().email().max(160).nullable().optional(),
+    commercialName: z
+      .string()
+      .min(1, 'escribe el nombre comercial')
+      .max(120, 'el nombre comercial puede tener hasta 120 caracteres')
+      .nullable()
+      .optional(),
+    supportEmail: z
+      .string()
+      .email('escribe un correo válido, por ejemplo soporte@tuagencia.com')
+      .max(160, 'el correo puede tener hasta 160 caracteres')
+      .nullable()
+      .optional(),
     // Con + y código de país: el mismo criterio con que la reserva de hotel lo usa. Antes se
     // guardaba cualquier texto de 4 a 40 y recién al reservar salía AGENCY_CONTACT_MISSING (QA-H-07).
     supportPhone: z
@@ -44,7 +54,12 @@ export const UpdateBrandingSchema = z
       })
       .nullable()
       .optional(),
-    websiteUrl: z.string().url().max(2048).nullable().optional(),
+    websiteUrl: z
+      .string()
+      .url('pega la dirección completa del sitio, por ejemplo https://tuagencia.com')
+      .max(2048, 'la dirección puede tener hasta 2048 caracteres')
+      .nullable()
+      .optional(),
   })
   .strict();
 export type UpdateBrandingDto = z.infer<typeof UpdateBrandingSchema>;
@@ -60,13 +75,11 @@ export const UpdateConfigSchema = z
       .optional(),
     countryCode: z
       .string()
-      .length(2)
-      .regex(/^[A-Z]{2}$/)
+      .regex(/^[A-Z]{2}$/, 'elige el país de la lista')
       .optional(),
     defaultCurrency: z
       .string()
-      .length(3)
-      .regex(/^[A-Z]{3}$/)
+      .regex(/^[A-Z]{3}$/, 'elige la moneda de la lista')
       .optional(),
     defaultLanguage: z.enum(['es', 'pt', 'en']).optional(),
   })

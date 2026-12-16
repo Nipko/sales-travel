@@ -4,6 +4,7 @@ import { como, nodo, sql } from '../api/support/cliente';
 import { storageStateFile, submitCredentials, typeSixDigits } from '../support/auth';
 import { hayBuzon, ultimoCorreo } from '../support/correo';
 import { USERS, type UserKey } from '../support/users';
+import { borrarVentas, sembrarVentasReales } from '../support/ventas-reales';
 
 /**
  * Tanda 29 en el navegador (docs/qa/01 §5 ACC, CTA e INI):
@@ -198,11 +199,34 @@ test.describe('INI-02 / INI-05', { tag: '@desktop' }, () => {
   test.describe('vendedor', () => {
     test.use({ storageState: storageStateFile('vendedorA') });
 
+    // Una venta COP real propia: las reservas del proveedor falso son de prueba y Reportes no las
+    // cuenta (CAMP-09), así que no se puede suponer que la agencia tenga ventas.
+    let ventas: string[] = [];
+    test.beforeAll(async () => {
+      ventas = await sembrarVentasReales(USERS.vendedorA.email, ['COP']);
+    });
+    test.afterAll(async () => {
+      await borrarVentas(ventas);
+    });
+
     test('INI-05 período, KPI, tablas y CSV', async ({ page }) => {
       await page.goto('/reportes');
       await expect(page.getByRole('heading', { name: 'Reportes', level: 1 })).toBeVisible();
       await expect(page.getByText(/^Ventas confirmadas · .+ · hora de Bogotá$/)).toBeVisible();
-      await expect(page.getByText('Ventas confirmadas · COP', { exact: true })).toBeVisible();
+      // Reportes abre en la moneda con más reservas, no en COP: en la suite completa el proyecto `api`
+      // deja autos confirmados en USD de la agencia A (autos-falsos AUT-03/AUT-04, sin marca de
+      // prueba), más que la única venta COP sembrada, y el KPI decía «· USD» (CAMP-34).
+      const kpiCop = page.getByText('Ventas confirmadas · COP', { exact: true });
+      const monedas = page.getByRole('group', { name: 'Moneda del reporte' });
+      if (await monedas.isVisible()) {
+        // Reintenta por si el clic llega antes de que React hidrate el control.
+        await expect(async () => {
+          // El radio es `sr-only`: se elige con un clic en su etiqueta, como lo hace la persona.
+          await monedas.locator('label', { hasText: /^COP/ }).click();
+          await expect(kpiCop).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 15_000 });
+      }
+      await expect(kpiCop).toBeVisible();
       await expect(page.getByText('Reservas confirmadas', { exact: true }).first()).toBeVisible();
       for (const t of ['Por mes · COP', 'Por vertical · COP', 'Por vendedor · COP']) {
         await expect(page.getByRole('heading', { name: t })).toBeVisible();

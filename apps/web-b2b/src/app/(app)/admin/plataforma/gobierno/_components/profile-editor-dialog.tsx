@@ -3,7 +3,7 @@
 import { AlertTriangle, RefreshCw, Save } from 'lucide-react';
 import { useCallback, useId, useRef, useState } from 'react';
 import { Button } from '../../../../../../components/ui/button';
-import { Dialog } from '../../../../../../components/ui/dialog';
+import { Dialog, useConfirm } from '../../../../../../components/ui/dialog';
 import { Field, Textarea, TextInput } from '../../../../../../components/ui/field';
 import {
   choiceAt,
@@ -58,9 +58,37 @@ export function ProfileEditorDialog({
   const savingRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Un clic fuera del modal, Escape o la X descartaban la matriz entera sin preguntar.
+  const [initial] = useState(() => ({
+    name: profile?.name ?? '',
+    description: profile?.description ?? '',
+    choices: JSON.stringify([...choicesOf(profile?.items ?? [])]),
+  }));
+  const dirtyRef = useRef(false);
+  dirtyRef.current =
+    name !== initial.name ||
+    description !== initial.description ||
+    JSON.stringify([...choices]) !== initial.choices;
+  const [confirm, confirmDialog] = useConfirm();
+  const confirming = useRef(false);
   const close = useCallback(() => {
-    if (!savingRef.current) onCloseRef.current();
-  }, []);
+    if (savingRef.current || confirming.current) return;
+    if (!dirtyRef.current) {
+      onCloseRef.current();
+      return;
+    }
+    confirming.current = true;
+    void confirm({
+      title: '¿Descartar los cambios?',
+      description: 'El perfil todavía no se guardó. Si cierras ahora, se pierde lo que elegiste.',
+      confirmLabel: 'Descartar cambios',
+      cancelLabel: 'Seguir editando',
+      destructive: true,
+    }).then((discard) => {
+      confirming.current = false;
+      if (discard) onCloseRef.current();
+    });
+  }, [confirm]);
 
   async function submit() {
     if (savingRef.current) return;
@@ -87,112 +115,115 @@ export function ProfileEditorDialog({
   }
 
   return (
-    <Dialog
-      open
-      onClose={close}
-      title={profile === undefined ? 'Nuevo perfil' : `Editar «${profile.name}»`}
-      description="Lo que el perfil no decide queda a lo que herede el nodo de su red o de las reglas globales. Si nadie lo decide, queda apagado."
-      className="max-w-3xl"
-      initialFocus="input"
-      footer={
-        <div className="space-y-3">
-          {serverError ? (
+    <>
+      <Dialog
+        open
+        onClose={close}
+        title={profile === undefined ? 'Nuevo perfil' : `Editar «${profile.name}»`}
+        description="Lo que el perfil no decide queda a lo que herede el nodo de su red o de las reglas globales. Si nadie lo decide, queda apagado."
+        className="max-w-3xl"
+        initialFocus="input"
+        footer={
+          <div className="space-y-3">
+            {serverError ? (
+              <p
+                role="alert"
+                className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/6 px-3 py-2 text-xs text-[var(--color-fg)]"
+              >
+                {serverError}
+              </p>
+            ) : null}
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="ghost" onClick={close} disabled={saving}>
+                Cancelar
+              </Button>
+              <Button form={formId} type="submit" disabled={saving}>
+                {saving ? (
+                  <RefreshCw aria-hidden="true" className="animate-spin" />
+                ) : (
+                  <Save aria-hidden="true" />
+                )}
+                {saving ? 'Guardando…' : profile === undefined ? 'Crear perfil' : 'Guardar cambios'}
+              </Button>
+            </div>
+          </div>
+        }
+      >
+        <form
+          id={formId}
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+          className="space-y-5"
+        >
+          {warning ? (
             <p
-              role="alert"
-              className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger)]/6 px-3 py-2 text-xs text-[var(--color-fg)]"
+              role="status"
+              className="flex items-start gap-2 rounded-lg border border-[var(--color-warning)]/60 bg-[var(--color-warning)]/12 px-3 py-2 text-xs leading-relaxed text-[var(--color-fg)]"
             >
-              {serverError}
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-3.5 shrink-0 text-[var(--color-fg-muted)]"
+              />
+              {warning}
             </p>
           ) : null}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button type="button" variant="ghost" onClick={close} disabled={saving}>
-              Cancelar
-            </Button>
-            <Button form={formId} type="submit" disabled={saving}>
-              {saving ? (
-                <RefreshCw aria-hidden="true" className="animate-spin" />
-              ) : (
-                <Save aria-hidden="true" />
+
+          <div className="grid gap-4">
+            <Field label="Nombre" required error={errors.name}>
+              {(a11y) => (
+                <TextInput
+                  {...a11y}
+                  value={name}
+                  maxLength={PROFILE_NAME_MAX}
+                  placeholder="Agencia Colombia estándar"
+                  onChange={(e) => setName(e.target.value)}
+                />
               )}
-              {saving ? 'Guardando…' : profile === undefined ? 'Crear perfil' : 'Guardar cambios'}
-            </Button>
+            </Field>
+            <Field
+              label="Descripción"
+              error={errors.description}
+              hint="Opcional. Para quién es y qué deja vender."
+            >
+              {(a11y) => (
+                <Textarea
+                  {...a11y}
+                  value={description}
+                  rows={2}
+                  maxLength={DESCRIPTION_MAX}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              )}
+            </Field>
           </div>
-        </div>
-      }
-    >
-      <form
-        id={formId}
-        noValidate
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-        className="space-y-5"
-      >
-        {warning ? (
-          <p
-            role="status"
-            className="flex items-start gap-2 rounded-lg border border-[var(--color-warning)]/60 bg-[var(--color-warning)]/12 px-3 py-2 text-xs leading-relaxed text-[var(--color-fg)]"
-          >
-            <AlertTriangle
-              aria-hidden="true"
-              className="mt-0.5 size-3.5 shrink-0 text-[var(--color-fg-muted)]"
+
+          <fieldset className="space-y-3 border-t border-[var(--color-border)] pt-4">
+            <legend className="sr-only">Proveedores y formas de pago del perfil</legend>
+            <p aria-hidden="true" className="text-xs font-semibold text-[var(--color-fg)]">
+              Proveedores y formas de pago
+            </p>
+            <GovernanceMatrix
+              catalog={catalog}
+              choiceAt={(key) => choiceAt(choices, key)}
+              onChange={(key, choice) =>
+                setChoices((current) => {
+                  const next = new Map(current);
+                  if (choice === 'unset') next.delete(itemKey(key));
+                  else next.set(itemKey(key), choice);
+                  return next;
+                })
+              }
+              labels={{ unset: 'No decide' }}
+              scopeLabel="en el perfil"
+              disabled={saving}
             />
-            {warning}
-          </p>
-        ) : null}
-
-        <div className="grid gap-4">
-          <Field label="Nombre" required error={errors.name}>
-            {(a11y) => (
-              <TextInput
-                {...a11y}
-                value={name}
-                maxLength={PROFILE_NAME_MAX}
-                placeholder="Agencia Colombia estándar"
-                onChange={(e) => setName(e.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label="Descripción"
-            error={errors.description}
-            hint="Opcional. Para quién es y qué deja vender."
-          >
-            {(a11y) => (
-              <Textarea
-                {...a11y}
-                value={description}
-                rows={2}
-                maxLength={DESCRIPTION_MAX}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            )}
-          </Field>
-        </div>
-
-        <fieldset className="space-y-3 border-t border-[var(--color-border)] pt-4">
-          <legend className="sr-only">Proveedores y formas de pago del perfil</legend>
-          <p aria-hidden="true" className="text-xs font-semibold text-[var(--color-fg)]">
-            Proveedores y formas de pago
-          </p>
-          <GovernanceMatrix
-            catalog={catalog}
-            choiceAt={(key) => choiceAt(choices, key)}
-            onChange={(key, choice) =>
-              setChoices((current) => {
-                const next = new Map(current);
-                if (choice === 'unset') next.delete(itemKey(key));
-                else next.set(itemKey(key), choice);
-                return next;
-              })
-            }
-            labels={{ unset: 'No decide' }}
-            scopeLabel="en el perfil"
-            disabled={saving}
-          />
-        </fieldset>
-      </form>
-    </Dialog>
+          </fieldset>
+        </form>
+      </Dialog>
+      {confirmDialog}
+    </>
   );
 }

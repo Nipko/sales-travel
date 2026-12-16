@@ -27,16 +27,17 @@ export default async function PackageQuotePage({ params }: { params: Promise<{ i
   }
 
   const model = quoteModel(res.data.package, res.data.items);
+  const now = Date.now();
   return (
     <div className="pb-10">
       <QuoteActions
         packageId={id}
         status={res.data.package.status}
-        shownStatus={shownStatus(res.data.package, Date.now())}
+        shownStatus={shownStatus(res.data.package, now)}
         showBreakdown={res.data.package.showBreakdown}
         whatsappText={whatsappText(model, branding.name)}
       />
-      <QuoteDocument model={model} branding={branding} quoteRef={quoteRefOf(id)} />
+      <QuoteDocument model={model} branding={branding} quoteRef={quoteRefOf(id)} now={now} />
     </div>
   );
 }

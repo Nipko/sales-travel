@@ -45,7 +45,7 @@ describe('ratePolicyView — tramos "sujetos a confirmación" (D-TBO-19 A)', () 
     expect(view?.tiers[0]).toEqual({ when: 'Desde el 1 oct 2026, 00:00', charge: 'Sin cargo' });
     expect(view?.tiers[1]?.when).toBe('Desde el 10 oct 2026, 14:00');
     expect(view?.tiers[1]?.charge).toBe('50 % del total');
-    expect(money(view?.tiers[1]?.approx ?? '')).toBe('≈ 260,00 US$');
+    expect(money(view?.tiers[1]?.approx ?? '')).toBe('≈ US$ 260,00');
   });
 
   it('un importe fijo NO se muestra en neto: proporción de la tarifa y equivalente en venta (G3)', () => {
@@ -58,7 +58,7 @@ describe('ratePolicyView — tramos "sujetos a confirmación" (D-TBO-19 A)', () 
     );
     const tier = view?.tiers[0];
     expect(tier?.charge).toBe('≈ 100 % del total');
-    expect(money(tier?.approx ?? '')).toBe('≈ 520,00 US$');
+    expect(money(tier?.approx ?? '')).toBe('≈ US$ 520,00');
     expect(JSON.stringify(view)).not.toMatch(/400/);
   });
 

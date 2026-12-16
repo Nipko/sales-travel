@@ -1429,7 +1429,7 @@ function editMessage(
     tone: 'warn',
     title: `Reescribe la cuenta «${names.originalLabel}» entera`,
     body:
-      'Guardar reemplaza el estado, la herencia y la configuración de esa cuenta por lo que haya en este formulario. Las credenciales guardadas no se muestran —van cifradas y el API no las devuelve—: los campos que dejes vacíos se conservan y sólo se reemplazan los que cargues.' +
+      'Guardar reemplaza el estado, la herencia y la configuración de esa cuenta por lo que haya en este formulario. Las credenciales guardadas no se muestran —van cifradas y el API no las devuelve—: los campos que dejes vacíos se conservan y sólo se reemplazan los que cargues. Si cambias el entorno o la URL, las guardadas no viajan al destino nuevo: carga las credenciales completas.' +
       (names.dropped.length > 0
         ? ` Y la cuenta guardada tiene configuración que este formulario no reenvía (${listar(names.dropped)}): al guardar se pierde.`
         : ''),

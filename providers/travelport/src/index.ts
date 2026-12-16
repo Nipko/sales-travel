@@ -18,6 +18,7 @@ export {
   TRAVELPORT_BUSINESS_ERROR_STATUS,
   TravelportApiError,
   TravelportBusinessError,
+  TravelportCancelOutcomeUnknownError,
   TravelportCredentialsMissingError,
   TravelportOperationNotSupportedError,
   TravelportResponseShapeError,

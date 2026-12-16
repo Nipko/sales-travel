@@ -154,7 +154,7 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
       await guardar.click();
       await expect(
         page.getByText(
-          'Identidad corporativa guardada. Recargue la página para aplicar los cambios.',
+          'Identidad corporativa guardada. Recarga la página para aplicar los cambios.',
         ),
       ).toBeVisible();
 
@@ -176,7 +176,7 @@ test.describe('AGE-04 marca de la agencia', { tag: '@desktop' }, () => {
       ).toBeVisible();
       await page.reload();
       await page.getByRole('button', { name: 'Marca' }).click();
-      await expect(page.getByText('Arrastre o seleccione su logotipo')).toBeVisible();
+      await expect(page.getByText('Todavía no hay logotipo')).toBeVisible();
       await expect(page.getByText('Logo actual activo')).toHaveCount(0);
     } finally {
       const r = await panelApi(page, 'PATCH', '/api/tenant/branding', devolver);

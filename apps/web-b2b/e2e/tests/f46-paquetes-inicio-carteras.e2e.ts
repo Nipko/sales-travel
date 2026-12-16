@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { como, nodo, sql } from '../api/support/cliente';
 import { storageStateFile } from '../support/auth';
+import { USERS } from '../support/users';
 import { apiComo, elegirDias, elegirLugar, fechaEn } from '../support/venta';
+import { borrarVentas, sembrarVentasReales } from '../support/ventas-reales';
 
 /**
  * Tanda 21 en el navegador (docs/qa/01 §5 PAQ, INI y CAR):
@@ -178,6 +180,16 @@ test.describe('PAQ-05 cotización guardada', { tag: '@desktop' }, () => {
 test.describe('INI-03 ventas del mes por moneda', { tag: '@desktop' }, () => {
   test.use({ storageState: storageStateFile('vendedorA') });
 
+  // Las reservas de prueba no son ventas (CAMP-09) y en la Mac otras pruebas cancelan las suyas:
+  // sin ventas propias la tarjeta dice «—» y la prueba no tendría qué mirar.
+  let ventas: string[] = [];
+  test.beforeAll(async () => {
+    ventas = await sembrarVentasReales(USERS.vendedorA.email, ['COP', 'USD']);
+  });
+  test.afterAll(async () => {
+    await borrarVentas(ventas);
+  });
+
   test('cada moneda en su línea y con su código, sin sumarlas', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Inicio', level: 1 })).toBeVisible();
@@ -188,10 +200,9 @@ test.describe('INI-03 ventas del mes por moneda', { tag: '@desktop' }, () => {
       .last();
     await expect(tarjeta).toBeVisible();
     const lineas = (await tarjeta.locator('span.block').allInnerTexts()).map((t) => t.trim());
-    if (lineas.length === 0) {
-      await expect(tarjeta).toContainText('Sin ventas este mes');
-      return;
-    }
+    expect(lineas.length, 'las dos ventas sembradas, cada una en su moneda').toBeGreaterThanOrEqual(
+      2,
+    );
     for (const l of lineas) expect(l, 'monto y código').toMatch(/^[\d.,]+ [A-Z]{3}$/);
     const codigos = lineas.map((l) => l.slice(-3));
     expect(new Set(codigos).size, 'una línea por moneda').toBe(codigos.length);

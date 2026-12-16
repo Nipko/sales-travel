@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest';
 import type { PackageItem, PackageSummary } from '../actions';
 import {
   excludedList,
+  hotelCancellationText,
   includedList,
   quoteModel,
   quoteRefOf,
   shownStatus,
   travelersText,
+  validUntilDay,
   whatsappText,
 } from './package-quote';
 
@@ -118,5 +120,59 @@ describe('shownStatus', () => {
       'accepted',
     );
     expect(shownStatus({ status: 'sent', expiresAt: '2026-11-29T12:00:00Z' }, now)).toBe('sent');
+  });
+});
+
+describe('vigencia en hora de Bogotá', () => {
+  it('una cotización que vence de noche en Bogotá no gana un día', () => {
+    expect(validUntilDay('2026-12-01T03:30:00Z')).toBe('2026-11-30');
+    expect(validUntilDay('2026-12-01T15:00:00Z')).toBe('2026-12-01');
+  });
+
+  it('el texto de WhatsApp usa el día de Bogotá', () => {
+    const text = whatsappText(
+      quoteModel({ ...pkg, expiresAt: '2026-12-01T03:30:00Z' }, []),
+      'Agencia',
+    );
+    expect(text).toContain('Válida hasta el 30 de nov');
+  });
+});
+
+describe('hotelCancellationText', () => {
+  const now = Date.parse('2026-12-05T12:00:00Z');
+
+  it('muestra el plazo sin cargo con su hora local y la aclaración si es indicativa', () => {
+    expect(
+      hotelCancellationText(
+        {
+          refundable: true,
+          refundKind: 'free_cancellation',
+          freeCancellationUntilLocal: '2026-12-08T18:00:00',
+          cancellationIndicative: true,
+        },
+        now,
+      ),
+    ).toMatch(/^Sin cargo hasta el 8 dic.* 18:00 \(hora local del hotel, sujeta a confirmación\)$/);
+  });
+
+  it('esconde el plazo sin cargo si ya pudo haber pasado', () => {
+    expect(
+      hotelCancellationText(
+        {
+          refundable: true,
+          refundKind: 'free_cancellation',
+          freeCancellationUntilLocal: '2026-12-05T20:00:00',
+        },
+        now,
+      ),
+    ).toBe('Reembolsable con cargo');
+  });
+
+  it('no reembolsable, plazos pendientes y cotizaciones viejas sin la lectura', () => {
+    expect(hotelCancellationText({ refundable: false }, now)).toBe('No reembolsable');
+    expect(
+      hotelCancellationText({ refundable: true, refundKind: 'refundable_terms_pending' }, now),
+    ).toBe('Reembolsable, plazos a confirmar');
+    expect(hotelCancellationText({ refundable: true }, now)).toBe('Reembolsable');
   });
 });

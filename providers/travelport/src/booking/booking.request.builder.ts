@@ -47,22 +47,57 @@ export class TravelportPassengerInputError extends Error {
   }
 }
 
-const NAME = /^[A-Za-zÀ-ÖØ-öø-ÿ' -]{1,60}$/;
+const APOSTROPHES = /['`´‘’ʼʹ′]/g;
+const HYPHENS = /[‐-―−]/g;
+const TRANSLITERATIONS: Readonly<Record<string, string>> = {
+  ß: 'SS',
+  Æ: 'AE',
+  æ: 'AE',
+  Ø: 'O',
+  ø: 'O',
+  Œ: 'OE',
+  œ: 'OE',
+  Ł: 'L',
+  ł: 'L',
+  Đ: 'D',
+  đ: 'D',
+  Þ: 'TH',
+  þ: 'TH',
+  ı: 'I',
+};
 
-/** El GDS sólo admite letras sin tildes en el nombre: se transliteran (José → JOSE). */
+/**
+ * El GDS sólo admite letras sin tildes, espacio y guion en el nombre: se normaliza ANTES de
+ * validar (José → JOSE, O’Brien → OBRIEN, St. John → ST JOHN). Validar primero rechazaba el
+ * apóstrofo tipográfico del teclado de iOS, los nombres en NFD y el punto, que la API acepta.
+ */
 export function gdsName(raw: string, field: string): string {
   const trimmed = raw.trim();
-  if (!NAME.test(trimmed))
-    throw new TravelportPassengerInputError(field, 'caracteres no admitidos');
+  if (/\p{Nd}/u.test(trimmed)) throw new TravelportPassengerInputError(field, 'contiene números');
   const ascii = trimmed
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .replace(/[^A-Za-z -]/g, '')
+    .replace(APOSTROPHES, '')
+    .replace(HYPHENS, '-')
+    .replace(/\./g, ' ')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/[^\x20-\x7e]/g, (c) => TRANSLITERATIONS[c] ?? c)
     .replace(/\s+/g, ' ')
     .trim()
     .toUpperCase();
   if (ascii.length === 0) throw new TravelportPassengerInputError(field, 'vacío tras normalizar');
+  if (!/^[A-Z -]{1,60}$/.test(ascii)) {
+    throw new TravelportPassengerInputError(field, 'caracteres no admitidos');
+  }
   return ascii;
+}
+
+/** El GDS no admite separadores en el número de documento; la API sí los deja escribir. */
+export function gdsDocumentNumber(raw: string, field: string): string {
+  const compact = raw.replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{3,20}$/.test(compact)) {
+    throw new TravelportPassengerInputError(field, 'alfanumérico de 3 a 20');
+  }
+  return compact;
 }
 
 const PTC: Readonly<Record<Passenger['paxType'], string>> = { ADT: 'ADT', CHD: 'CNN', INF: 'INF' };
@@ -113,16 +148,12 @@ export function buildTravelerRequests(
   const phone = phoneOf(contact);
 
   return passengers.map((p, i) => {
-    const path = `passengers[${i}]`;
+    // Con la forma `travelers.N.campo` el vendedor lee qué pasajero y qué dato corregir.
+    const path = `travelers.${i}`;
     const given = gdsName(p.givenName, `${path}.givenName`);
     const surname = gdsName(p.surname, `${path}.surname`);
     const doc = p.identityDoc;
-    if (!/^[A-Za-z0-9]{3,20}$/.test(doc.number)) {
-      throw new TravelportPassengerInputError(
-        `${path}.identityDoc.number`,
-        'alfanumérico de 3 a 20',
-      );
-    }
+    const docNumber = gdsDocumentNumber(doc.number, `${path}.documentNumber`);
     return {
       '@type': 'Traveler',
       id: `trav_${i + 1}`,
@@ -139,7 +170,7 @@ export function buildTravelerRequests(
       TravelDocument: [
         {
           '@type': 'TravelDocumentDetail',
-          docNumber: doc.number.toUpperCase(),
+          docNumber,
           docType: docType(doc.type),
           issueCountry: doc.issuingCountryCode,
           ...(doc.issueDate === undefined ? {} : { issueDate: doc.issueDate }),

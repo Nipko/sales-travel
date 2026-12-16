@@ -76,7 +76,7 @@ function offer(spec: OfferSpec): Offer {
     taxes: { amountMinor: Math.round(amountMinor * 0.2), currency },
     itineraries: [{ segments: [segment(spec.flightNumber)], totalDurationMinutes: 210, stops: 0 }],
     fetchedAt: '2026-08-26T12:00:00.000Z',
-    expiresAt: '2026-08-26T12:30:00.000Z',
+    expiresAt: '2099-08-26T12:30:00.000Z',
   };
 }
 

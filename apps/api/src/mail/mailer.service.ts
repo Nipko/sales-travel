@@ -73,14 +73,38 @@ export function specFromEnv(env: NodeJS.ProcessEnv): TransportSpec | null {
   return { host, port, secure, user, pass, from: buildFrom(fromEmail, str(env['MAIL_FROM_NAME'])) };
 }
 
+/**
+ * `failed`: el correo seguro no salió (no conectó, el servidor lo rechazó). `unknown`: se cortó la
+ * espera con el mensaje ya en camino; el servidor pudo aceptarlo igual, así que reintentar puede
+ * duplicarlo.
+ */
+export type DeliveryFailureOutcome = 'failed' | 'unknown';
+
 export type DeliveryResult =
   | { readonly ok: true }
-  | { readonly ok: false; readonly reason: string; readonly timedOut: boolean };
+  | {
+      readonly ok: false;
+      readonly reason: string;
+      readonly timedOut: boolean;
+      readonly outcome: DeliveryFailureOutcome;
+    };
+
+/** Cómo terminó un envío por {@link MailerService.sendToTenantOutcome}. */
+export type MailSendOutcome = 'sent' | 'failed' | 'unknown' | 'no-transport';
 
 /** nodemailer marca con ETIMEDOUT sus tres plazos; el DNS vencido sólo lo dice en el mensaje. */
 function isTimeout(err: unknown): boolean {
   const code = (err as { code?: unknown } | null)?.code;
   return code === 'ETIMEDOUT' || (err instanceof Error && /timed? ?out/i.test(err.message));
+}
+
+/**
+ * Un plazo vencido en la fase DATA de nodemailer llega con el mensaje ya transmitido: el servidor
+ * pudo haberlo aceptado sin que su 250 llegara.
+ */
+function failureOutcome(err: unknown): DeliveryFailureOutcome {
+  const command = (err as { command?: unknown } | null)?.command;
+  return isTimeout(err) && command === 'DATA' ? 'unknown' : 'failed';
 }
 
 /**
@@ -123,6 +147,7 @@ export async function deliverMail(
           ok: false,
           reason: err instanceof Error ? err.message : String(err),
           timedOut: isTimeout(err),
+          outcome: failureOutcome(err),
         }),
       );
     const deadline = new Promise<DeliveryResult>((resolve) => {
@@ -132,13 +157,20 @@ export async function deliverMail(
             ok: false,
             reason: `sin respuesta en ${timeouts.sendTimeoutMs} ms`,
             timedOut: true,
+            // El envío sigue en curso: puede terminar entregándose después de esta respuesta.
+            outcome: 'unknown',
           }),
         timeouts.sendTimeoutMs,
       );
     });
     return await Promise.race([send, deadline]);
   } catch (err) {
-    return { ok: false, reason: err instanceof Error ? err.message : String(err), timedOut: false };
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : String(err),
+      timedOut: false,
+      outcome: 'failed',
+    };
   } finally {
     clearTimeout(timer);
   }
@@ -162,13 +194,21 @@ export class MailerService {
   }
 
   async sendToTenant(tenantId: string | null, msg: MailMessage): Promise<boolean> {
+    return (await this.sendToTenantOutcome(tenantId, msg)) === 'sent';
+  }
+
+  /**
+   * Como {@link sendToTenant}, pero distingue el fallo seguro (`failed`, `no-transport`) del
+   * resultado desconocido (`unknown`): quien reintenta tiene que saber que el correo pudo salir.
+   */
+  async sendToTenantOutcome(tenantId: string | null, msg: MailMessage): Promise<MailSendOutcome> {
     const spec = await this.resolveSpec(tenantId);
     if (!spec) {
       // Sin el destinatario: un correo es dato personal y no va al log.
       this.logger.warn(
         `mail.send.skipped tenant=${tenantId ?? 'none'} reason=no_transport subject="${msg.subject}"`,
       );
-      return false;
+      return 'no-transport';
     }
     const r = await deliverMail(spec, msg, this.timeouts);
     if (!r.ok) {
@@ -176,13 +216,15 @@ export class MailerService {
       // las direcciones que el servidor SMTP suele citar al rechazar un destinatario.
       const line = `tenant=${tenantId ?? 'none'} error=${JSON.stringify(redactAddresses(r.reason))}`;
       if (r.timedOut) {
-        this.logger.warn(`mail.send.timed_out ${line} budgetMs=${this.timeouts.sendTimeoutMs}`);
+        this.logger.warn(
+          `mail.send.timed_out ${line} budgetMs=${this.timeouts.sendTimeoutMs} outcome=${r.outcome}`,
+        );
       } else {
         this.logger.error(`mail.send.failed ${line}`);
       }
-      return false;
+      return r.outcome;
     }
-    return true;
+    return 'sent';
   }
 
   /**

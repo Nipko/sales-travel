@@ -6,9 +6,11 @@ import {
   excludedList,
   formatLongDate,
   formatShortDate,
+  hotelCancellationText,
   includedList,
   placeName,
   travelersText,
+  validUntilDay,
   type QuoteModel,
 } from '../../../../(app)/paquetes/_components/package-quote';
 import { formatMoney } from '../../../../../lib/flight-format';
@@ -224,11 +226,13 @@ export function PackagePDF({
   branding,
   images,
   quoteRef,
+  now,
 }: {
   model: QuoteModel;
   branding: AgencyBranding;
   images: PdfImages;
   quoteRef: string;
+  now: number;
 }) {
   const brand = branding.color;
   const money = (n: number) => formatMoney(n, model.currency);
@@ -394,7 +398,7 @@ export function PackagePDF({
                 ) : null}
                 <View style={s.fact}>
                   <Text style={s.tiny}>Cancelación</Text>
-                  <Text>{hotel.refundable ? 'Reembolsable' : 'No reembolsable'}</Text>
+                  <Text>{hotelCancellationText(hotel, now)}</Text>
                 </View>
               </View>
               {hotel.description ? (
@@ -498,7 +502,7 @@ export function PackagePDF({
             </Text>
             <Text style={s.small}>
               {model.travelers > 1 ? `${money(model.perPersonMinor)} por persona · ` : ''}
-              Impuestos incluidos · Válida hasta el {formatLongDate(model.expiresAt)}
+              Impuestos incluidos · Válida hasta el {formatLongDate(validUntilDay(model.expiresAt))}
             </Text>
             {model.showBreakdown ? (
               <View

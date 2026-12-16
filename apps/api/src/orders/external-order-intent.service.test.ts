@@ -509,6 +509,24 @@ describe('settleExternalCreateIntent — CAS sobre pending con provider_raw nulo
     expect(update?.values).not.toHaveProperty('provider_account_id');
   });
 
+  it('pending con localizador (un auto en espera) queda pendiente y conserva la clave', async () => {
+    const b = bank();
+    const intent = await b.service.openExternalCreateIntent(TENANT_A, USER, input());
+
+    const settled = await b.service.settleExternalCreateIntent(TENANT_A, intent, {
+      ...CONFIRMED,
+      status: 'pending',
+    });
+
+    expect(settled).toMatchObject({
+      id: intent.id,
+      status: 'pending',
+      provider_order_id: 'CONF-778899',
+      create_request_key: `c:${KEY_1}`,
+    });
+    expect(JSON.parse(settled?.provider_raw as string)).toMatchObject({ outcome: 'PENDING' });
+  });
+
   it('failed libera la clave: el reintento abre OTRO intent con otra referencia', async () => {
     const b = bank();
     const intent = await b.service.openExternalCreateIntent(TENANT_A, USER, input());
@@ -648,7 +666,8 @@ describe('settleExternalCreateIntent — CAS sobre pending con provider_raw nulo
         providerRaw: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`k${i}`, i])),
       },
     ],
-    ['un estado que no es desenlace', { ...CONFIRMED, status: 'pending' }],
+    ['un estado que no es desenlace', { ...CONFIRMED, status: 'cancelled' }],
+    ['pending sin localizador', { ...CONFIRMED, status: 'pending', providerOrderId: null }],
     ['un campo no declarado', { ...FAILED, createRequestKey: null }],
   ])('%s → error de cableado tipado, sin escribir', async (_caso, outcome) => {
     const b = bank();

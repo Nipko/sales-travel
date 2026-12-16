@@ -1,4 +1,4 @@
-import type { Offer } from '@sales-travel/canonical';
+import type { Money, Offer } from '@sales-travel/canonical';
 import type { FlightSearchCriteria, SearchContext } from './flight-search.port';
 
 export interface Passenger {
@@ -234,6 +234,12 @@ export interface OrderCreateResult {
    * `itemId`, **nunca** con un `cancelAll: true` ciego.
    */
   compensation?: { cancellableItemIds: string[] };
+  /**
+   * Total de la orden cuando el proveedor la RECOTIZÓ al crearla (LATAM: aviso `70K`). Ausente =
+   * sin recotización informada. Existe para que la API compare con lo cotizado y no venda a un
+   * precio que ya no es el de la reserva.
+   */
+  repricedTotal?: Money;
 }
 
 /**

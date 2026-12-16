@@ -21,6 +21,8 @@ export interface InvitationState {
 }
 
 const MIN_PASSWORD = 12;
+/** El tope del API: sin él, un 400 por largo se leía como «la invitación venció» (QA-H-04). */
+const MAX_PASSWORD = 128;
 
 function asString(value: FormDataEntryValue | null): string {
   return typeof value === 'string' ? value : '';
@@ -44,6 +46,9 @@ export async function acceptInvitationAction(
   const name = nameCheck.name;
   if (password.length < MIN_PASSWORD) {
     return { error: `La contraseña debe tener al menos ${MIN_PASSWORD} caracteres.` };
+  }
+  if (password.length > MAX_PASSWORD) {
+    return { error: `La contraseña puede tener hasta ${MAX_PASSWORD} caracteres.` };
   }
   if (password !== confirm) return { error: 'Las contraseñas no coinciden.' };
 

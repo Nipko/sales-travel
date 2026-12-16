@@ -150,7 +150,7 @@ describe('U-12 — los huéspedes por habitación', () => {
     expect(html).toContain(
       'Entiendo que esta tarifa no es reembolsable: si se cancela, modifica o el pasajero no se presenta, se cobra el 100 %',
     );
-    expect(html).toMatch(/se cobra el 100 % \(321,34\s(US\$|USD)\)/);
+    expect(html).toMatch(/se cobra el 100 % \((US\$|USD)\s321,34\)/);
     expect(html).toContain('revisa los nombres de los huéspedes y las fechas');
     expect(html).toMatch(
       /<input(?=[^>]*name="nonRefundableAcknowledged")(?=[^>]*aria-required="true")[^>]*>/,

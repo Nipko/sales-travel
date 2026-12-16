@@ -214,3 +214,24 @@ describe('issueResponseOf', () => {
     expect(issueResponseOf(500, null)).toEqual({ ok: false, message: ISSUE_MESSAGES.sendFailed });
   });
 });
+
+describe('emisión parcial: unos pasajeros ya tienen tiquete', () => {
+  const parcial = { ...op({ status: 'failed', reconciliationRequired: true }), partialIssue: true };
+
+  it('el desenlace dice «Emisión parcial», no «la aerolínea no confirmó»', () => {
+    expect(issueOutcomeOf([parcial], 'op-1')).toEqual({
+      kind: 'unverified',
+      message: 'Emisión parcial: algunos pasajeros ya tienen tiquete; lo revisa soporte.',
+    });
+  });
+
+  it('y bloquea pedir otra con el mismo mensaje', () => {
+    expect(issueBlock([parcial])).toBe(ISSUE_MESSAGES.partial);
+  });
+
+  it('una en duda sin la marca sigue diciendo que la aerolínea no confirmó', () => {
+    expect(
+      issueOutcomeOf([op({ status: 'failed', reconciliationRequired: true })], 'op-1'),
+    ).toEqual({ kind: 'unverified', message: ISSUE_MESSAGES.unverified });
+  });
+});

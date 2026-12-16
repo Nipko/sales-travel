@@ -105,7 +105,29 @@ export const RateDetailQuerySchema = z.object({
 
 // ───────────────────────── Reserva ─────────────────────────
 
-export const ConfirmInputSchema = z.object({
+/** La edad mínima del conductor que pide el panel (`MIN_DRIVER_AGE` del checkout). */
+export const MIN_DRIVER_AGE = 18;
+
+/** Una reserva en espera se activa hasta 48 h antes del retiro: con menos, AgentCars la cancela. */
+const HOLD_LEAD_MS = 48 * 60 * 60_000;
+
+/**
+ * El servidor no sabe en qué huso está el mostrador (el panel sí, y valida con él). Los husos van de
+ * UTC−12 a UTC+14: estos márgenes sólo rechazan lo que es imposible en cualquier huso.
+ */
+const LATEST_OFFSET_MS = 12 * 60 * 60_000;
+
+/** La hora del retiro escrita como si fuera UTC («hora de pared» del mostrador). */
+function wallClockMs(date: string, hour: string): number {
+  return Date.parse(`${date}T${hour.slice(0, 2)}:${hour.slice(2, 4)}:00Z`);
+}
+
+/** El «hoy» más temprano del mundo (UTC−12): antes de eso la fecha ya pasó en todos lados. */
+function earliestTodayIso(now: number): string {
+  return new Date(now - LATEST_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+const confirmObject = z.object({
   uniqid: z.string().min(1),
   paymentType,
   rateType: z.string().min(1),
@@ -121,9 +143,13 @@ export const ConfirmInputSchema = z.object({
   dropOffAddress: z.string().min(1).default('NA'),
   firstName: z.string().min(1),
   lastName: z.string().min(1),
-  // Edad LITERAL del conductor (ej: 27, 30). El API real espera la edad real, no un código 1/2/3
-  // (el rango 1..99 acepta también esos códigos por si alguna cuenta los usa). Pasa al proveedor tal cual.
-  age: z.coerce.number().int().min(1).max(99),
+  // Edad LITERAL del conductor (ej: 27, 30): el API real espera la edad, no un código. El mínimo es
+  // el del panel; un 1/2/3 pasaba al proveedor como edad.
+  age: z.coerce
+    .number()
+    .int()
+    .min(MIN_DRIVER_AGE, `La edad del conductor va de ${MIN_DRIVER_AGE} a 99 años.`)
+    .max(99, `La edad del conductor va de ${MIN_DRIVER_AGE} a 99 años.`),
   email: z.string().email(),
   realBase: z.coerce.number().nonnegative(),
   realTax: z.coerce.number().nonnegative(),
@@ -165,6 +191,39 @@ export const ConfirmInputSchema = z.object({
     })
     .optional(),
   onHold: z.boolean().optional(),
+});
+
+/**
+ * Las mismas reglas de fechas que el panel (`buildSearchValues`, `canHold`), para quien llame al API
+ * sin pasar por él: devolución después del retiro, retiro no pasado y 48 h para una en espera.
+ */
+export const ConfirmInputSchema = confirmObject.superRefine((v, ctx) => {
+  if (`${v.dropOffDate}${v.dropOffHour}` <= `${v.pickUpDate}${v.pickUpHour}`) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['dropOffDate'],
+      message: 'La devolución tiene que ser después de la recogida.',
+    });
+  }
+  const now = Date.now();
+  if (v.pickUpDate < earliestTodayIso(now)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['pickUpDate'],
+      message: 'La recogida no puede ser anterior a hoy.',
+    });
+  }
+  if (
+    v.onHold === true &&
+    wallClockMs(v.pickUpDate, v.pickUpHour) + LATEST_OFFSET_MS - now <= HOLD_LEAD_MS
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['onHold'],
+      message:
+        'Una reserva en espera necesita más de 48 horas hasta el retiro. Confírmala al momento.',
+    });
+  }
 });
 
 export const MyReservationBodySchema = z.object({

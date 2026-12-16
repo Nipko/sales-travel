@@ -90,6 +90,15 @@ export interface ProviderSpec {
      */
     readonly configDefaults?: Readonly<Record<string, string>>;
   };
+  /**
+   * Claves de `config` que deciden ADÓNDE viaja el secreto guardado (host, URL, puerto, TLS) o A
+   * NOMBRE DE QUIÉN se presenta (usuario, oficina). Editar con `credentials: 'keep'` reutiliza el
+   * secreto sin volver a pedirlo: si además se pudiera cambiar una de estas, un admin que nunca vio la
+   * contraseña la mandaría a un servidor suyo en la siguiente llamada. Cambiar cualquiera exige volver
+   * a cargar el secreto. Se suman a `accountIdentity.configKeys` y `eitherKeys`. Un proveedor sin
+   * entrada en `PROVIDER_SPECS` no sabe cuáles son, y ahí cualquier cambio de `config` las toca.
+   */
+  readonly secretTargetConfigKeys?: readonly string[];
 }
 
 const SABRE_INVALID_ENVIRONMENT =
@@ -269,6 +278,8 @@ const SABRE: ProviderSpec = {
     'bookOnTicketingPcc',
   ],
   accountIssues: sabreAccountIssues,
+  // El host del token y el de SOAP reciben la contraseña; el EPR es el usuario que la acompaña.
+  secretTargetConfigKeys: ['environment', 'host', 'soapHost', 'homePcc', 'epr'],
   // Un PNR vive en la oficina (PCC) y en el sistema (CERT o producción, o el host que lo
   // reemplaza) donde se creó. Las órdenes guardan esta cuenta y operan su post-venta con ella
   // (RF-29): cambiarle el PCC o el entorno con reservas vivas las dejaría sin la única oficina que
@@ -305,11 +316,15 @@ const LATAM_NDC: ProviderSpec = {
     'environment',
     'mock',
   ],
+  // `apiUrl` recibe la api key y el secreto; los demás dicen a nombre de qué agencia se presentan.
+  secretTargetConfigKeys: ['apiUrl', 'agencyId', 'agencyIata', 'travelAgentId', 'accountCode'],
 };
 
 const AGENT_CARS: ProviderSpec = {
   label: 'AgentCars',
   safeConfigKeys: ['baseUrl', 'suggestUrl', 'sourceCountry', 'language'],
+  // El token viaja a las dos URLs.
+  secretTargetConfigKeys: ['baseUrl', 'suggestUrl'],
 };
 
 const DESPEGAR_HOTELS: ProviderSpec = {
@@ -317,6 +332,7 @@ const DESPEGAR_HOTELS: ProviderSpec = {
   // `paymentType` es cómo se le paga a Despegar (cuenta corriente, diferido): no es secreto. Los
   // datos de facturación (`invoice*`) van en el blob cifrado.
   safeConfigKeys: ['baseUrl', 'language', 'countryCode', 'currency', 'locale', 'paymentType'],
+  secretTargetConfigKeys: ['baseUrl'],
   // Las reservas viven en el entorno de Despegar donde se crearon: cambiar la URL de una cuenta
   // con reservas vivas las deja sin post-venta. La api key no está: rotarla es la misma cuenta.
   accountIdentity: {
@@ -447,6 +463,7 @@ const TBO_HOTELS: ProviderSpec = {
   ],
   safeConfigKeys: ['environment', 'baseUrl'],
   accountIssues: tboAccountIssues,
+  secretTargetConfigKeys: ['environment', 'baseUrl'],
   // Otro `username` es otra cuenta de TBO; otro `environment` o `baseUrl`, otro sistema: las
   // reservas hechas con la cuenta anterior no existen para ninguno de los dos.
   accountIdentity: { credentialKeys: ['username'], configKeys: ['environment', 'baseUrl'] },
@@ -552,6 +569,17 @@ const TRAVELPORT: ProviderSpec = {
     'invoiceNumber',
   ],
   accountIssues: travelportAccountIssues,
+  // `authUrl` recibe usuario, contraseña y client secret en el pedido del token.
+  secretTargetConfigKeys: [
+    'environment',
+    'apiHost',
+    'authUrl',
+    'gds',
+    'pcc',
+    'accessGroup',
+    'username',
+    'clientId',
+  ],
   accountIdentity: {
     credentialKeys: [],
     configKeys: ['environment', 'apiHost', 'gds'],
@@ -564,6 +592,8 @@ const TRAVELPORT: ProviderSpec = {
 const EMAIL: ProviderSpec = {
   label: 'Email (SMTP)',
   safeConfigKeys: ['host', 'port', 'secure', 'fromEmail', 'fromName'],
+  // Apagar `secure` o cambiar de puerto puede mandar el usuario y la clave sin TLS.
+  secretTargetConfigKeys: ['host', 'port', 'secure'],
 };
 
 export const PROVIDER_SPECS: Readonly<Record<string, ProviderSpec>> = {
@@ -734,6 +764,41 @@ export function accountIdentityChanged(
       effectiveIdentity(key, stored, before.config) !==
       effectiveIdentity(key, after.credentials, after.config),
   );
+}
+
+/**
+ * Las claves de `config` que `after` trae con un valor distinto del de `before` y que deciden adónde
+ * viaja el secreto guardado o a nombre de quién se presenta (`secretTargetConfigKeys` más la
+ * identidad de la cuenta). Vacío = se puede editar conservando el secreto. Sólo NOMBRES de clave,
+ * nunca valores.
+ *
+ * Un proveedor sin spec no declara cuáles son: cualquier clave que cambie cuenta, porque cualquiera
+ * podría ser la URL a la que el factory manda el secreto.
+ */
+export function secretTargetChanges(
+  providerCode: string,
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): readonly string[] {
+  const spec = providerSpecFor(providerCode);
+  const keys =
+    spec === undefined
+      ? new Set([...Object.keys(before), ...Object.keys(after)])
+      : new Set([
+          ...(spec.secretTargetConfigKeys ?? []),
+          ...(spec.accountIdentity?.configKeys ?? []),
+          ...(spec.accountIdentity?.eitherKeys ?? []),
+        ]);
+  const defaults = spec?.accountIdentity?.configDefaults ?? {};
+  // Quitar la clave no cuenta: el factory vuelve al destino que fija la plataforma, no a uno que
+  // elija quien edita. Y el formulario no puede reenviar lo que el listado esconde (el `epr` que
+  // viajó en `config`), así que contarlo bloquearía cualquier edición de esas cuentas.
+  return [...keys]
+    .filter(
+      (key) =>
+        identityValue(after[key]) !== undefined && !sameIdentity([key], before, after, defaults),
+    )
+    .sort();
 }
 
 export interface SafeConfigView {

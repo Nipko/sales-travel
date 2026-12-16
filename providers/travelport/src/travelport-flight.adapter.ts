@@ -66,13 +66,16 @@ import {
 import {
   TravelportApiError,
   TravelportBusinessError,
+  TravelportCancelOutcomeUnknownError,
   TravelportCredentialsMissingError,
   TravelportOperationNotSupportedError,
   TravelportResponseShapeError,
+  isExplicitRejection,
   type TravelportIssue,
 } from './errors';
 import {
   TravelportHttpClient,
+  assertNoErrors,
   type TravelportRequest,
   type TravelportResponse,
 } from './http/travelport-http.client';
@@ -160,12 +163,18 @@ export class TravelportFlightAdapter
   // ── Búsqueda y precio ────────────────────────────────────────────────────────────────
 
   async search(criteria: FlightSearchCriteria, ctx: SearchContext): Promise<Offer[]> {
-    const res = await this.http.sendOk({
+    const res = await this.http.send({
       method: 'POST',
       path: SEARCH_PATH,
       body: buildSearchRequest(criteria, this.cfg),
       ...trace(ctx),
     });
+    const errors = res.issues.filter((i) => i.severity === 'ERROR');
+    // «Sin ofertas» no es una falla del proveedor: es una ruta o fecha sin vuelos. Travelport lo
+    // dice como Error 9000 «NO OFFERS FOUND…» dentro de un 200 (visto en pp el 2026-12-10, PVA →
+    // LET). Como error, la búsqueda lo mostraba como «Travelport no respondió» (CAMP-13).
+    if (errors.length > 0 && errors.every(isNoOffers)) return [];
+    assertNoErrors(SEARCH_PATH, res.issues);
     const { offers, warnings } = mapSearchResponse(res.data, criteria, ctx.tenantId, this.now());
     if (warnings.length > 0) {
       this.options.logger?.warn('travelport.search.mapping_warnings', {
@@ -364,7 +373,19 @@ export class TravelportFlightAdapter
   ): Promise<TravelportCancelAudit> {
     const idempotencyKey = `travelport:cancel:${orderId}`;
     if (scope?.itemIds !== undefined && scope.itemIds.length > 0) {
-      throw new TravelportOperationNotSupportedError('cancel-selected-items');
+      // Travelport no cancela ofertas sueltas de un PNR. Si lo pedido cubre todas las ofertas
+      // (la compensación de una reserva recién creada), cancelar todo es exactamente eso; si no,
+      // no se finge: la saga escala.
+      if (!(await this.coversAllOffers(orderId, scope.itemIds, ctx))) {
+        throw new TravelportOperationNotSupportedError('cancel-selected-items');
+      }
+      const result = await this.cancelOrder(orderId, ctx);
+      return {
+        result,
+        audit: { operation: 'cancel', ticketOperation: 'none' },
+        idempotencyKey,
+        verified: result.success,
+      };
     }
     if (scope?.ticketOperation !== 'VOID') {
       const result = await this.cancelOrder(orderId, ctx);
@@ -388,12 +409,19 @@ export class TravelportFlightAdapter
     ) {
       throw new TravelportOperationNotSupportedError('void-ndc');
     }
-    const voidRes = await this.http.sendOk({
-      method: 'POST',
-      path: BATCH_VOID_PATH,
-      body: buildBatchVoidRequest(orderId),
-      ...trace(ctx),
-    });
+    const voidRes = await this.http
+      .sendOk({
+        method: 'POST',
+        path: BATCH_VOID_PATH,
+        body: buildBatchVoidRequest(orderId, {
+          withEmd: documentsOf(reservation).some((d) => d.kind === 'EMD'),
+        }),
+        ...trace(ctx),
+      })
+      .catch((err: unknown) => {
+        if (isExplicitRejection(err)) throw err;
+        throw new TravelportCancelOutcomeUnknownError(BATCH_VOID_PATH, 'void', err);
+      });
     const statuses = objs(unwrap(voidRes.data, 'DocumentVoidListResponse')?.['documentStatus']);
     const voided = statuses.filter((s) => /VOID/i.test(str(s['status']) ?? '')).length;
     const partial = statuses.length > 0 && voided < statuses.length;
@@ -406,14 +434,41 @@ export class TravelportFlightAdapter
         partial: true,
       };
     }
-    const { workbenchId } = await this.postCommitWorkbench(orderId, ctx);
-    const result = await this.cancelAllAndVerify(workbenchId, orderId, ctx);
+    // Los tiquetes ya están anulados: cualquier fallo de aquí en adelante no es "no pasó nada".
+    let result: OrderCancelResult;
+    try {
+      const { workbenchId } = await this.postCommitWorkbench(orderId, ctx);
+      result = await this.cancelAllAndVerify(workbenchId, orderId, ctx);
+    } catch (err) {
+      throw new TravelportCancelOutcomeUnknownError(
+        POST_COMMIT_WORKBENCH_PATH,
+        'cancel-after-void',
+        err,
+      );
+    }
     return {
       result,
       audit: { operation: 'void+cancel', documents: statuses.length, voided },
       idempotencyKey,
       verified: result.success,
     };
+  }
+
+  private async coversAllOffers(
+    locator: string,
+    itemIds: readonly string[],
+    ctx: SearchContext,
+  ): Promise<boolean> {
+    const res = await this.http.sendOk({
+      method: 'GET',
+      path: reservationPath(locator),
+      ...trace(ctx),
+    });
+    const offerIds = objs(reservationOf(res.data)?.['Offer'])
+      .map((o) => identifierOf(o))
+      .filter((id): id is string => id !== undefined);
+    const wanted = new Set(itemIds);
+    return offerIds.length > 0 && offerIds.every((id) => wanted.has(id));
   }
 
   private async postCommitWorkbench(
@@ -449,12 +504,17 @@ export class TravelportFlightAdapter
       await this.discardWorkbench(workbenchId, ctx);
       throw err;
     }
-    await this.http.sendOk({
-      method: 'POST',
-      path: commitPath(workbenchId),
-      body: buildCommitRequest(),
-      ...trace(ctx),
-    });
+    try {
+      await this.http.sendOk({
+        method: 'POST',
+        path: commitPath(workbenchId),
+        body: buildCommitRequest(),
+        ...trace(ctx),
+      });
+    } catch (err) {
+      if (isExplicitRejection(err)) throw err;
+      throw new TravelportCancelOutcomeUnknownError(commitPath(workbenchId), 'cancel-commit', err);
+    }
     const view = await this.retrieveForDisplay(locator, ctx);
     const cancelled = !view.found || view.status === 'cancelled';
     return cancelled
@@ -609,19 +669,37 @@ export class TravelportFlightAdapter
   }
 
   async checkTickets(orderId: string, ctx: SearchContext): Promise<TicketCheckResult> {
-    const view = await this.retrieveForDisplay(orderId, ctx);
+    const res = await this.http.sendOk({
+      method: 'GET',
+      path: reservationPath(orderId),
+      ...trace(ctx),
+    });
+    const reservation = reservationOf(res.data);
+    const tickets = documentsOf(reservation).filter((d) => d.kind === 'TICKET');
+    const isGds = !objs(reservation?.['Offer']).some(
+      (o) => str(o['ContentSource'])?.toUpperCase() === 'NDC',
+    );
+    // La ventana de anulación la decide la aerolínea/BSP y TripServices no la expone, así que no
+    // se puede declarar cada tiquete «anulable». Pero la anulación en lote sí existe en GDS y,
+    // fuera de la ventana, Travelport la rechaza sin cobrar nada: se ofrece el intento (una
+    // oferta VOID sin caducidad) y decide el proveedor (CAMP-04). Encendida con la operación
+    // `void`; NDC no tiene anulación en lote. El reembolso GDS no lo soporta TripServices
+    // (docs/travelport/01 §4.5).
+    const voidOffer =
+      this.operations.has('void') &&
+      isGds &&
+      tickets.length > 0 &&
+      tickets.every((d) => d.status === 'ISSUED');
     return {
       checkedAt: this.now().toISOString(),
-      tickets: (view.documents ?? [])
-        .filter((d) => d.kind === 'TICKET')
-        .map((d) => ({
-          number: d.number,
-          // La ventana de anulación la decide la aerolínea/BSP y la API no la expone; el reembolso
-          // GDS no lo soporta TripServices (docs/travelport/01 §4.5).
-          voidable: d.status === 'ISSUED' ? 'unknown' : 'no',
-          refundable: 'no',
-        })),
-      cancelOffers: [],
+      tickets: tickets.map((d) => ({
+        number: d.number,
+        voidable: d.status === 'ISSUED' ? 'unknown' : 'no',
+        refundable: 'no',
+      })),
+      cancelOffers: voidOffer
+        ? [{ offerRef: `travelport:batch-void:${orderId}`, kind: 'VOID' }]
+        : [],
     };
   }
 }
@@ -671,4 +749,11 @@ function declined(err: unknown): OrderCreateDeclinedError {
     codes.length > 0 ? codes : [NOT_COMMITTED],
     { cause: err },
   );
+}
+
+/** El «no hay ofertas» de la búsqueda: rango 9000 (búsqueda) y un mensaje de ausencia, no de fallo. */
+const NO_OFFERS =
+  /NO (OFFERS|FARES|AVAILABILITY|FLIGHTS?|ITINERAR(Y|IES)) (FOUND|AVAILABLE|EXIST)/i;
+function isNoOffers(i: TravelportIssue): boolean {
+  return i.sourceCode === '9000' && NO_OFFERS.test(i.message ?? '');
 }

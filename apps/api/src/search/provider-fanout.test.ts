@@ -193,3 +193,46 @@ describe('dedupeCheapest', () => {
     expect(dedupeCheapest<Tarifa>([], keyOf, priceOf)).toEqual([]);
   });
 });
+
+describe('fanOut con plazo', () => {
+  it('el que no llega a tiempo sale en `failed`, su señal se aborta y lo tardío se ignora', async () => {
+    vi.useFakeTimers();
+    try {
+      let signalDelLento: AbortSignal | undefined;
+      let soltar!: (v: string[]) => void;
+      const lento: ProviderRun<string> = {
+        code: 'lento',
+        run: (signal) => {
+          signalDelLento = signal;
+          return new Promise((resolve) => (soltar = resolve));
+        },
+      };
+      const pendiente = fanOut([ok('rapido', ['r1']), lento], silentLogger(), {
+        budgetMs: 1_000,
+        timeoutReason: (code) => `${code} no respondió`,
+      });
+      await vi.advanceTimersByTimeAsync(1_000);
+      const res = await pendiente;
+
+      expect(res.items).toEqual(['r1']);
+      expect(res.failed).toEqual([{ code: 'lento', reason: 'lento no respondió', timedOut: true }]);
+      expect(signalDelLento?.aborted).toBe(true);
+      soltar(['tarde']);
+      expect(res.items).toEqual(['r1']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('un `run` que lanza sincrónicamente cuenta como fallo y no tumba a los demás', async () => {
+    const roto: ProviderRun<string> = {
+      code: 'roto',
+      run: () => {
+        throw new Error('sincrónico');
+      },
+    };
+    const res = await fanOut([roto, ok('bien', ['b'])], silentLogger(), { budgetMs: 5_000 });
+    expect(res.items).toEqual(['b']);
+    expect(res.failed).toEqual([{ code: 'roto', reason: 'sincrónico' }]);
+  });
+});

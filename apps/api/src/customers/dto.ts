@@ -43,6 +43,15 @@ export type CreateCustomerInput = z.infer<typeof CreateCustomerSchema>;
 /** Update: todos los campos opcionales (PATCH parcial). */
 export const UpdateCustomerSchema = CustomerBaseSchema.partial();
 
+/**
+ * Cuántos clientes trae el listado: los más nuevos primero, 100 de entrada (el panel no manda
+ * `limit`) y hasta 1000. Más allá, la búsqueda.
+ */
+export const ListCustomersQuerySchema = z
+  .object({ limit: z.coerce.number().int().min(1).max(1000).default(100) })
+  .strict();
+export type ListCustomersQuery = z.infer<typeof ListCustomersQuerySchema>;
+
 /** Búsqueda de clientes registrados: nombre, email o número de documento exacto. */
 export const SearchCustomersSchema = z.object({
   q: z.string().trim().min(2).max(120),

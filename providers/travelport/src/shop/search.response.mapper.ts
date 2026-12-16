@@ -23,6 +23,8 @@ export const TRAVELPORT_PROVIDER_NAME = 'travelport';
 /** Caché de búsqueda de Travelport (docs/travelport/01 §4.1). Se resta un minuto de margen. */
 const SEARCH_CACHE_MINUTES: Readonly<Record<string, number>> = { GDS: 12, NDC: 34 };
 const MAX_OFFERS = 200;
+/** Vueltas combinables por ida en una ida y vuelta: suficientes para elegir horario, sin inflar. */
+const MAX_RETURNS_PER_OUTBOUND = 8;
 
 /** Lo que el ACL necesita para volver a nombrar la oferta ante Travelport. Sin PII. */
 export interface TravelportOfferRef {
@@ -135,6 +137,31 @@ export function mapSearchResponse(
   }
 
   const offers: Offer[] = [];
+  // Ida y vuelta: cada ida con TODAS sus vueltas combinables (hasta un tope), no sólo la más
+  // barata, para que el vendedor elija el horario de regreso (CAMP-06). Las opciones que comparten
+  // `CombinabilityCode` forman un grupo de precio: su `BestCombinablePrice` es el del viaje
+  // completo con cualquiera de ellas (DevKit v26.11.1), así que el precio de cada par sale de la
+  // vuelta elegida. AirPrice lo revalida antes de reservar.
+  if (sequences.length === 2) {
+    for (const first of bySequence.get(sequences[0]!)!) {
+      const returns = (bySequence.get(sequences[1]!) ?? [])
+        .filter((o) => [...o.codes].some((c) => first.codes.has(c)))
+        .sort((a, b) => a.totalMinor - b.totalMinor)
+        .slice(0, MAX_RETURNS_PER_OUTBOUND);
+      if (returns.length === 0) {
+        warnings.push({ code: 'not-combinable' });
+        continue;
+      }
+      for (const back of returns) {
+        if (offers.length >= MAX_OFFERS) return { offers, warnings };
+        const outbound = back.price === undefined ? first : { ...first, price: back.price };
+        const offer = buildOffer([outbound, back], catalogId, refs, tenantId, now, warnings);
+        if (offer !== undefined) offers.push(offer);
+      }
+    }
+    return { offers, warnings };
+  }
+
   for (const first of bySequence.get(sequences[0]!)!) {
     if (offers.length >= MAX_OFFERS) break;
     const chosen: Option[] = [first];
@@ -289,16 +316,34 @@ function expiryOf(
   source: string,
 ): { at: string; source: 'provider' | 'platform-policy' } {
   const terms = option.termsRef === undefined ? undefined : refs.terms.get(option.termsRef);
-  const declared = str(terms?.['ExpiryDate']);
-  const declaredMs = declared === undefined ? NaN : Date.parse(declared);
-  if (Number.isFinite(declaredMs) && declaredMs > now.getTime()) {
+  return catalogExpiry(str(terms?.['ExpiryDate']), now, source);
+}
+
+/** Travelport manda fechas locales sin zona (`2026-12-02T14:00:00`); son UTC. */
+export function parseTravelportInstant(value: string | undefined): number {
+  if (value === undefined) return NaN;
+  return Date.parse(/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`);
+}
+
+/**
+ * Vigencia de una oferta de Travelport.
+ *
+ * `TermsAndConditions.ExpiryDate` es el plazo de EMISIÓN (≈24 h), no la vida del catálogo: la
+ * oferta se puede cotizar o reservar por referencia sólo mientras dure la caché de Travelport
+ * (12 min GDS / 34 NDC). Se toma lo que venza primero; usar sólo la de emisión mostraba vigente
+ * por un día una tarifa que a los 12 minutos devolvía 1G/9016 (CAMP-32).
+ */
+export function catalogExpiry(
+  declared: string | undefined,
+  now: Date,
+  source: string,
+): { at: string; source: 'provider' | 'platform-policy' } {
+  const cacheMs = now.getTime() + ((SEARCH_CACHE_MINUTES[source] ?? 12) - 1) * 60_000;
+  const declaredMs = parseTravelportInstant(declared);
+  if (Number.isFinite(declaredMs) && declaredMs > now.getTime() && declaredMs < cacheMs) {
     return { at: new Date(declaredMs).toISOString(), source: 'provider' };
   }
-  const minutes = (SEARCH_CACHE_MINUTES[source] ?? 12) - 1;
-  return {
-    at: new Date(now.getTime() + minutes * 60_000).toISOString(),
-    source: 'platform-policy',
-  };
+  return { at: new Date(cacheMs).toISOString(), source: 'platform-policy' };
 }
 
 /**

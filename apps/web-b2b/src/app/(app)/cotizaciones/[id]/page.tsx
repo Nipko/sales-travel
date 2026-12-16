@@ -90,6 +90,8 @@ import {
   createOrderReconciliationView,
   createOrderTransportFailureView,
   isAmbiguousCreateHttpStatus,
+  closedQuotationNotice,
+  isBookableQuotation,
   shouldShowBookingForm,
   type BookingOutcome,
   type BookingOutcomeView,
@@ -97,6 +99,12 @@ import {
   type CreateOrderResponseBody,
 } from './create-order-reconciliation';
 import { createOrderFundingView } from './create-order-funding';
+import {
+  quotationStatusActions,
+  sendEmailFailureText,
+  statusAfterEmailSent,
+  type QuotationStatusAction,
+} from './quotation-status-actions';
 import { SeatMapSheet } from './seat-map-sheet';
 import {
   seatOutcomeMessages,
@@ -160,6 +168,18 @@ const ERROR_DESCONOCIDO = 'Error desconocido';
 /** Guardar en Clientes o en la cotización nunca debe frenar la reserva más que esto. */
 const CRM_TIMEOUT_MS = 8000;
 
+/**
+ * Error con un texto escrito para el vendedor (del API o nuestro). Lo distingue de lo que lanza
+ * el navegador («Failed to fetch», un JSON roto), que en pantalla no le dice nada.
+ */
+class UserFacingError extends Error {}
+
+const CONNECTION_ERROR = 'No pudimos conectar con el servidor. Inténtalo de nuevo.';
+
+function userFacingMessage(err: unknown): string {
+  return err instanceof UserFacingError ? err.message : CONNECTION_ERROR;
+}
+
 /** `PATCH /api/quotations/:id/customer`. Lanza si no se pudo guardar, con el texto del API. */
 async function patchQuotationCustomer(
   quotationId: string,
@@ -173,9 +193,10 @@ async function patchQuotationCustomer(
     signal,
   });
   if (!res.ok) {
-    const read = await readJson<{ error?: string; message?: string }>(res);
-    const d = read.ok ? read.data : {};
-    throw new Error(d.error ?? d.message ?? 'No se pudo guardar la facturación.');
+    const read = await readJson<{ error?: string; message?: string } | null>(res);
+    if (!read.ok) throw new UserFacingError(read.message);
+    const d = read.data ?? {};
+    throw new UserFacingError(d.error ?? d.message ?? 'No se pudo guardar la facturación.');
   }
 }
 
@@ -336,6 +357,7 @@ export default function QuotationDetailPage() {
     error: null,
   });
   const [submitting, setSubmitting] = useState(false);
+  const [statusChanging, setStatusChanging] = useState(false);
 
   useEffect(() => {
     fetch(`/api/quotations/${encodeURIComponent(params.id)}`)
@@ -463,7 +485,7 @@ export default function QuotationDetailPage() {
           : `Contacto guardado. Para la factura falta: ${describeMissing(missing)}.`,
       );
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Error de conexión.');
+      setSaveError(userFacingMessage(err));
     } finally {
       setSaving(false);
     }
@@ -477,15 +499,25 @@ export default function QuotationDetailPage() {
       // El correo sale al email de «Facturación»: se guarda antes de enviar.
       await persistBilling(quotation);
       const res = await fetch(`/api/quotations/${quotation.id}/send-email`, { method: 'POST' });
-      const data = (await res.json()) as {
+      const read = await readJson<{
         sent?: boolean;
         to?: string;
         error?: string;
         message?: string;
-      };
-      if (!res.ok) {
-        setEmailResult({ ok: false, text: data.error ?? data.message ?? 'No se pudo enviar.' });
+      } | null>(res);
+      if (!read.ok) {
+        setEmailResult({ ok: false, text: read.message });
         return;
+      }
+      const data = read.data ?? {};
+      if (!res.ok) {
+        setEmailResult({ ok: false, text: sendEmailFailureText(data) });
+        return;
+      }
+      if (data.sent) {
+        setQuotation((latest) =>
+          latest === null ? latest : { ...latest, status: statusAfterEmailSent(latest.status) },
+        );
       }
       setEmailResult(
         data.sent
@@ -498,7 +530,7 @@ export default function QuotationDetailPage() {
     } catch (err) {
       setEmailResult({
         ok: false,
-        text: err instanceof Error ? err.message : 'Error de conexión.',
+        text: userFacingMessage(err),
       });
     } finally {
       setEmailSending(false);
@@ -710,6 +742,7 @@ export default function QuotationDetailPage() {
         body: JSON.stringify({
           offer: current.selectedOffer,
           searchCriteria: current.searchCriteria,
+          quotationId: current.id,
         }),
       });
       const read = await readOfferPriceResponse(res, selectedBeforeRequest);
@@ -831,7 +864,8 @@ export default function QuotationDetailPage() {
   // y la oferta vigente está confirmada, no mientras se revalida.
   const offerSeats =
     seatSelection && !verifying && priceStatus?.kind === 'confirmed' && seatHolders.length > 0;
-  const showForm = shouldShowBookingForm(bookingResult);
+  const showForm = isBookableQuotation(quotation.status) && shouldShowBookingForm(bookingResult);
+  const closedNotice = bookingResult ? undefined : closedQuotationNotice(quotation.status);
   const totalText = formatMoney(venta.sellMinor, venta.currency);
   const paxText = paxCountLabel(searchCriteria.paxCount);
   const priceChangeTotal =
@@ -848,10 +882,36 @@ export default function QuotationDetailPage() {
     ? `/reservas/${encodeURIComponent(bookingResult.orderId)}`
     : null;
 
+  async function changeStatus(to: QuotationStatusAction['to']) {
+    setStatusChanging(true);
+    try {
+      const res = await fetch(`/api/quotations/${quotation!.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: to }),
+      });
+      const read = await readJson<{ quotation?: { status?: string }; error?: string } | null>(res);
+      if (!res.ok || !read.ok) {
+        toast.error((read.ok ? read.data?.error : read.message) ?? 'No se pudo cambiar el estado.');
+        return;
+      }
+      const next = read.data?.quotation?.status ?? to;
+      setQuotation((latest) => (latest === null ? latest : { ...latest, status: next }));
+    } catch {
+      toast.error(CONNECTION_ERROR);
+    } finally {
+      setStatusChanging(false);
+    }
+  }
+
   function sendWhatsApp() {
     if (!contactPhone) return;
     const phone = whatsappDigits(contactDialCode, contactPhone);
-    const text = `Hola ${contactName || ''}! Te envío cotización #${quotation!.quoteNumber}:\n\n✈️ ${searchCriteria.origin} → ${searchCriteria.destination}\n📅 ${searchCriteria.departureDate}\n💰 ${formatMoney(selectedOffer.pricing?.finalMinor ?? selectedOffer.total.amountMinor, selectedOffer.total.currency)}\n🎫 ${fareSummary ?? 'Standard'}\n\n¿Te interesa?`;
+    // Ruta y fechas como el título (todos los tramos, con la vuelta), «Hola,» sin nombre y el
+    // respaldo en español: antes salía «Hola !», sólo el primer tramo y la fecha cruda.
+    const saludo = contactName ? `Hola ${contactName}!` : 'Hola,';
+    const ruta = routeTitle(legs) || `${searchCriteria.origin} → ${searchCriteria.destination}`;
+    const text = `${saludo} Te envío la cotización #${quotation!.quoteNumber}:\n\n✈️ ${ruta}\n📅 ${travelDates(legs)}\n💰 ${formatMoney(selectedOffer.pricing?.finalMinor ?? selectedOffer.total.amountMinor, selectedOffer.total.currency)}\n🎫 ${fareSummary ?? 'Tarifa'}\n\n¿Te interesa?`;
     window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`);
   }
 
@@ -1015,6 +1075,17 @@ export default function QuotationDetailPage() {
                 </span>
               ) : null}
               {testFare ? <TestContentBadge /> : null}
+              {quotationStatusActions(quotation.status).map((action) => (
+                <button
+                  key={action.to}
+                  type="button"
+                  disabled={statusChanging}
+                  onClick={() => void changeStatus(action.to)}
+                  className="inline-flex min-h-6 items-center rounded-full border border-[var(--color-border)] px-2 py-0.5 font-medium text-[var(--color-fg-muted)] hover:bg-[var(--color-surface-muted)] hover:text-[var(--color-fg)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 disabled:opacity-50"
+                >
+                  {action.label}
+                </button>
+              ))}
             </div>
             <h1 className="text-xl font-semibold tracking-tight text-[var(--color-fg)] sm:text-2xl">
               Reservar vuelo
@@ -1113,6 +1184,15 @@ export default function QuotationDetailPage() {
                 ) : null}
               </div>
             </div>
+          ) : null}
+
+          {closedNotice ? (
+            <p
+              role="status"
+              className="rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3 py-2 text-sm text-[var(--color-fg)]"
+            >
+              {closedNotice}
+            </p>
           ) : null}
 
           {crmNote && (

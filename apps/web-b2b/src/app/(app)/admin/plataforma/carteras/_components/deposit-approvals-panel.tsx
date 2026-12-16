@@ -57,6 +57,7 @@ import {
   formatDay,
   formatMinor,
   reportStatus,
+  SELF_REPORTED_LABEL,
   type DepositReportStatus,
 } from '../../../../../../lib/wallets';
 
@@ -506,7 +507,7 @@ export function ReportRow({
   onReject: () => void;
 }) {
   const pending = report.status === 'pending';
-  const canResolve = canResolveReport(report);
+  const canResolve = canResolveReport(report) && report.reportedByViewer !== true;
   const status = reportStatus(report.status);
   const amount = formatMinor(report.amountMinor, report.currency, report.exponent);
   const reported = [
@@ -575,7 +576,7 @@ export function ReportRow({
         )}
         {pending && !canResolve ? (
           <p className="text-xs font-medium text-[var(--color-fg-muted)] sm:text-right">
-            {approverLabel(report)}
+            {canResolveReport(report) ? SELF_REPORTED_LABEL : approverLabel(report)}
           </p>
         ) : null}
         {pending && canResolve ? (

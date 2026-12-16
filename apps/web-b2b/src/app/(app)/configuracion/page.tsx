@@ -6,7 +6,7 @@ import {
   Loader2,
   Palette,
   Save,
-  Upload,
+  ImageIcon,
   Users,
   Shield,
   AlertCircle,
@@ -104,17 +104,22 @@ export default function ConfiguracionPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; success: boolean } | null>(null);
 
+  const [loadFailed, setLoadFailed] = useState(false);
+
   useEffect(() => {
+    // Sin `r.ok`, un fallo de lectura dejaba el formulario vacío y «Guardar» escribía ese vacío:
+    // borraba logo, colores y sitio de la agencia. Si algo no carga, no se ofrece guardar.
+    const read = <T,>(url: string) =>
+      fetch(url)
+        .then((r) => (r.ok ? (r.json() as Promise<T>) : null))
+        .catch(() => null);
     void Promise.all([
-      fetch('/api/tenant/branding')
-        .then((r) => r.json() as Promise<Branding>)
-        .catch(() => null),
-      fetch('/api/tenant/config')
-        .then((r) => r.json() as Promise<TenantConfig>)
-        .catch(() => null),
+      read<Branding>('/api/tenant/branding'),
+      read<TenantConfig>('/api/tenant/config'),
     ]).then(([b, c]) => {
       if (b) setBranding(b);
       if (c) setConfig(c);
+      setLoadFailed(!b || !c || !c.slug);
       setLoading(false);
     });
   }, []);
@@ -137,7 +142,7 @@ export default function ConfiguracionPage() {
       });
       if (res.ok) {
         setMessage({
-          text: 'Identidad corporativa guardada. Recargue la página para aplicar los cambios.',
+          text: 'Identidad corporativa guardada. Recarga la página para aplicar los cambios.',
           success: true,
         });
       } else {
@@ -207,6 +212,30 @@ export default function ConfiguracionPage() {
     );
   }
 
+  if (loadFailed) {
+    return (
+      <div className="mx-auto max-w-3xl px-6 py-8">
+        <div
+          role="alert"
+          className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6 text-sm text-[var(--color-fg)]"
+        >
+          <p className="font-semibold">No pudimos cargar la configuración de tu agencia.</p>
+          <p className="mt-1 text-[var(--color-fg-muted)]">
+            Para no guardar datos vacíos encima de los tuyos, el formulario no se muestra hasta que
+            cargue.
+          </p>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="mt-4 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-xs font-semibold"
+          >
+            Reintentar
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-8 space-y-8 animate-fade-in-up">
       {/* Header Sección */}
@@ -219,8 +248,7 @@ export default function ConfiguracionPage() {
           Configuración de la Agencia
         </h1>
         <p className="text-xs text-[var(--color-fg-muted)]">
-          Gestione la identidad visual, preferencias del sistema y dominios personalizados de su
-          workspace.
+          Gestiona la identidad visual, las preferencias y el dominio de tu agencia.
         </p>
       </header>
 
@@ -300,7 +328,7 @@ function GeneralTab({
         <CardContent className="p-6 space-y-6">
           <SectionHeader
             title="Información general"
-            description="Datos básicos de identificación y operación de su agencia de viajes."
+            description="Datos básicos de identificación y operación de tu agencia de viajes."
           />
 
           <div className="space-y-5">
@@ -397,7 +425,7 @@ function GeneralTab({
           </div>
         ) : (
           <div className="text-xs text-[var(--color-fg-subtle)] font-medium">
-            Configure los cambios antes de guardar
+            Revisa los cambios antes de guardar
           </div>
         )}
         <div className="ml-auto">
@@ -436,7 +464,7 @@ function BrandingTab({
         <CardContent className="p-6 space-y-5">
           <SectionHeader
             title="Logotipo Corporativo"
-            description="Suba el logo oficial de su marca. Se utilizará en la barra lateral, reportes y cotizaciones por correo."
+            description="Sube el logo oficial de tu marca. Se usa en la barra lateral, los reportes y las cotizaciones por correo."
           />
 
           <div className="space-y-4">
@@ -466,12 +494,16 @@ function BrandingTab({
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center rounded-xl border-2 border-dashed border-[var(--color-border-strong)] bg-[var(--color-surface-muted)]/30 px-6 py-10 transition-colors hover:border-[var(--color-primary)] hover:bg-[var(--color-primary)]/[0.02]">
-                <Upload className="mb-3 size-8 text-[var(--color-fg-subtle)]" />
+                <ImageIcon
+                  aria-hidden="true"
+                  className="mb-3 size-8 text-[var(--color-fg-subtle)]"
+                />
                 <p className="text-xs font-bold text-[var(--color-fg-muted)]">
-                  Arrastre o seleccione su logotipo
+                  Todavía no hay logotipo
                 </p>
                 <p className="mt-1 text-[10px] text-[var(--color-fg-subtle)]">
-                  Formatos recomendados: PNG, SVG de fondo transparente (200x200px)
+                  Pega abajo la dirección https de la imagen. Recomendado: PNG o SVG con fondo
+                  transparente (200x200px).
                 </p>
               </div>
             )}
@@ -494,7 +526,7 @@ function BrandingTab({
         <CardContent className="p-6 space-y-6">
           <SectionHeader
             title="Colores Corporativos"
-            description="Personalice la experiencia visual adaptando los botones, alertas y acentos a los colores de su marca."
+            description="Personaliza la experiencia visual: botones, alertas y acentos con los colores de tu marca."
           />
 
           <div className="space-y-6">
@@ -593,7 +625,7 @@ function BrandingTab({
           <CardContent className="p-6 space-y-4">
             <SectionHeader
               title="Previsualización en tiempo real"
-              description="Previsualice cómo se adaptará la interfaz con los colores y logotipo cargados."
+              description="Mira cómo se verá la interfaz con los colores y el logotipo cargados."
             />
 
             <div className="overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] shadow-[var(--shadow-sm)]">
@@ -668,7 +700,7 @@ function BrandingTab({
           </div>
         ) : (
           <div className="text-xs text-[var(--color-fg-subtle)] font-medium">
-            Configure los cambios antes de guardar
+            Revisa los cambios antes de guardar
           </div>
         )}
         <div className="ml-auto">
@@ -691,25 +723,22 @@ function DomainTab({ config }: { config: TenantConfig }) {
   return (
     <Card className="border border-[var(--color-border)]/50 shadow-[var(--shadow-sm)] rounded-xl overflow-hidden">
       <CardContent className="p-6 space-y-5">
+        {/* No existe el subdominio por agencia (no hay DNS comodín): prometerlo daba una dirección
+            que no abre (CAMP-40). Se dice por dónde se entra hoy y se muestra el identificador. */}
         <SectionHeader
-          title="Dominio personalizado"
-          description="El subdominio con el que tu agencia entra al panel."
+          title="Dominio"
+          description="Tu agencia entra al panel por app.planetour.cloud. El subdominio propio de cada agencia todavía no está habilitado."
         />
 
         <div className="space-y-5 pt-3">
-          <FormField label="Subdominio por defecto">
-            <div className="flex items-center shadow-[var(--shadow-xs)]">
-              <input
-                type="text"
-                value={config.slug}
-                disabled
-                aria-label="Subdominio por defecto"
-                className="form-input rounded-r-none border-r-0 opacity-60 bg-[var(--color-surface-muted)] font-mono text-xs cursor-not-allowed"
-              />
-              <span className="inline-flex items-center rounded-r-lg border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-3.5 py-2.5 text-xs font-semibold text-[var(--color-fg-subtle)]">
-                .planetour.cloud
-              </span>
-            </div>
+          <FormField label="Identificador de la agencia">
+            <input
+              type="text"
+              value={config.slug}
+              disabled
+              aria-label="Identificador de la agencia"
+              className="form-input opacity-60 bg-[var(--color-surface-muted)] font-mono text-xs cursor-not-allowed"
+            />
           </FormField>
 
           <div className="border-t border-[var(--color-border)] pt-5">

@@ -39,7 +39,11 @@ function order(extra: Partial<MemoryOrder> = {}): MemoryOrder {
 }
 
 function harness(
-  opts: { order?: Partial<MemoryOrder>; wallet?: Partial<MemoryWallet> | null } = {},
+  opts: {
+    order?: Partial<MemoryOrder>;
+    wallet?: Partial<MemoryWallet> | null;
+    settlement?: 'network-wallet' | 'provider-direct';
+  } = {},
 ) {
   const bank = new MemoryWalletHolds({
     orders: [order(opts.order)],
@@ -54,9 +58,10 @@ function harness(
             }),
           ],
   });
+  const settlement = opts.settlement ?? 'network-wallet';
   const service = new PortfoliosService(
     bank.asDatabase(),
-    {} as FlightProviderRegistry,
+    { settlementOf: () => settlement } as unknown as FlightProviderRegistry,
     {} as OrdersService,
     {} as HotelProviderRegistry,
   );
@@ -64,6 +69,48 @@ function harness(
 }
 
 describe('PortfoliosService.holdBooking', () => {
+  it('no retiene una reserva de la cuenta de pruebas del proveedor (409, sin tocar la cartera)', async () => {
+    for (const vertical of [undefined, 'cars', 'hotels']) {
+      const h = harness({
+        order: {
+          ...(vertical === undefined ? {} : { vertical }),
+          selected_offer: { provider: { code: 'sabre', environment: 'test' } },
+        },
+      });
+
+      const err = await h.service.holdBooking(TENANT, ORDER, USER).catch((e: unknown) => e);
+
+      expect(err).toBeInstanceOf(ConflictException);
+      expect((err as ConflictException).message).toMatch(/cuenta de pruebas/);
+      expect(h.balance()).toBe(500_000);
+      expect(h.bank.log).not.toContain('wallet_hold_retain');
+    }
+  });
+
+  it('no retiene un vuelo de un proveedor que cobra por su cuenta (LATAM)', async () => {
+    const h = harness({ order: { provider: 'latam-ndc' }, settlement: 'provider-direct' });
+
+    const err = await h.service.holdBooking(TENANT, ORDER, USER).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).getStatus()).toBe(HttpStatus.CONFLICT);
+    expect((err as ConflictException).message).toMatch(/'latam-ndc' cobra la reserva/);
+    expect(h.bank.state.entries).toHaveLength(0);
+  });
+
+  it('un auto retiene aunque su código no liquide por la red de vuelos; una oferta real también', async () => {
+    const car = harness({
+      order: { vertical: 'cars', provider: 'agent-cars' },
+      settlement: 'provider-direct',
+    });
+    held(await car.service.holdBooking(TENANT, ORDER, USER));
+    expect(car.balance()).toBe(375_000);
+
+    const live = harness({ order: { selected_offer: { provider: { code: 'sabre' } } } });
+    held(await live.service.holdBooking(TENANT, ORDER, USER));
+    expect(live.balance()).toBe(375_000);
+  });
+
   it('deriva monto y moneda de la orden; los valores del cliente son sólo expectativas', async () => {
     const h = harness();
 

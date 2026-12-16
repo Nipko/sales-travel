@@ -38,7 +38,13 @@ interface ErrorShape {
   readonly sentToProvider?: unknown;
 }
 
-const CANCEL_WRITE_PATH = /(?:^|\/)(?:cancel(?:booking)?|cancel\/bnpl)(?:$|[/?])/i;
+/**
+ * El write de cancelación de cada proveedor. `…/cancels` es el de Despegar (POST
+ * `/reservations/{id}/cancels`) y sólo cuenta al final de la ruta: `/cancels/allowance` y
+ * `/cancels/quote` son los pasos 1 y 2, lecturas previas al write.
+ */
+const CANCEL_WRITE_PATH =
+  /(?:^|\/)(?:(?:cancel(?:booking)?|cancel\/bnpl)(?:$|[/?])|cancels(?:$|\?))/i;
 /**
  * El write salió y su desenlace no se pudo leer (`…CancelMappingError`) o no es uno de los que el
  * contrato del proveedor define para una cancelación (`…CancelOutcomeUnknownError`, p. ej. un código

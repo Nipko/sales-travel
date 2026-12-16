@@ -1,4 +1,9 @@
-import { BadGatewayException, BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadGatewayException,
+  BadRequestException,
+  HttpException,
+  Injectable,
+} from '@nestjs/common';
 import type { Money } from '@sales-travel/canonical';
 import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
@@ -6,9 +11,11 @@ import type { DB, DepositReportStatus } from '../database/database.types.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { FlightProviderRegistry } from '../providers/flight-provider.registry.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
+import { isTestSelectedOffer } from '../providers/provider-environment.js';
 import {
   BookingHoldPolicyService,
   type BookingHoldOutcome,
+  type HoldableOrderFacts,
   type HoldBookingExpectations,
 } from './booking-hold-policy.service.js';
 import {
@@ -263,7 +270,10 @@ export class PortfoliosService {
 
   /**
    * Retiene el total de una reserva ya confirmada y no emitida (vuelos y autos, `POST
-   * /portfolios/hold-booking`). La regla vive en {@link BookingHoldPolicyService.holdBooking}.
+   * /portfolios/hold-booking`). La regla vive en {@link BookingHoldPolicyService.holdBooking}; acá,
+   * qué reservas no retienen nunca ({@link holdBookingRefusal}).
+   *
+   * @throws ConflictException si la reserva es de pruebas o de un proveedor que cobra por su cuenta.
    */
   holdBooking(
     tenantId: string,
@@ -271,7 +281,34 @@ export class PortfoliosService {
     createdBy: string,
     expected: HoldBookingExpectations = {},
   ): Promise<BookingHoldOutcome> {
-    return this.policy.holdBooking(tenantId, orderId, createdBy, expected);
+    return this.policy.holdBooking(tenantId, orderId, createdBy, expected, (order) =>
+      this.holdBookingRefusal(order),
+    );
+  }
+
+  /**
+   * La misma regla con que la saga de vuelos decide si retiene (`OrdersService.retainsWallet`): una
+   * reserva de la cuenta de pruebas no se factura (SAB-FD-2 A), y un vuelo de un proveedor que no
+   * liquida por la red (LATAM: lo cobra él) no compromete la cartera. Los autos y los hoteles
+   * retienen siempre que la cuenta no sea de pruebas.
+   */
+  private holdBookingRefusal(order: HoldableOrderFacts): string | undefined {
+    if (isTestSelectedOffer(order.selectedOffer)) {
+      return (
+        'Es una reserva de la cuenta de pruebas del proveedor: no retiene saldo de cartera. ' +
+        'No se modificó el saldo.'
+      );
+    }
+    if (
+      order.vertical === 'flights' &&
+      this.providers.settlementOf(order.provider) !== 'network-wallet'
+    ) {
+      return (
+        `El proveedor '${order.provider}' cobra la reserva directamente: no retiene saldo de ` +
+        'cartera. No se modificó el saldo.'
+      );
+    }
+    return undefined;
   }
 
   // ─────────────── Retención antes de reservar (docs/tbo/08 RF-23; D-TBO-21 A) ───────────────
@@ -417,7 +454,10 @@ export class PortfoliosService {
           );
         }
       } catch (error) {
-        if (error instanceof BadRequestException) throw error;
+        // Un 409 de `cancelOrder` (cancelación anterior sin verificar, otra en curso, cuenta del
+        // proveedor inactiva) se corta ANTES de llamar al proveedor y trae el motivo real: se pasa
+        // tal cual. Convertirlo en 502 decía «no pudimos confirmar» sobre algo que ni salió.
+        if (error instanceof HttpException) throw error;
         // Sin respuesta (timeout, 5xx): la cancelación pudo quedar hecha del lado del proveedor. No
         // es un «no se canceló» cierto: un 502 hace que el panel pida revisar la reserva antes de
         // reintentar (QA-H-74).

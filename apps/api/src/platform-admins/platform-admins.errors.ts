@@ -51,6 +51,21 @@ export class SupervisedCredentialsError extends ForbiddenException {
   }
 }
 
+/**
+ * Un supervisado no da, quita ni suspende roles de administración: con una segunda cuenta suya
+ * como admin de un consolidador hacía sin aprobación lo que su supervisión le pide aprobar. 403.
+ */
+export class SupervisedAdminChangeError extends ForbiddenException {
+  readonly reason = 'SUPERVISED_CANNOT_MANAGE_ADMINS';
+
+  constructor() {
+    super(
+      'Un superadmin supervisado no da, quita ni suspende roles de administración: pídeselo a un superadmin pleno.',
+    );
+    this.name = 'SupervisedAdminChangeError';
+  }
+}
+
 export class ChangeRequestNotFoundError extends NotFoundException {
   readonly reason = 'CHANGE_REQUEST_NOT_FOUND';
 
@@ -67,6 +82,24 @@ export class ChangeRequestNotPendingError extends ConflictException {
   constructor() {
     super('Esa solicitud ya no está pendiente: vuelve a cargar la lista.');
     this.name = 'ChangeRequestNotPendingError';
+  }
+}
+
+/** Días que una solicitud pendiente se puede aprobar. */
+export const CHANGE_REQUEST_TTL_DAYS = 7;
+
+/**
+ * Pendiente desde hace más de {@link CHANGE_REQUEST_TTL_DAYS} días: se aplicaría sobre un estado que
+ * quien la pidió ya no vio. 409; se rechaza y se pide de nuevo.
+ */
+export class ChangeRequestExpiredError extends ConflictException {
+  readonly reason = 'CHANGE_REQUEST_EXPIRED';
+
+  constructor() {
+    super(
+      `Esta solicitud tiene más de ${CHANGE_REQUEST_TTL_DAYS} días y ya no se puede aprobar: recházala y, si el cambio sigue haciendo falta, que la pidan de nuevo.`,
+    );
+    this.name = 'ChangeRequestExpiredError';
   }
 }
 

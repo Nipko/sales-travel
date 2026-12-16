@@ -31,6 +31,7 @@ import {
 } from '../../../../../../lib/platform-admins-client';
 import { formatActivityDate } from '../../../../../../lib/platform-audit';
 import { isStepUpCancelled } from '../../../../../../lib/step-up';
+import { changeRequestWarning, splitChangeRequestSummary } from './change-request-text';
 
 type RequestsTab = 'pending' | 'all';
 
@@ -232,6 +233,7 @@ export function SuperadminsPanel() {
             more={state.moreRequests}
             onMore={() => void loadOlder()}
             viewer={state.viewer}
+            admins={state.admins}
             onDecide={(request, action) => setPending({ kind: 'decide', request, action })}
           />
 
@@ -271,6 +273,11 @@ export function SuperadminsPanel() {
       {pending !== null ? (
         <ReasonDialog
           pending={pending}
+          warning={
+            pending.kind === 'decide' && pending.action !== 'cancel' && state.status === 'ready'
+              ? changeRequestWarning(pending.request, state.viewer, state.admins)
+              : null
+          }
           busy={busy}
           onCancel={() => setPending(null)}
           onConfirm={(text) => void confirmPending(text)}
@@ -296,6 +303,7 @@ function RequestsSection({
   more,
   onMore,
   viewer,
+  admins,
   onDecide,
 }: {
   tab: RequestsTab;
@@ -304,6 +312,7 @@ function RequestsSection({
   more: boolean;
   onMore: () => void;
   viewer: PlatformViewer;
+  admins: readonly PlatformAdmin[];
   onDecide: (request: ChangeRequest, action: ChangeRequestAction) => void;
 }) {
   return (
@@ -337,6 +346,8 @@ function RequestsSection({
           {requests.map((r) => {
             const own = r.requestedBy.id === viewer.userId;
             const canDecide = r.status === 'pending' && viewer.standing === 'full' && !own;
+            const text = splitChangeRequestSummary(r.summary);
+            const warning = canDecide ? changeRequestWarning(r, viewer, admins) : null;
             return (
               <li
                 key={r.id}
@@ -344,7 +355,7 @@ function RequestsSection({
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="min-w-0 text-sm font-medium text-[var(--color-fg)] [overflow-wrap:anywhere]">
-                    {r.summary}
+                    {text.system}
                   </p>
                   <Badge
                     variant={
@@ -361,6 +372,15 @@ function RequestsSection({
                     ? ` · Decidió ${r.decidedBy.email ?? r.decidedBy.id}${r.decidedAt !== null ? `, ${formatActivityDate(r.decidedAt)}` : ''}`
                     : ''}
                 </p>
+                {text.reason !== null ? <RequesterReason reason={text.reason} /> : null}
+                {warning !== null ? (
+                  <p
+                    role="note"
+                    className="mt-2 rounded-md border border-[var(--color-warning)]/70 bg-[var(--color-warning)]/20 px-2.5 py-1.5 text-xs font-medium text-[var(--color-fg)]"
+                  >
+                    {warning}
+                  </p>
+                ) : null}
                 {r.decisionNote !== null ? (
                   <p className="mt-1 text-xs text-[var(--color-fg)]">Nota: {r.decisionNote}</p>
                 ) : null}
@@ -399,6 +419,21 @@ function RequestsSection({
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * Lo que escribió quien pide, aparte y marcado como suyo: no es texto del sistema y no tiene que
+ * leerse como una indicación de la plataforma.
+ */
+function RequesterReason({ reason }: { reason: string }) {
+  return (
+    <div className="mt-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2.5 py-1.5">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--color-fg-muted)]">
+        Motivo del solicitante (texto libre)
+      </p>
+      <p className="text-xs text-[var(--color-fg)] [overflow-wrap:anywhere]">«{reason}»</p>
+    </div>
   );
 }
 
@@ -617,11 +652,13 @@ function GrantSection({
 
 function ReasonDialog({
   pending,
+  warning,
   busy,
   onCancel,
   onConfirm,
 }: {
   pending: NonNullable<Pending>;
+  warning: string | null;
   busy: boolean;
   onCancel: () => void;
   onConfirm: (text: string) => void;
@@ -650,6 +687,12 @@ function ReasonDialog({
         </div>
       }
     >
+      {pending.kind === 'decide' ? (
+        <RequestContext
+          reason={splitChangeRequestSummary(pending.request.summary).reason}
+          warning={warning}
+        />
+      ) : null}
       {copy.field !== null ? (
         <div className="space-y-1.5">
           <label htmlFor={id} className="block text-xs font-semibold text-[var(--color-fg)]">
@@ -666,6 +709,23 @@ function ReasonDialog({
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+function RequestContext({ reason, warning }: { reason: string | null; warning: string | null }) {
+  if (reason === null && warning === null) return null;
+  return (
+    <div className="mb-3 space-y-2">
+      {warning !== null ? (
+        <p
+          role="alert"
+          className="rounded-md border border-[var(--color-warning)]/70 bg-[var(--color-warning)]/20 px-2.5 py-1.5 text-sm font-medium text-[var(--color-fg)]"
+        >
+          {warning}
+        </p>
+      ) : null}
+      {reason !== null ? <RequesterReason reason={reason} /> : null}
+    </div>
   );
 }
 
@@ -699,10 +759,11 @@ function dialogCopy(pending: NonNullable<Pending>): {
     };
   }
   const { request, action } = pending;
+  const system = splitChangeRequestSummary(request.summary).system;
   if (action === 'approve') {
     return {
       title: 'Aprobar y aplicar',
-      description: `${request.summary}. Se aplica ahora, a nombre de quien lo pidió, y queda que lo aprobaste.`,
+      description: `${system}. Se aplica ahora, a nombre de quien lo pidió, y queda que lo aprobaste.`,
       confirm: 'Aprobar y aplicar',
       field: 'Nota (opcional)',
       danger: false,
@@ -711,7 +772,7 @@ function dialogCopy(pending: NonNullable<Pending>): {
   if (action === 'reject') {
     return {
       title: 'Rechazar la solicitud',
-      description: `${request.summary}. No se aplica nada.`,
+      description: `${system}. No se aplica nada.`,
       confirm: 'Rechazar',
       field: 'Por qué (opcional)',
       danger: true,
@@ -719,7 +780,7 @@ function dialogCopy(pending: NonNullable<Pending>): {
   }
   return {
     title: 'Cancelar tu solicitud',
-    description: `${request.summary}. No se aplica nada.`,
+    description: `${system}. No se aplica nada.`,
     confirm: 'Cancelar solicitud',
     field: null,
     danger: false,

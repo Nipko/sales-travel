@@ -14,6 +14,7 @@ import type { DatabaseService } from '../database/database.service.js';
 import type { MembershipStatus, Role, UserStatus } from '../database/database.types.js';
 import type { SecurityNoticeService } from '../mail/security-notice.service.js';
 import type { NetworkService } from '../network/network.service.js';
+import { PlatformRoleManagedElsewhereError } from '../platform-admins/platform-admins.errors.js';
 import { requestContextStorage, type RequestContext } from '../request-context/request-context.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { AdminController } from './admin.controller.js';
@@ -57,6 +58,7 @@ function banco({
   const network = {
     isSuperadmin: vi.fn(() => Promise.resolve(superadmin)),
     roleOver: vi.fn(() => Promise.resolve(roleOver)),
+    assertNodeRoleAllowed: vi.fn(() => Promise.resolve()),
   };
   const tenants = {
     create: vi.fn(() => Promise.resolve({ tenant: { id: NODO } })),
@@ -349,7 +351,10 @@ function bancoMembresia(
   };
   const controller = new AdminController(
     db as unknown as DatabaseService,
-    { roleOver: vi.fn(() => Promise.resolve(roleOver)) } as unknown as NetworkService,
+    {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    } as unknown as NetworkService,
     audit as unknown as AuditService,
     sessions as unknown as SessionService,
     {} as TenantsService,
@@ -856,10 +861,14 @@ describe('AdminController: una membership quitada no se reactiva ni cambia de ro
 describe('InvitationsController: el rango se mide sobre el nodo destino (G-06)', () => {
   function invitaciones(roleOver: Role | undefined) {
     const service = { invite: vi.fn(() => Promise.resolve({ id: 'inv', expiresAt: new Date() })) };
-    const network = { roleOver: vi.fn(() => Promise.resolve(roleOver)) };
+    const network = {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    };
     const controller = new InvitationsController(
       service as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
     return { controller, service, network };
   }
@@ -906,10 +915,14 @@ describe('InvitationsController.revoke: el rango se mide sobre el nodo de la inv
 
   function revocar(roleOver: Role | undefined) {
     const service = { revoke: vi.fn(() => Promise.resolve({ ok: true as const })) };
-    const network = { roleOver: vi.fn(() => Promise.resolve(roleOver)) };
+    const network = {
+      roleOver: vi.fn(() => Promise.resolve(roleOver)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
+    };
     const controller = new InvitationsController(
       service as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
     return { controller, service, network };
   }
@@ -992,10 +1005,12 @@ describe('los rechazos llegan a Equipo tal cual: en tú y en castellano', () => 
     const network = {
       roleOver: vi.fn(() => Promise.resolve('admin' as Role)),
       isSuperadmin: vi.fn(() => Promise.resolve(false)),
+      assertNodeRoleAllowed: () => Promise.resolve(),
     };
     const controller = new InvitationsController(
       { invite: vi.fn() } as unknown as InvitationsService,
       network as unknown as NetworkService,
+      supervisionStub(),
     );
 
     await expect(
@@ -1036,7 +1051,18 @@ function bancoCuenta({
       return Promise.resolve({ numUpdatedRows: filas });
     }),
   };
-  const trx = { updateTable: vi.fn(() => update), selectFrom: vi.fn(() => select) };
+  const enlaces = {
+    set: vi.fn(() => enlaces),
+    where: vi.fn(() => enlaces),
+    execute: vi.fn(() => {
+      orden.push('enlaces');
+      return Promise.resolve([]);
+    }),
+  };
+  const trx = {
+    updateTable: vi.fn((table: string) => (table === 'password_reset_tokens' ? enlaces : update)),
+    selectFrom: vi.fn(() => select),
+  };
   const db = {
     withRequestContext: vi.fn(async (_ctx: unknown, fn: (t: unknown) => Promise<unknown>) => {
       const result = await fn(trx);
@@ -1095,6 +1121,7 @@ function bancoCuenta({
     controller,
     orden,
     update,
+    enlaces,
     select,
     sessions,
     invitations,
@@ -1171,8 +1198,8 @@ describe('Plataforma → Usuarios: directorio y cuenta en toda la plataforma, s�
     expect(nadie.invitations.orphanedInvitations).not.toHaveBeenCalled();
   });
 
-  it('suspender: guarda, estado anterior, cambio, sesiones, invitaciones, evento y, tras el commit, el aviso', async () => {
-    const { controller, orden, platformUsers, notices, select } = bancoCuenta();
+  it('suspender: guarda, estado anterior, cambio, sesiones, enlaces, invitaciones, evento y, tras el commit, el aviso', async () => {
+    const { controller, orden, platformUsers, notices, select, enlaces } = bancoCuenta();
 
     await expect(
       controller.setUserStatus(ACTOR, { userId: OTRO, status: 'suspended' }),
@@ -1190,11 +1217,16 @@ describe('Plataforma → Usuarios: directorio y cuenta en toda la plataforma, s�
       'previo',
       'update',
       'sesiones',
+      'enlaces',
       'invitaciones',
       'evento',
       'commit',
       'aviso',
     ]);
+    // Un enlace para restablecer emitido antes no le sirve a nadie al reactivarla.
+    expect(enlaces.set).toHaveBeenCalledWith({ used_at: expect.any(Date) as unknown });
+    expect(enlaces.where).toHaveBeenCalledWith('user_id', '=', OTRO);
+    expect(enlaces.where).toHaveBeenCalledWith('used_at', 'is', null);
     // Sin nodo de por medio: sale por el correo de su nodo y no nombra ninguno.
     expect(notices.notify).toHaveBeenCalledTimes(1);
     expect(notices.notify).toHaveBeenCalledWith('account_suspended', {
@@ -1311,7 +1343,10 @@ describe('SeatsController y MemberSupportController: sin sesión no llegan al se
       sendPasswordReset: vi.fn(),
       unlock: vi.fn(),
     };
-    const seatsCtl = new SeatsController(seats as unknown as SeatsService);
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
     const supportCtl = new MemberSupportController(support as unknown as MemberSupportService);
 
     await expect(seatsCtl.view(undefined, NODO)).rejects.toBeInstanceOf(UnauthorizedException);
@@ -1337,15 +1372,40 @@ describe('SeatsController y MemberSupportController: sin sesión no llegan al se
 
   it('con sesión, el actor y los ids de la ruta llegan tal cual', async () => {
     const seats = {
-      view: vi.fn(() => Promise.resolve({})),
+      view: vi.fn(() => Promise.resolve({ sessions: [] })),
       release: vi.fn(() => Promise.resolve({ ok: true })),
     };
-    const seatsCtl = new SeatsController(seats as unknown as SeatsService);
+    const support = { assertNotPlatformAdmin: vi.fn(() => Promise.resolve()) };
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
 
     await seatsCtl.view(ACTOR, NODO);
     await seatsCtl.release(ACTOR, NODO, OTRO);
     expect(seats.view).toHaveBeenCalledWith(ACTOR, NODO);
     expect(seats.release).toHaveBeenCalledWith(ACTOR, NODO, OTRO);
+  });
+
+  it('liberar el puesto de un superadmin: 403 sin llegar a release', async () => {
+    const SUPER = '77777777-7777-4777-8777-777777777777';
+    const seats = {
+      view: vi.fn(() => Promise.resolve({ sessions: [{ sessionId: OTRO, userId: SUPER }] })),
+      release: vi.fn(() => Promise.resolve({ ok: true })),
+    };
+    const support = {
+      assertNotPlatformAdmin: vi.fn(() => Promise.reject(new PlatformRoleManagedElsewhereError())),
+    };
+    const seatsCtl = new SeatsController(
+      seats as unknown as SeatsService,
+      support as unknown as MemberSupportService,
+    );
+
+    await expect(seatsCtl.release(ACTOR, NODO, OTRO)).rejects.toBeInstanceOf(
+      PlatformRoleManagedElsewhereError,
+    );
+    expect(support.assertNotPlatformAdmin).toHaveBeenCalledWith(SUPER);
+    expect(seats.release).not.toHaveBeenCalled();
   });
 
   it('enviar el enlace y desbloquear: el actor y los ids llegan tal cual, la respuesta también', async () => {

@@ -83,7 +83,7 @@ test.describe('hoteles falsos en el navegador', { tag: '@desktop' }, () => {
       timeout: 60_000,
     });
     // 325.000 × 2 noches = 650.000 al revalidar; +5 % en la revalidación del Book.
-    await expect(page.getByText('682.500,00 COP')).toBeVisible();
+    await expect(page.getByText(/\$\s682\.500(?!\d)/)).toBeVisible();
   });
 
   test('HOT-08 números y huéspedes repetidos (después de transliterar) vuelven a su campo', async ({

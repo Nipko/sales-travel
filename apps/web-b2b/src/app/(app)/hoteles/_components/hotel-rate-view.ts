@@ -133,13 +133,16 @@ export function atHotelCharges(
   pack: Pick<HotelRoompack, 'price' | 'atPropertyCharges'>,
 ): AtHotelCharge[] {
   const charges: AtHotelCharge[] = [];
-  if (pack.price.chargeAtDestination) {
+  const itemized = pack.atPropertyCharges ?? [];
+  // El total en destino es la suma de los cargos desglosados: con desglose, mostrarlo también
+  // listaba el mismo cobro dos veces.
+  if (pack.price.chargeAtDestination && itemized.length === 0) {
     charges.push({
       amount: formatFee({ amount: pack.price.chargeAtDestination }),
       description: 'Cargo en destino',
     });
   }
-  for (const fee of pack.atPropertyCharges ?? []) {
+  for (const fee of itemized) {
     charges.push({
       amount: formatFee(fee),
       description: fee.description,

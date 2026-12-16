@@ -89,7 +89,7 @@ import {
   type ReservationAction,
 } from '../reservation-detail-view';
 import { useIssueTracker, type IssueSettlement } from '../use-issue-tracker';
-import { walletReleaseNote } from '../wallet-hold-view';
+import { cancelConfirmMessage, walletReleaseNote } from '../wallet-hold-view';
 import { AddServicesSheet } from '../_components/add-services-sheet';
 import { ConfirmDialog } from '../_components/confirm-dialog';
 import { EditTravelersSheet } from '../_components/edit-travelers-sheet';
@@ -125,7 +125,7 @@ interface QuotationBilling {
   readonly customerPhone?: string | null;
 }
 
-type Notice = { readonly tone: 'ok' | 'error'; readonly text: string } | null;
+type Notice = { readonly tone: 'ok' | 'warning' | 'error'; readonly text: string } | null;
 
 const TONE_PILL: Readonly<Record<HeroTone, string>> = {
   success: 'bg-[var(--color-success)]/12 ring-[var(--color-success)]/30',
@@ -743,7 +743,9 @@ export default function ReservationDetailPage() {
                 'flex items-start gap-2 border-t px-5 py-3 text-sm text-[var(--color-fg)] sm:px-6',
                 notice.tone === 'ok'
                   ? 'border-[var(--color-success)]/30 bg-[var(--color-success)]/10'
-                  : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/8',
+                  : notice.tone === 'warning'
+                    ? 'border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10'
+                    : 'border-[var(--color-danger)]/30 bg-[var(--color-danger)]/8',
               )}
             >
               {notice.tone === 'ok' ? (
@@ -971,11 +973,15 @@ export default function ReservationDetailPage() {
           key={current.id}
           order={current}
           onClose={() => setPaying(false)}
-          onPaid={(status) => {
+          onPaid={(result) => {
             setPaying(false);
-            setLoad({ kind: 'ready', order: { ...current, status: status ?? 'confirmed' } });
-            say({ tone: 'ok', text: 'Pago procesado exitosamente' });
-            toast.success('Pago procesado');
+            if (result.paid && result.status) {
+              setLoad({ kind: 'ready', order: { ...current, status: result.status } });
+              toast.success('Pago procesado');
+            } else {
+              toast.message('Pago en proceso');
+            }
+            say({ tone: result.tone, text: result.message });
             void reload();
             void ops.reload();
           }}
@@ -1022,9 +1028,7 @@ export default function ReservationDetailPage() {
       {confirmCancel ? (
         <ConfirmDialog
           title={`Cancelar reserva #${current.orderNumber}`}
-          message={`¿Seguro que quieres cancelar esta reserva${
-            current.pnr ? ` (PNR ${current.pnr})` : ''
-          }? Esta acción no se puede deshacer.`}
+          message={cancelConfirmMessage(current)}
           note={walletReleaseNote(current)}
           confirmLabel="Sí, cancelar reserva"
           danger

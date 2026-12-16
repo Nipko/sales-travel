@@ -24,7 +24,7 @@ test.describe('cambio de contraseña pedido', { tag: '@desktop' }, () => {
     await expect(page.getByText(/Tienes que elegir una contraseña nueva/)).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
 
-    const correo = await ultimoCorreo(EMAIL, { desde });
+    const correo = await ultimoCorreo(EMAIL, { desde, con: /\/restablecer\?token=/ });
     const enlace = correo?.enlaces.find((e) => /\/restablecer\?token=/.test(e));
     expect(enlace, 'el correo trae el enlace').toBeDefined();
     const { pathname, search } = new URL(enlace!);

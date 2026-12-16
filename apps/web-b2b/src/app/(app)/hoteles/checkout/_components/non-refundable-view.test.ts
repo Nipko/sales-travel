@@ -148,7 +148,7 @@ describe('los textos: el 100 % con su monto, sin rodeos', () => {
   it('el aviso dice cuánto, que no se recupera, de dónde sale y quién responde', () => {
     const view = nonRefundableNoticeView(nr);
     expect(view.title).toBe('Tarifa no reembolsable');
-    expect(view.amount).toMatch(/^321,34\s(US\$|USD)$/);
+    expect(view.amount).toMatch(/^(US\$|USD)\s321,34$/);
     expect(view.lead).toBe(
       'Si se cancela, se modifica o el pasajero no se presenta, se cobra el 100 %:',
     );
@@ -177,7 +177,7 @@ describe('los textos: el 100 % con su monto, sin rodeos', () => {
 
   it('la casilla lleva el monto exacto', () => {
     expect(nonRefundableAckLabel(nr)).toMatch(
-      /^Entiendo que esta tarifa no es reembolsable: si se cancela, modifica o el pasajero no se presenta, se cobra el 100 % \(321,34\s(US\$|USD)\)\.$/,
+      /^Entiendo que esta tarifa no es reembolsable: si se cancela, modifica o el pasajero no se presenta, se cobra el 100 % \((US\$|USD)\s321,34\)\.$/,
     );
   });
 
@@ -241,7 +241,7 @@ describe('paso 2 con un precio nuevo aceptado: el 100 % y la confirmación sigue
     expect(delPrebook?.penalty).toEqual({ amountMinor: 32_134, currency: 'USD' });
     const conNuevo = nonRefundableForTotal(delPrebook, nuevo);
     expect(conNuevo).toEqual({ reason: 'declared', penalty: nuevo });
-    expect(nonRefundableAckLabel(conNuevo!)).toMatch(/se cobra el 100 % \(350,00\s(US\$|USD)\)/);
+    expect(nonRefundableAckLabel(conNuevo!)).toMatch(/se cobra el 100 % \((US\$|USD)\s350,00\)/);
     expect(nonRefundableForTotal(undefined, nuevo)).toBeUndefined();
   });
 

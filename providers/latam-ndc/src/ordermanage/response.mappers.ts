@@ -6,7 +6,7 @@ import type {
   TicketDocumentStatus,
   TicketingDeadline,
 } from '@sales-travel/domain';
-import { LatamApiError, LatamBusinessError } from '../errors';
+import { LatamApiError, LatamBusinessError, LatamCancelOutcomeUnknownError } from '../errors';
 import { arr, latamErrors, latamWarnings, money, pick, text, type LatamMessage } from '../xml';
 
 export const ORDER_RETRIEVE_PATH = '/ndc/v192/order/retrieve';
@@ -178,20 +178,26 @@ function paymentTimeLimit(order: Record<string, unknown>): TicketingDeadline | u
  * `Response/OrderCancelProcessing` + `OrderRefID` y el reembolso `Response/OrderRefID` +
  * `TicketDocInfo` (`[portal:/ndc/order-void]`, `[portal:/ndc/order-cancel]`). Exigir `Order`
  * hacía que toda cancelación exitosa se reportara como fallida.
+ *
+ * `success: false` sólo cuando LATAM dijo que no (`<Error>` en un 2xx/4xx). Un 5xx con `<Error>`, un
+ * cuerpo sin raíz o una respuesta sin `OrderRefID` LANZAN {@link LatamCancelOutcomeUnknownError}:
+ * LATAM pudo haber cancelado, y devolver «rechazada» hacía que la API regresara la orden a
+ * `confirmed` y le dijera al vendedor que la cancelación no se hizo.
  */
-export function mapOrderCancelResponse(raw: unknown): OrderCancelResult {
+export function mapOrderCancelResponse(
+  raw: unknown,
+  httpStatus: number,
+  path: string,
+): OrderCancelResult {
   const root = pick(raw, 'IATA_OrderCancelRS', 'OrderCancelRS', 'IATA_OrderViewRS', 'OrderViewRS');
   if (!root) {
-    return {
-      success: false,
-      warnings: ['No root element in OrderCancel response.'],
-      error: 'Respuesta inválida de LATAM',
-    };
+    throw new LatamCancelOutcomeUnknownError(httpStatus, 'respuesta sin raíz OrderCancelRS', path);
   }
 
   const errors = latamErrors(root);
   if (errors.length > 0) {
     const msg = errors.map((e) => `LATAM error ${e.code}: ${e.desc}`).join(' | ');
+    if (httpStatus >= 500) throw new LatamCancelOutcomeUnknownError(httpStatus, msg, path);
     return { success: false, warnings: [msg], error: msg };
   }
 
@@ -201,11 +207,7 @@ export function mapOrderCancelResponse(raw: unknown): OrderCancelResult {
     text(pick(pick(response, 'Order'), 'OrderID')) ??
     (pick(response, 'OrderCancelProcessing') ? 'processed' : undefined);
   if (!confirmed) {
-    return {
-      success: false,
-      warnings: ['OrderCancelRS sin OrderRefID.'],
-      error: 'Respuesta vacía de LATAM',
-    };
+    throw new LatamCancelOutcomeUnknownError(httpStatus, 'OrderCancelRS sin OrderRefID', path);
   }
 
   const refunds = arr(pick(response, 'TicketDocInfo'))

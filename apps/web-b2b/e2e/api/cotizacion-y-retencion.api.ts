@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from '@playwright/test';
 import { hayBuzon, ultimoCorreo } from '../support/correo';
-import { como, nodo, type Api } from './support/cliente';
+import { como, nodo, sql, type Api } from './support/cliente';
 
 /**
  * Tanda 30 (docs/qa/01 §5 COT, CAR y CHK), por HTTP con el proveedor falso:
@@ -9,10 +9,11 @@ import { como, nodo, type Api } from './support/cliente';
  * - COT-04: enviar la cotización sin email del cliente → 400; con email → llega a Mailpit con «[PRUEBA]».
  * - CAR-12 (mitad H): sólo quien financia el nodo bloquea las tarifas no reembolsables; el motivo pide 3
  *   caracteres; queda heredado y se vuelve a permitir.
- * - CAR-08 / CHK-17 (mitad H): POST /portfolios/hold-booking sobre una reserva del falso sólo retiene su
- *   total (otro monto → 400) y rechaza una cartera suspendida (PORTFOLIO_INACTIVE) sin retener nada.
- *   El falso nunca retiene al reservar (sólo Sabre liquida contra la cartera) y sus ofertas son en COP,
- *   así que «sin saldo» y «moneda sin cartera» por el checkout quedan para Sabre CERT.
+ * - CAR-08 / CHK-17 (mitad H): POST /portfolios/hold-booking sobre una reserva del falso sólo acepta su
+ *   total (otro monto → 400) y, como es de la cuenta de pruebas, no retiene nada (409, lote 10): la
+ *   vía de la reserva confirmada no debita lo que la saga eximió. El falso nunca retiene al reservar
+ *   (sólo Sabre liquida contra la cartera), así que «sin saldo», «cartera suspendida» y «moneda sin
+ *   cartera» quedan para Sabre CERT y para los tests de `apps/api/src/portfolios`.
  */
 
 test.skip(process.env['E2E_REAL'] === '1', 'el proveedor falso sólo vive en el stack E2E');
@@ -122,7 +123,7 @@ test('CAR-12 bloquear las no reembolsables: sólo el financiador, con motivo, y 
   }
 });
 
-test('CAR-08 / CHK-17 la retención sólo toma el total de la reserva y rechaza una cartera suspendida', async () => {
+test('CAR-08 / CHK-17 la retención sólo toma el total de la reserva y no retiene una reserva de pruebas', async () => {
   const offer = await ofertaFija();
   const orden = await vendedor.pedir<{ order: { id: string } }>('POST', '/orders', {
     headers: { 'idempotency-key': randomUUID() },
@@ -155,32 +156,13 @@ test('CAR-08 / CHK-17 la retención sólo toma el total de la reserva y rechaza 
     'El total de la reserva cambió. Actualiza la reserva antes de retener saldo.',
   );
 
-  const cons = await como('consolidador');
-  const nodoA = await nodo('e2e-agencia-a');
-  // En una base recién sembrada (CI) la agencia A todavía no tiene cartera COP: se habilita acá.
-  const habilitar = await cons.post(`/tenants/${nodoA}/portfolios`, {
-    currency: 'COP',
-    creditLimitMinor: 0,
-    reason: 'QA30 retención',
-  });
-  expect(
-    habilitar.status < 300 || habilitar.text.includes('PORTFOLIO_ALREADY_ENABLED'),
-    habilitar.text,
-  ).toBe(true);
-  const carteras = await cons.get<{ portfolios?: { id: string; currency: string }[] }>(
-    `/tenants/${nodoA}/portfolios`,
+  // Lote 10: una reserva de la cuenta de pruebas no retiene saldo de cartera por ninguna vía.
+  const prueba = await retener({});
+  expect(prueba.status, prueba.text).toBe(409);
+  expect(prueba.body.message).toContain('cuenta de pruebas del proveedor');
+  const [asientos] = await sql<{ n: string }>(
+    'SELECT count(*)::text AS n FROM portfolio_transactions WHERE lower(reference_id) = lower($1)',
+    [orderId],
   );
-  const cop = carteras.body.portfolios?.find((p) => p.currency === 'COP');
-  expect(cop, 'agencia A tiene cartera COP').toBeDefined();
-  const estado = (status: string) =>
-    cons.patch(`/tenants/${nodoA}/portfolios/${cop!.id}`, { status, reason: `QA30 ${status}` });
-  expect((await estado('suspended')).status).toBeLessThan(300);
-  try {
-    const suspendida = await retener({});
-    expect(suspendida.status, suspendida.text).toBe(409);
-    expect(suspendida.body.reason).toBe('PORTFOLIO_INACTIVE');
-    expect(suspendida.body.message).toContain('está suspendida');
-  } finally {
-    expect((await estado('active')).status).toBeLessThan(300);
-  }
+  expect(asientos?.n, 'no se retuvo nada').toBe('0');
 });

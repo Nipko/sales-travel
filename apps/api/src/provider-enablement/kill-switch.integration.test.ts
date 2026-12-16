@@ -13,6 +13,7 @@ import { platformRootId } from '../__fixtures__/platform-root.js';
 import {
   KILL_SWITCH_CLEARED_EVENT,
   KILL_SWITCH_SET_EVENT,
+  KillSwitchChangedError,
   KillSwitchStore,
 } from './kill-switch.store.js';
 import type { ProviderEnablementService } from './provider-enablement.service.js';
@@ -345,6 +346,31 @@ d('provider_kill_switches (0077) contra Postgres', () => {
         [KILL_SWITCH_SET_EVENT, 'Responde mal'],
         [KILL_SWITCH_CLEARED_EVENT, 'Ya responde bien'],
       ]);
+    });
+
+    it('levantar con el apagado que había al pedirlo: si lo reemplazaron, 409 y sigue puesto', async () => {
+      const store = new KillSwitchStore(database, new AuditService(database));
+      const primero = await store.set(superadmin, A, {
+        level: 'sales',
+        reason: 'Primer incidente',
+        expiresInMinutes: null,
+      });
+      await pool.query(
+        `UPDATE provider_kill_switches SET set_at = now() + interval '1 second' WHERE provider_code = $1`,
+        [A],
+      );
+
+      await expect(
+        store.clear(superadmin, A, null, primero.setAt.toISOString()),
+      ).rejects.toBeInstanceOf(KillSwitchChangedError);
+      await store.refresh();
+      expect(store.panelLevel(A)).toBe('sales');
+
+      const vigente = store.active(A)!;
+      await expect(
+        store.clear(superadmin, A, null, vigente.setAt.toISOString()),
+      ).resolves.toMatchObject({ reason: 'Primer incidente' });
+      expect(store.panelLevel(A)).toBeUndefined();
     });
 
     it('un apagado vencido no se lee, no se levanta y el próximo lo reemplaza sin antes', async () => {

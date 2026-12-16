@@ -13,13 +13,18 @@ describe('timeoutFor', () => {
     expect(LATAM_ORDER_CREATE_TIMEOUT_MS).toBeLessThan(100_000);
   });
 
-  it('el resto conserva los 30 s, incluida la cancelación y el cambio de orden', () => {
+  it('el pago espera lo mismo que la creación: también es una escritura que no se puede cortar', () => {
+    expect(timeoutFor('/ndc/v192/order/change/payment')).toBe(LATAM_ORDER_CREATE_TIMEOUT_MS);
+  });
+
+  it('el resto conserva los 30 s, incluida la cancelación y el enlace de pago', () => {
     for (const path of [
       '/ndc/v192/airshopping',
       '/ndc/v192/offerPrice',
       '/ndc/v192/order/retrieve',
       '/ndc/v192/order/cancel/bnpl',
-      '/ndc/v192/order/change/payment',
+      '/ndc/v192/order/change/send/payment/link',
+      '/ndc/v192/order/change/payment/extra',
       '/ndc/v192/order/create/extra',
     ]) {
       expect(timeoutFor(path)).toBe(LATAM_DEFAULT_TIMEOUT_MS);

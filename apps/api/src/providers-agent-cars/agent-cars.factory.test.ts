@@ -121,4 +121,66 @@ describe('AgentCarsProviderFactory', () => {
     const factory = factoryWith(() => Promise.reject(new Error('db down')));
     await expect(factory.forTenant('t1')).rejects.toThrow('db down');
   });
+
+  describe('cuenta sin token propio (no le presta el de la plataforma a cualquier host)', () => {
+    const sinToken = (config: Record<string, unknown>) =>
+      resolved({ credentials: {}, config: { sourceCountry: 'CO', ...config } });
+
+    it('con la dirección oficial de AgentCars usa el token del entorno', async () => {
+      process.env['AGENT_CARS_ACCESS_TOKEN'] = 'env-token';
+      for (const baseUrl of [
+        'https://api.agentcars.com/v2/sites',
+        'https://api.dev.agentcars.com',
+        undefined,
+      ]) {
+        const factory = factoryWith(() =>
+          Promise.resolve(sinToken(baseUrl === undefined ? {} : { baseUrl })),
+        );
+        expect(configOf(await factory.forTenant('t1')).accessToken).toBe('env-token');
+      }
+    });
+
+    it('con la dirección del entorno también', async () => {
+      process.env['AGENT_CARS_ACCESS_TOKEN'] = 'env-token';
+      process.env['AGENT_CARS_BASE_URL'] = 'https://proxy.planetour.test/v2/sites';
+      const factory = factoryWith(() =>
+        Promise.resolve(sinToken({ baseUrl: 'https://proxy.planetour.test/v2/sites' })),
+      );
+      expect(configOf(await factory.forTenant('t1')).accessToken).toBe('env-token');
+    });
+
+    it('con otro host (o otro suggest) se niega con un mensaje claro', async () => {
+      process.env['AGENT_CARS_ACCESS_TOKEN'] = 'env-token';
+      for (const config of [
+        { baseUrl: 'https://attacker.example/v2/sites' },
+        { baseUrl: 'http://api.agentcars.com/v2/sites' },
+        { suggestUrl: 'https://attacker.example/suggest' },
+      ]) {
+        const factory = factoryWith(() => Promise.resolve(sinToken(config)));
+        await expect(factory.forTenant('t1')).rejects.toThrow(/no tiene Access Token/);
+      }
+    });
+
+    it('con token propio cualquier host vale', async () => {
+      const factory = factoryWith(() =>
+        Promise.resolve(resolved({ config: { baseUrl: 'https://proxy.agencia.test/v2/sites' } })),
+      );
+      expect(configOf(await factory.forTenant('t1')).accessToken).toBe('byoc-token');
+    });
+  });
+
+  describe('ownsAccount', () => {
+    it('sólo es suya si es del propio tenant y tiene token propio', async () => {
+      const own = factoryWith(() => Promise.resolve(resolved({ ownerTenantId: 't1' })));
+      expect(await own.ownsAccount('t1')).toBe(true);
+      const borrowed = factoryWith(() =>
+        Promise.resolve(resolved({ ownerTenantId: 't1', credentials: {} })),
+      );
+      expect(await borrowed.ownsAccount('t1')).toBe(false);
+      const inherited = factoryWith(() => Promise.resolve(resolved({ ownerTenantId: 'cons' })));
+      expect(await inherited.ownsAccount('t1')).toBe(false);
+      const none = factoryWith(() => Promise.reject(new NotFoundException('none')));
+      expect(await none.ownsAccount('t1')).toBe(false);
+    });
+  });
 });

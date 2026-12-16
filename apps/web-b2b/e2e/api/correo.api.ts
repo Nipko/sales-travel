@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { correosPara, hayBuzon, ultimoCorreo } from '../support/correo';
+import { correosPara, hayBuzon, idDelUltimo, ultimoCorreo } from '../support/correo';
 import { anonimoDesde, sql, type Api } from './support/cliente';
 import { API_PASSWORD } from './support/personas';
 
@@ -41,7 +41,7 @@ test('ACC-22 olvidé mi contraseña: misma respuesta exista o no, enlace sólo a
   expect(noExiste.status).toBe(existe.status);
   expect(noExiste.body).toEqual(existe.body);
 
-  const correo = await ultimoCorreo(EMAIL, { desde });
+  const correo = await ultimoCorreo(EMAIL, { desde, con: /\/restablecer\?token=/ });
   expect(correo, 'el que existe recibe el correo').toBeDefined();
   expect(correo!.enlaces.some((e) => /\/restablecer\?token=/.test(e))).toBe(true);
   expect(await correosPara(nadie, desde)).toBe(0);
@@ -62,9 +62,15 @@ test('ACC-05 restablecer con el enlace del correo desbloquea la cuenta', async (
   const bloqueada = await api.post('/auth/login', { email: EMAIL, password: API_PASSWORD });
   expect(bloqueada.status, 'bloqueada no entra').toBe(401);
 
+  // Sólo vale el último enlace (CAMP-174): hay que leer el de ESTE pedido, no el de ACC-22.
+  const previo = await idDelUltimo(EMAIL);
   const desde = new Date(Date.now() - 1_000);
   expect((await olvide(api, EMAIL)).status).toBe(200);
-  const correo = await ultimoCorreo(EMAIL, { desde });
+  const correo = await ultimoCorreo(EMAIL, {
+    desde,
+    con: /\/restablecer\?token=/,
+    despuesDe: previo,
+  });
   const enlace = correo?.enlaces.find((e) => /\/restablecer\?token=/.test(e));
   expect(enlace, 'enlace en el correo').toBeDefined();
   const token = new URL(enlace!).searchParams.get('token');

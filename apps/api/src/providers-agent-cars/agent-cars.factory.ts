@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
 import {
   AgentCarsAdapter,
   AGENT_CARS_BASE_URLS,
   AGENT_CARS_SUGGEST_URL,
+  normalizeAgentCarsBaseUrl,
   type AgentCarsConfig,
 } from '@sales-travel/agent-cars';
 import { ProviderCredentialsService } from '../provider-credentials/provider-credentials.service.js';
@@ -56,12 +57,16 @@ export class AgentCarsProviderFactory {
   /**
    * ¿La cuenta de AgentCars con la que opera el tenant es suya? Una heredada del consolidador (o la
    * del entorno, que es de la plataforma) la comparten otras agencias: su reporte diario trae
-   * también las reservas de ellas.
+   * también las reservas de ellas. Una cuenta propia sin token opera con el de la plataforma: su
+   * reporte es el de toda la plataforma, así que tampoco cuenta como suya.
    */
   async ownsAccount(tenantId: string): Promise<boolean> {
     try {
       const resolved = await this.creds.resolve(tenantId, PROVIDER_CODE);
-      return resolved.ownerTenantId === tenantId;
+      return (
+        resolved.ownerTenantId === tenantId &&
+        str(resolved.credentials['accessToken']) !== undefined
+      );
     } catch (err) {
       if (err instanceof NotFoundException) return false;
       throw err;
@@ -81,16 +86,25 @@ export class AgentCarsProviderFactory {
     credentials: Record<string, unknown>,
     config: Record<string, unknown>,
   ): AgentCarsConfig {
+    const baseUrl =
+      str(config['baseUrl']) ??
+      process.env['AGENT_CARS_BASE_URL'] ??
+      AGENT_CARS_BASE_URLS.development;
+    const suggestUrl =
+      str(config['suggestUrl']) ?? process.env['AGENT_CARS_SUGGEST_URL'] ?? AGENT_CARS_SUGGEST_URL;
+    const ownToken = str(credentials['accessToken']);
+    // El token va en la query de cada llamada: prestarle el de la plataforma a una cuenta que apunta
+    // a otro host se lo mandaba a ese host. Sólo se presta hacia los hosts de AgentCars o los del
+    // entorno.
+    if (ownToken === undefined && !(trustedBaseUrl(baseUrl) && trustedSuggestUrl(suggestUrl))) {
+      throw new UnprocessableEntityException(
+        'La cuenta de AgentCars apunta a una dirección propia y no tiene Access Token. Carga el token de esa cuenta en Mi Red → Credenciales → AgentCars, o deja la dirección oficial de AgentCars.',
+      );
+    }
     return {
-      accessToken: str(credentials['accessToken']) ?? process.env['AGENT_CARS_ACCESS_TOKEN'] ?? '',
-      baseUrl:
-        str(config['baseUrl']) ??
-        process.env['AGENT_CARS_BASE_URL'] ??
-        AGENT_CARS_BASE_URLS.development,
-      suggestUrl:
-        str(config['suggestUrl']) ??
-        process.env['AGENT_CARS_SUGGEST_URL'] ??
-        AGENT_CARS_SUGGEST_URL,
+      accessToken: ownToken ?? process.env['AGENT_CARS_ACCESS_TOKEN'] ?? '',
+      baseUrl,
+      suggestUrl,
       sourceCountry: str(config['sourceCountry']) ?? process.env['AGENT_CARS_SOURCE'] ?? '',
       ...(str(config['language']) && { language: str(config['language']) }),
     };
@@ -110,4 +124,33 @@ export class AgentCarsProviderFactory {
 
 function str(v: unknown): string | undefined {
   return typeof v === 'string' && v.length > 0 ? v : undefined;
+}
+
+function originOf(raw: string | undefined): string | undefined {
+  if (!raw) return undefined;
+  try {
+    const url = new URL(normalizeAgentCarsBaseUrl(raw));
+    return url.origin.toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Hosts de la API de AgentCars (pruebas y producción) o el del entorno. */
+function trustedBaseUrl(baseUrl: string): boolean {
+  const origin = originOf(baseUrl);
+  if (origin === undefined) return false;
+  const trusted = [...Object.values(AGENT_CARS_BASE_URLS), process.env['AGENT_CARS_BASE_URL']].map(
+    originOf,
+  );
+  return trusted.includes(origin);
+}
+
+/** El suggest oficial (no lleva token, pero una cuenta que lo cambia no es la de la plataforma). */
+function trustedSuggestUrl(suggestUrl: string): boolean {
+  const origin = originOf(suggestUrl);
+  if (origin === undefined) return false;
+  return [AGENT_CARS_SUGGEST_URL, process.env['AGENT_CARS_SUGGEST_URL']]
+    .map(originOf)
+    .includes(origin);
 }

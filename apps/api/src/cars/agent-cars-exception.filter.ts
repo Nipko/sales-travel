@@ -7,7 +7,12 @@ import {
 } from '@nestjs/common';
 import { AgentCarsApiError } from '@sales-travel/agent-cars';
 import type { Response } from 'express';
-import { humanizeAgentCarsError, summarizeAgentCarsBody } from './agent-cars-errors.js';
+import {
+  humanizeAgentCarsError,
+  isUncertainConfirmation,
+  summarizeAgentCarsBody,
+  UNCERTAIN_CONFIRMATION_REASON,
+} from './agent-cars-errors.js';
 
 /**
  * Convierte un error del proveedor AgentCars (HTTP no-2xx / red caída) en un 502 Bad Gateway con un
@@ -28,6 +33,9 @@ export class AgentCarsExceptionFilter implements ExceptionFilter {
       statusCode: HttpStatus.BAD_GATEWAY,
       error: 'Bad Gateway',
       message: humanizeAgentCarsError(err.status, err.body, err.path),
+      ...(isUncertainConfirmation(err.status, err.path)
+        ? { reason: UNCERTAIN_CONFIRMATION_REASON }
+        : {}),
     });
   }
 }

@@ -76,13 +76,14 @@ export class PlatformAdminsController implements OnModuleInit {
     });
     this.supervision.register(PLATFORM_ADMIN_CHANGE_KINDS.supervision, {
       schema: SupervisionInputSchema,
-      summary: (i) =>
-        `Superadmins: pasar a ${i.supervised ? 'supervisado' : 'pleno'} a la cuenta ${i.userId}`,
+      summary: async (i, actor) =>
+        `Superadmins: pasar a ${i.supervised ? 'supervisado' : 'pleno'} a ${await this.supervision.describeUser(actor, i.userId)}`,
       execute: (actor, i) => this.admins.setSupervised(actor, i),
     });
     this.supervision.register(PLATFORM_ADMIN_CHANGE_KINDS.revoke, {
       schema: RevokeInputSchema,
-      summary: (i) => `Superadmins: quitarle el acceso a la cuenta ${i.userId}`,
+      summary: async (i, actor) =>
+        `Superadmins: quitarle el acceso a ${await this.supervision.describeUser(actor, i.userId)}`,
       execute: (actor, i) => this.admins.revoke(actor, i),
     });
   }

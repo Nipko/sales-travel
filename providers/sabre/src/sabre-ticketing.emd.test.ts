@@ -13,7 +13,7 @@ import {
   SabreTicketingNotSentError,
   type SabreTicketingAdapterSettings,
 } from './sabre-ticketing.adapter';
-import { pendingSabreAncillaryEmds } from './ticketing/ancillary-emd';
+import { pendingSabreAncillaryEmds, sabrePlatformMinorOf } from './ticketing/ancillary-emd';
 import { SABRE_FULFILL_PATH } from './ticketing/fulfill.request.builder';
 
 /**
@@ -52,6 +52,7 @@ function ancillary(
     readonly status?: string;
     readonly total?: string;
     readonly emd?: string;
+    readonly currency?: string;
   } = {},
 ): Json {
   return {
@@ -70,7 +71,7 @@ function ancillary(
             subtotal: options.total,
             taxes: '0.00',
             total: options.total,
-            currencyCode: 'USD',
+            currencyCode: options.currency ?? 'USD',
           },
         }),
   };
@@ -102,12 +103,17 @@ function booking(ancillaries?: readonly Json[]): Json {
   };
 }
 
-function wire(getBooking: Json, settings: SabreTicketingAdapterSettings = {}) {
+function wire(
+  getBooking: Json,
+  settings: SabreTicketingAdapterSettings = {},
+  /** Lo que contesta la emisión y las lecturas que vienen después de ella. */
+  after: { readonly fulfill?: Json; readonly readings?: readonly Json[] } = {},
+) {
   const calls: { path: string; raw: string }[] = [];
   const logs: { message: string; meta: unknown }[] = [];
   const queues = new Map<string, Json[]>([
-    [SABRE_GET_BOOKING_PATH, [getBooking]],
-    [SABRE_FULFILL_PATH, [fulfilled()]],
+    [SABRE_GET_BOOKING_PATH, [getBooking, ...(after.readings ?? [])]],
+    [SABRE_FULFILL_PATH, [after.fulfill ?? fulfilled()]],
   ]);
   const fetchImpl: SabreFetch = (url, init) => {
     const path = new URL(url).pathname;
@@ -317,5 +323,110 @@ describe('getBooking: los servicios de cada viajero, sin el viajero', () => {
       ],
     });
     expect(pendingSabreAncillaryEmds(snapshot).itemIds).toEqual(['7']);
+  });
+});
+
+describe('lote 10: los EMD se comparan en la escala de la plataforma y se confirman', () => {
+  /** La emisión con el tiquete y un EMD (`ME`) emitido. */
+  const fulfilledWithEmd = (): Json => {
+    const base = fulfilled();
+    const [ticket] = base['tickets'] as Json[];
+    return {
+      ...base,
+      tickets: [ticket, { ...ticket, number: '0457766554433', ticketStatusCode: 'ME' }],
+    };
+  };
+  /** La reserva emitida: el tiquete del pasajero y el servicio 7 con su EMD. */
+  const issuedWithEmd = (emd: boolean): Json => ({
+    ...booking([
+      ancillary('7', {
+        total: '45.00',
+        ...(emd ? { emd: '0457766554433', status: 'Confirmed with EMD issued' } : {}),
+      }),
+    ]),
+    flightTickets: [{ number: '0016802004060', travelerIndex: 1, ticketStatusCode: 'TE' }],
+  });
+
+  it('peso chileno (sin decimales): lo vendido ×100 coincide con el EMD y se cobra', async () => {
+    const h = wire(
+      booking([ancillary('7', { total: '15000', currency: 'CLP' })]),
+      { issueAncillaryEmds: true },
+      {
+        readings: [
+          {
+            ...booking([
+              ancillary('7', {
+                total: '15000',
+                currency: 'CLP',
+                emd: '0457766554433',
+                status: 'Confirmed with EMD issued',
+              }),
+            ]),
+            flightTickets: [{ number: '0016802004060', travelerIndex: 1, ticketStatusCode: 'TE' }],
+          },
+        ],
+      },
+    );
+    const result = await h.adapter.issueTickets(PNR, CTX, {
+      travelerCount: 1,
+      ancillaryCharge: { amountMinor: 1_500_000, currency: 'CLP' },
+    });
+    expect(h.bodyAt(SABRE_FULFILL_PATH)['fulfillments']).toEqual([
+      { payment: { primaryFormOfPayment: 1 } },
+      { ancillaryIds: ['7'], payment: { primaryFormOfPayment: 1 } },
+    ]);
+    expect(result.outcome).toBe('ISSUED');
+  });
+
+  it('sabrePlatformMinorOf: siempre ×100, y un tercer decimal no se redondea', () => {
+    expect(sabrePlatformMinorOf('15000')).toBe(1_500_000);
+    expect(sabrePlatformMinorOf('45.5')).toBe(4550);
+    expect(sabrePlatformMinorOf('45.500')).toBe(4550);
+    expect(sabrePlatformMinorOf('45.505')).toBeUndefined();
+    expect(sabrePlatformMinorOf('-1')).toBeUndefined();
+  });
+
+  it('el tiquete salió y el EMD no aparece en la respuesta: la lectura con servicios lo confirma', async () => {
+    const h = wire(
+      booking([ancillary('7', { total: '45.00' })]),
+      { issueAncillaryEmds: true },
+      { readings: [issuedWithEmd(true)] },
+    );
+    const result = await h.adapter.issueTickets(PNR, CTX, {
+      travelerCount: 1,
+      ancillaryCharge: { amountMinor: 4500, currency: 'USD' },
+    });
+    expect(result.outcome).toBe('ISSUED');
+    const readings = h.calls.filter((c) => c.path === SABRE_GET_BOOKING_PATH);
+    expect(readings).toHaveLength(2);
+    expect((JSON.parse(readings[1]?.raw ?? '{}') as Json)['returnOnly']).toContain('ANCILLARIES');
+  });
+
+  it('el tiquete salió y el servicio sigue sin EMD en la lectura: NEEDS_HUMAN, nunca ISSUED', async () => {
+    const h = wire(
+      booking([ancillary('7', { total: '45.00' })]),
+      { issueAncillaryEmds: true },
+      { readings: [issuedWithEmd(false)] },
+    );
+    const result = await h.adapter.issueTickets(PNR, CTX, {
+      travelerCount: 1,
+      ancillaryCharge: { amountMinor: 4500, currency: 'USD' },
+    });
+    expect(result.outcome).toBe('NEEDS_HUMAN');
+    expect(result.warnings).toContain('documents-missing');
+  });
+
+  it('con el EMD en la respuesta, la lectura igual confirma que el servicio quedó cobrado', async () => {
+    const h = wire(
+      booking([ancillary('7', { total: '45.00' })]),
+      { issueAncillaryEmds: true },
+      { fulfill: fulfilledWithEmd(), readings: [issuedWithEmd(true)] },
+    );
+    const result = await h.adapter.issueTickets(PNR, CTX, {
+      travelerCount: 1,
+      ancillaryCharge: { amountMinor: 4500, currency: 'USD' },
+    });
+    expect(result.outcome).toBe('ISSUED');
+    expect(result.documents.map((d) => d.kind).sort()).toEqual(['EMD', 'TICKET']);
   });
 });

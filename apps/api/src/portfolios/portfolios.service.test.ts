@@ -210,6 +210,17 @@ describe('PortfoliosService — acciones sobre reservas retenidas', () => {
     expect(h.settles()).toHaveLength(0);
   });
 
+  it('un 409 de la cancelación conserva su motivo: no se disfraza de 502', async () => {
+    const h = harness();
+    h.cancelOrder.mockRejectedValueOnce(
+      new ConflictException('Hay una cancelación anterior sin verificar.'),
+    );
+
+    const err = await h.service.rejectBooking(TENANT, ORDER, ADMIN).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+    expect(h.settles()).toHaveLength(0);
+  });
+
   it('libera en todos los niveles por wallet_hold_settle sólo tras la cancelación persistida', async () => {
     const h = harness({ cancelSuccess: true, persistedStatus: 'cancelled' });
 

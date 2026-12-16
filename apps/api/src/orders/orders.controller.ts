@@ -44,6 +44,7 @@ import {
   type AddServicesInput,
   type IssueOrderInput,
   type ModifyTravelersInput,
+  type PayOrderInput,
   type ListLimitQuery,
   type PaymentLinkInput,
   type RemoveServicesInput,
@@ -333,7 +334,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'retrieve');
     // La fila ya se leyó con el tenant fijado: una orden de otra agencia no llega hasta aquí.
     const result = await this.orders.retrieveOrder(tenantId, row, userId);
@@ -356,7 +358,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'cancel');
     const { result } = await this.orders.cancelOrder(tenantId, id, row.provider_order_id, userId);
     return result;
@@ -372,7 +375,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'cancel');
     return { orderId: row.id, estimate: this.orders.cancellationEstimate(row) };
   }
@@ -396,7 +400,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'cancel');
     const { result } = await this.orders.retryOperation(tenantId, id, opId, userId);
     return result;
@@ -498,7 +503,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'services');
     return this.orders.listServices(tenantId, row);
   }
@@ -622,7 +628,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     this.assertSupports(row, 'reshop');
     return this.orders.reshopOrder(tenantId, row, body, userId);
   }
@@ -632,18 +639,33 @@ export class OrdersController {
   async payOrder(
     @CurrentUser() userId: string | undefined,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(PayOrderSchema)) body: { payment: Record<string, unknown> },
+    @Body(new ZodValidationPipe(PayOrderSchema)) body: PayOrderInput,
   ) {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
+    // Como el enlace de pago: sólo una reserva confirmada sin pagar. Una pestaña vieja pagaba una
+    // orden que se estaba cancelando o ya emitida, y al volver la pisaba con `confirmed`.
+    if (row.status !== 'confirmed') {
+      throw new ConflictException(
+        'Sólo se paga una reserva confirmada que todavía no está pagada.',
+      );
+    }
     this.assertSupports(row, 'pay');
     // Gobierno de formas de pago (0089): la forma pedida tiene que estar habilitada para el nodo.
-    const method = PAY_TYPE_TO_METHOD[String(body.payment['type'])];
+    const method = PAY_TYPE_TO_METHOD[body.payment.type];
     if (method === undefined) throw new BadRequestException('Forma de pago desconocida.');
     await this.governance?.assertEnabled(tenantId, row.provider, method);
-    return this.orders.payOrder(tenantId, id, row, body.payment as never, userId);
+    const { amount: _ignoredAmount, currency: _ignoredCurrency, ...payment } = body.payment;
+    return this.orders.payOrder(
+      tenantId,
+      id,
+      row,
+      { ...payment, amount: 0, currency: row.currency },
+      userId,
+    );
   }
 
   /**
@@ -681,7 +703,8 @@ export class OrdersController {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
     const row = await this.orders.findById(tenantId, id);
-    if (!row?.provider_order_id) throw new NotFoundException('Order not found or has no PNR');
+    if (!row?.provider_order_id)
+      throw new NotFoundException('La reserva no existe o no tiene localizador.');
     if (row.status !== 'confirmed') {
       throw new ConflictException('Sólo se envía enlace de pago a una reserva sin pagar.');
     }

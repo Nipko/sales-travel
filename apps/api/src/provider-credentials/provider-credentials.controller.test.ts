@@ -1,5 +1,6 @@
 import { supervisionStub } from '../__fixtures__/supervision-stub.js';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { ROUTE_ARGS_METADATA } from '@nestjs/common/constants.js';
 import { describe, expect, it } from 'vitest';
 import type { AuditService } from '../audit/audit.service.js';
 import type { NetworkService } from '../network/network.service.js';
@@ -81,4 +82,32 @@ describe('GET /provider-accounts/resolve', () => {
     const controller = controllerCon(resolved(), false);
     await expect(controller.resolve('u1', 't1', 'sabre')).rejects.toThrow(ForbiddenException);
   });
+});
+
+describe('tenantId de la query (list y resolve)', () => {
+  /** Los pipes del `tenantId` de un handler, sacados de la metadata de Nest. */
+  function tenantPipes(handler: 'list' | 'resolve'): Array<{ transform: (v: unknown) => unknown }> {
+    const args = Reflect.getMetadata(
+      ROUTE_ARGS_METADATA,
+      ProviderCredentialsController,
+      handler,
+    ) as Record<string, { data?: string; pipes: Array<{ transform: (v: unknown) => unknown }> }>;
+    const arg = Object.values(args).find((a) => a.data === 'tenantId');
+    if (arg === undefined) throw new Error(`sin tenantId en ${handler}`);
+    return arg.pipes;
+  }
+
+  it.each(['list', 'resolve'] as const)(
+    '%s: un tenantId que no es uuid es 400, no llega a `::uuid`',
+    (handler) => {
+      const [pipe] = tenantPipes(handler);
+      expect(() => pipe!.transform('no-es-uuid')).toThrow(BadRequestException);
+      expect(() => pipe!.transform("1' OR '1'='1")).toThrow(BadRequestException);
+      expect(pipe!.transform('11111111-1111-4111-8111-11111111111A')).toBe(
+        '11111111-1111-4111-8111-11111111111a',
+      );
+      // Sin él, sigue el 403 de siempre: lo decide el handler.
+      expect(pipe!.transform(undefined)).toBeUndefined();
+    },
+  );
 });

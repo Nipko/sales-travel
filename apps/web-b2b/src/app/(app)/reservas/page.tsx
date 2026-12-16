@@ -32,6 +32,7 @@ import { isCarOrder, isHotelOrder, orderVerticalOf } from '../../../lib/order-ve
 import { getCarReservationAction } from '../autos/actions';
 import { VoucherDetails } from '../autos/_components/voucher-details';
 import { humanizeProviderError } from '../../../lib/provider-errors';
+import { readJson } from '../../../lib/read-json';
 import { canSell } from '../../../lib/viewer';
 import {
   canRetryCancelOperation,
@@ -58,12 +59,13 @@ import { pendingOrderReconciliationMessage } from './pending-order-reconciliatio
 import { FlightDeadlineBadge, FlightOrderTracking } from './_components/flight-order-tracking';
 import { isDueSoonOrder } from './flight-order-view';
 import { HotelCancelDialog } from './_components/hotel-cancel-dialog';
-import { walletReleaseNote } from './wallet-hold-view';
+import { cancelConfirmMessage, walletReleaseNote } from './wallet-hold-view';
 import { IssueTicketDialog } from './_components/issue-ticket-dialog';
 import { OrderPaymentDialog } from './_components/order-payment-dialog';
 import { AddServicesSheet } from './_components/add-services-sheet';
 import { EditTravelersSheet } from './_components/edit-travelers-sheet';
 import { canManageServices } from './services-view';
+import { actionFailureOf } from './action-response';
 import { TRAVELERS_UI, canEditTravelers } from './travelers-view';
 import { ISSUE_MESSAGES, canIssueTicket } from './issue-ticket-view';
 import { useIssueTracker, type IssueSettlement } from './use-issue-tracker';
@@ -90,7 +92,9 @@ import {
   sendOrderConfirmation,
 } from './order-actions';
 import { carOrderPrice, type CarOrderPriceInput } from './car-order-price';
+import { EXPIRED_ORDER_STATUS, isExpiredFlightOrder } from './expired-flight-order';
 import { legLabel } from '../../../lib/flight-legs';
+import { formatMoney as formatExactMoney } from '../../../lib/flight-format';
 
 /** Lo que se pagó al reservar y lo que se paga en el mostrador, como lo vio el vendedor. */
 function CarOrderPriceView({ order }: { order: CarOrderPriceInput }) {
@@ -161,6 +165,7 @@ export default function ReservasPage() {
     type: string;
     message: string;
     success: boolean;
+    warning?: boolean;
   } | null>(null);
   const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [servicesOrder, setServicesOrder] = useState<Order | null>(null);
@@ -398,7 +403,23 @@ export default function ReservasPage() {
     setServices([]);
     try {
       const res = await fetch(`/api/orders/${order.id}/services`, { method: 'POST' });
-      const data = (await res.json()) as { services: ServiceItem[]; warnings: string[] };
+      const read = await readJson<{ services?: ServiceItem[]; warnings?: string[] }>(res);
+      const failure = actionFailureOf(
+        res.status,
+        read,
+        'No se pudieron consultar los servicios. Inténtalo de nuevo en unos minutos.',
+      );
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'services',
+          success: false,
+          message: humanizeOrderError(failure ?? ''),
+        });
+        setServicesOrder(null);
+        return;
+      }
+      const data = read.data;
       setServices(data.services ?? []);
       if (data.warnings?.length) {
         setActionResult({
@@ -427,10 +448,24 @@ export default function ReservasPage() {
     setActionResult(null);
     try {
       const retrieveRes = await fetch(`/api/orders/${order.id}/retrieve`, { method: 'POST' });
-      const retrieveData = (await retrieveRes.json()) as {
-        found?: boolean;
-        ticketNumbers?: string[];
-      };
+      const retrieveRead = await readJson<{ found?: boolean; ticketNumbers?: string[] }>(
+        retrieveRes,
+      );
+      const retrieveFailure = actionFailureOf(
+        retrieveRes.status,
+        retrieveRead,
+        'No se pudo consultar la reserva para el repricing. Inténtalo de nuevo en unos minutos.',
+      );
+      if (retrieveFailure !== null || !retrieveRead.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(retrieveFailure ?? ''),
+        });
+        return;
+      }
+      const retrieveData = retrieveRead.data;
       if (!retrieveData.found || !retrieveData.ticketNumbers?.length) {
         setActionResult({
           orderId: order.id,
@@ -450,19 +485,30 @@ export default function ReservasPage() {
           ticketDocIds: retrieveData.ticketNumbers,
         }),
       });
-      const data = (await res.json()) as {
+      const read = await readJson<{
         success?: boolean;
         amountDue?: { amount: number; currency: string };
         isResidualValue?: boolean;
         error?: string;
-      };
+      }>(res);
+      const failure = actionFailureOf(res.status, read, 'No se pudo realizar el repricing');
+      if (failure !== null || !read.ok) {
+        setActionResult({
+          orderId: order.id,
+          type: 'reshop',
+          success: false,
+          message: humanizeOrderError(failure ?? 'No se pudo realizar el repricing'),
+        });
+        return;
+      }
+      const data = read.data;
       if (data.success && data.amountDue) {
         const sign = data.isResidualValue ? 'Crédito residual' : 'Monto a pagar';
         setActionResult({
           orderId: order.id,
           type: 'reshop',
           success: true,
-          message: `${sign}: ${formatMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
+          message: `${sign}: ${formatExactMoney(Math.round(Math.abs(data.amountDue.amount) * 100), data.amountDue.currency)}`,
         });
       } else {
         setActionResult({
@@ -507,6 +553,7 @@ export default function ReservasPage() {
           <div className="relative w-full sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-[var(--color-fg-subtle)]" />
             <input
+              aria-label="Buscar reservas"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Buscar por #, código, pasajero o ruta"
@@ -536,8 +583,9 @@ export default function ReservasPage() {
             <FilterChip active={statusF === 'pending'} onClick={() => setStatusF('pending')}>
               Pendientes
             </FilterChip>
+            {/* Junta las canceladas y las que nunca se reservaron: el nombre lo dice (CAMP-36). */}
             <FilterChip active={statusF === 'cancelled'} onClick={() => setStatusF('cancelled')}>
-              Canceladas
+              Canceladas o fallidas
             </FilterChip>
             {dueSoonIds.size > 0 || dueSoonF ? (
               <>
@@ -599,7 +647,10 @@ export default function ReservasPage() {
       ) : (
         <div className="space-y-3">
           {filtered.map((order) => {
-            const statusInfo = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+            // Confirmada pero el vuelo ya salió sin emitir: «Vencida», no «Confirmada» (CAMP-08).
+            const statusInfo = isExpiredFlightOrder(order)
+              ? EXPIRED_ORDER_STATUS
+              : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
             const isCar = isCarOrder(order);
             const isHotel = isHotelOrder(order);
             const hotelRow = isHotel ? hotelOrderRowOf(order) : undefined;
@@ -764,7 +815,8 @@ export default function ReservasPage() {
                     ) : (
                       <>
                         {/* Emitir sin tarjeta, con la forma de pago de la cuenta (SAB-08). */}
-                        {canIssueTicket(order) && (
+                        {/* Un vuelo que ya salió no se emite ni se paga (CAMP-28). */}
+                        {canIssueTicket(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="primary"
                             size="sm"
@@ -777,7 +829,7 @@ export default function ReservasPage() {
                           </Button>
                         )}
                         {/* Maletas y servicios antes de emitir; se cobran con el tiquete (SAB-20). */}
-                        {canManageServices(order) && (
+                        {canManageServices(order) && !isExpiredFlightOrder(order) && (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -789,7 +841,9 @@ export default function ReservasPage() {
                             adicionales
                           </Button>
                         )}
-                        {(order.status === 'pending' || order.status === 'confirmed') &&
+                        {/* Como el API: sólo una confirmada; una pendiente no tiene formas de pago. */}
+                        {order.status === 'confirmed' &&
+                          !isExpiredFlightOrder(order) &&
                           supportsOrderCapability(order.capabilities, 'pay') && (
                             <Button
                               variant="primary"
@@ -859,9 +913,11 @@ export default function ReservasPage() {
                   <div
                     className={cn(
                       'mt-2 rounded-lg border px-3 py-2 text-xs',
-                      actionResult.success
-                        ? 'border-green-200 bg-green-50 text-green-800'
-                        : 'border-red-200 bg-red-50 text-red-800',
+                      actionResult.warning
+                        ? 'border-amber-200 bg-amber-50 text-amber-900'
+                        : actionResult.success
+                          ? 'border-green-200 bg-green-50 text-green-800'
+                          : 'border-red-200 bg-red-50 text-red-800',
                     )}
                   >
                     {actionResult.message}
@@ -894,17 +950,20 @@ export default function ReservasPage() {
           key={payingOrder.id}
           order={payingOrder}
           onClose={() => setPayingOrder(null)}
-          onPaid={(status) => {
-            setOrders((prev) =>
-              prev.map((o) =>
-                o.id === payingOrder.id ? { ...o, status: status ?? 'confirmed' } : o,
-              ),
-            );
+          onPaid={(result) => {
+            // En proceso no es pagada: la fila sigue ofreciendo el pago hasta releer la reserva.
+            if (result.paid && result.status) {
+              const status = result.status;
+              setOrders((prev) =>
+                prev.map((o) => (o.id === payingOrder.id ? { ...o, status } : o)),
+              );
+            }
             setActionResult({
               orderId: payingOrder.id,
               type: 'pay',
               success: true,
-              message: 'Pago procesado exitosamente',
+              warning: result.tone === 'warning',
+              message: result.message,
             });
             setPayingOrder(null);
           }}
@@ -959,12 +1018,12 @@ export default function ReservasPage() {
               </div>
             ) : (
               <div className="max-h-96 overflow-y-auto">
+                {/* Sin tramo ni pasajero: llegan como ids del proveedor («PAX1», «FLT2») y la orden
+                    no trae con qué traducirlos a una ruta o un nombre. */}
                 <table className="w-full text-xs">
                   <thead>
                     <tr className="border-b border-[var(--color-border)] text-left">
                       <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Servicio</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Tramo</th>
-                      <th className="pb-2 font-medium text-[var(--color-fg-muted)]">Pasajero(s)</th>
                       <th className="pb-2 text-right font-medium text-[var(--color-fg-muted)]">
                         Precio
                       </th>
@@ -979,14 +1038,8 @@ export default function ReservasPage() {
                         <td className="py-2.5 font-medium text-[var(--color-fg)]">
                           {svc.description}
                         </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.journeyRefId ?? '—'}
-                        </td>
-                        <td className="py-2.5 text-[var(--color-fg-muted)]">
-                          {svc.paxRefIds.join(', ')}
-                        </td>
                         <td className="py-2.5 text-right font-mono font-semibold text-[var(--color-fg)]">
-                          {formatMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
+                          {formatExactMoney(Math.round(svc.price.amount * 100), svc.price.currency)}
                         </td>
                       </tr>
                     ))}
@@ -1102,9 +1155,7 @@ export default function ReservasPage() {
       {confirmCancel && (
         <ConfirmDialog
           title={`Cancelar reserva #${confirmCancel.orderNumber}`}
-          message={`¿Seguro que quieres cancelar esta reserva${
-            confirmCancel.pnr ? ` (PNR ${confirmCancel.pnr})` : ''
-          }? Esta acción no se puede deshacer.`}
+          message={cancelConfirmMessage(confirmCancel)}
           note={walletReleaseNote(confirmCancel)}
           confirmLabel="Sí, cancelar reserva"
           danger
@@ -1152,7 +1203,9 @@ function OrderDetailModal({
   // Diálogo de verdad (QA-H-48): foco atrapado, Escape cierra y el lector de pantalla lo anuncia.
   const panelRef = useModalBehavior(true, onClose);
   const titleId = useId();
-  const status = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!;
+  const status = isExpiredFlightOrder(order)
+    ? EXPIRED_ORDER_STATUS
+    : (STATUS_CONFIG[order.status] ?? STATUS_CONFIG.pending!);
   const isCar = isCarOrder(order);
   const pendingReconciliation = pendingOrderReconciliationMessage(order);
   const itineraries = order.selectedOffer?.itineraries ?? [];
@@ -1163,13 +1216,16 @@ function OrderDetailModal({
     supportsOrderCancellation(order.capabilities, order.status);
   // Pagar/Emitir es de vuelos, y sólo si el proveedor lo declara; los autos se pagan en su
   // propio checkout, nunca aquí.
+  // Un vuelo que ya salió sin emitir no se paga, no se emite ni se le agregan servicios (CAMP-28).
+  const expired = isExpiredFlightOrder(order);
   const canPay =
     !isCar &&
+    !expired &&
     !!order.pnr &&
-    (order.status === 'pending' || order.status === 'confirmed') &&
+    order.status === 'confirmed' &&
     supportsOrderCapability(order.capabilities, 'pay');
-  const canIssue = !isCar && canIssueTicket(order) && !issueInFlight;
-  const canServices = !isCar && canManageServices(order) && !issueInFlight;
+  const canIssue = !isCar && !expired && canIssueTicket(order) && !issueInFlight;
+  const canServices = !isCar && !expired && canManageServices(order) && !issueInFlight;
   // Lo mismo que muestra la fila de la lista (QA-H-16).
   const canReshop =
     !isCar && order.status === 'ticketed' && supportsOrderCapability(order.capabilities, 'reshop');

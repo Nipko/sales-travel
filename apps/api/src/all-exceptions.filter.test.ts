@@ -375,7 +375,7 @@ describe('AllExceptionsFilter — id de ruta mal formado (QA-H-01)', () => {
 
   it('otro error de base con un id mal formado no se disfraza de 400', () => {
     const r = conParams({ id: 'abc' });
-    new AllExceptionsFilter().catch(Object.assign(new Error('boom'), { code: '23505' }), r.host);
+    new AllExceptionsFilter().catch(Object.assign(new Error('boom'), { code: '23503' }), r.host);
     expect(r.status).toHaveBeenCalledWith(500);
   });
 
@@ -384,6 +384,36 @@ describe('AllExceptionsFilter — id de ruta mal formado (QA-H-01)', () => {
     new AllExceptionsFilter().catch(pg22P02(), r.host);
     expect(r.status).toHaveBeenCalledWith(400);
     expect(cuerpo(r)).toMatchObject({ reason: 'INVALID_ID' });
+  });
+});
+
+describe('AllExceptionsFilter — índice único (23505)', () => {
+  it('sale como 409 DUPLICATE_RECORD, en tú y sin el texto de Postgres', () => {
+    const r = respuesta();
+    const pg = Object.assign(
+      new Error('duplicate key value violates unique constraint "idx_customers_unique_document"'),
+      { code: '23505', constraint: 'idx_customers_unique_document', detail: 'Key (x)=(y)' },
+    );
+    new AllExceptionsFilter().catch(pg, r.host);
+    expect(r.status).toHaveBeenCalledWith(409);
+    expect(cuerpo(r)).toMatchObject({
+      statusCode: 409,
+      error: 'Conflict',
+      reason: 'DUPLICATE_RECORD',
+    });
+    const texto = JSON.stringify(cuerpo(r));
+    expect(texto).not.toContain('idx_customers');
+    expect(texto).not.toContain('Key (x)');
+    expect(voseoIn(String(cuerpo(r)['message']))).toEqual([]);
+  });
+
+  it('un 23505 ya traducido por el servicio (HttpException) se respeta', () => {
+    const r = respuesta();
+    new AllExceptionsFilter().catch(
+      new ConflictException({ error: 'Conflict', message: 'Propio.', reason: 'PROPIO' }),
+      r.host,
+    );
+    expect(cuerpo(r)).toMatchObject({ statusCode: 409, message: 'Propio.', reason: 'PROPIO' });
   });
 });
 

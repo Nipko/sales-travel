@@ -1,12 +1,15 @@
 import { formatMoney } from '../../../../lib/flight-format';
 import { areaOfAirport, cityByCode } from '../../../../lib/airport-cities';
 import { getAirportByCode } from '../../../../lib/airports';
+import { formatHotelLocalDateTime } from '../../hoteles/_components/hotel-format';
+import { latestHotelLocalNow } from '../../hoteles/_components/rate-refundability';
 import type { PackageItem, PackageSummary } from '../actions';
 import {
   asSnapshot,
   nightsBetween,
   payingTravelers,
   perPerson,
+  type HotelSnapshot,
   type ItemSnapshot,
 } from './package-model';
 
@@ -85,7 +88,13 @@ export function quoteModel(pkg: PackageSummary, rawItems: readonly PackageItem[]
     travelers,
     adults: Math.max(adults, rooms.length > 0 ? 1 : 0),
     children,
-    nights: start && end ? nightsBetween(start, end) : 0,
+    // Las noches son las del hotel: si el vuelo aterriza al día siguiente, son una menos que el viaje.
+    nights:
+      hotel?.snapshot.kind === 'hotel'
+        ? nightsBetween(hotel.snapshot.checkin, hotel.snapshot.checkout)
+        : start && end
+          ? nightsBetween(start, end)
+          : 0,
     ...(start ? { start } : {}),
     ...(end ? { end } : {}),
     ...(pkg.searchCriteria?.origin ? { originCode: pkg.searchCriteria.origin } : {}),
@@ -125,6 +134,24 @@ export function formatLongDate(iso: string): string {
   });
 }
 
+/** La zona en la que se lee la vigencia de la cotización: la de la agencia, no UTC. */
+export const QUOTE_TIME_ZONE = 'America/Bogota';
+
+/**
+ * El día de la vigencia en hora de Bogotá. `expiresAt` es un instante UTC: cortarlo con
+ * `slice(0, 10)` le suma un día a toda cotización que vence después de las 19:00 de Bogotá.
+ */
+export function validUntilDay(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: QUOTE_TIME_ZONE,
+  }).format(date);
+}
+
 export function formatShortDate(iso: string): string {
   return new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString('es-CO', {
     day: 'numeric',
@@ -149,6 +176,39 @@ export const BOARD_TEXT: Record<string, string> = {
 
 export function boardText(s: { board: string; boardLabel?: string | undefined }): string {
   return s.boardLabel ?? BOARD_TEXT[s.board] ?? 'Alojamiento';
+}
+
+/**
+ * La cancelación del hotel tal como se le promete al cliente al momento de mirar la cotización: el
+ * plazo sin cargo con su hora local del hotel, y fuera si ya pudo haber pasado (misma lectura
+ * conservadora que la búsqueda de hoteles).
+ */
+export function hotelCancellationText(
+  s: Pick<
+    HotelSnapshot,
+    | 'refundable'
+    | 'refundKind'
+    | 'freeCancellationUntilLocal'
+    | 'freeCancellationHoursBeforeCheckin'
+    | 'cancellationIndicative'
+  >,
+  nowMs: number,
+): string {
+  if (!s.refundable) return 'No reembolsable';
+  const pending = s.cancellationIndicative ? ', sujeta a confirmación' : '';
+  if (s.refundKind === 'refundable_terms_pending') return 'Reembolsable, plazos a confirmar';
+  const until = s.freeCancellationUntilLocal;
+  if (until) {
+    const passed = (until.length === 16 ? `${until}:00` : until) <= latestHotelLocalNow(nowMs);
+    return passed
+      ? `Reembolsable con cargo${pending}`
+      : `Sin cargo hasta el ${formatHotelLocalDateTime(until)} (hora local del hotel${pending})`;
+  }
+  if (s.freeCancellationHoursBeforeCheckin !== undefined) {
+    return `Sin cargo hasta ${s.freeCancellationHoursBeforeCheckin} h antes del check-in${pending}`;
+  }
+  if (s.refundKind === 'refundable_with_charge') return `Reembolsable con cargo${pending}`;
+  return `Reembolsable${pending}`;
 }
 
 /** Lo que incluye, en el idioma del cliente. */
@@ -224,7 +284,9 @@ export function whatsappText(m: QuoteModel, agencyName: string): string {
   lines.push('');
   lines.push(`*Total: ${formatMoney(m.totalMinor, m.currency)}*`);
   if (m.travelers > 1) lines.push(`${formatMoney(m.perPersonMinor, m.currency)} por persona`);
-  lines.push(`Válida hasta el ${formatShortDate(m.expiresAt)}. Sujeta a disponibilidad.`);
+  lines.push(
+    `Válida hasta el ${formatShortDate(validUntilDay(m.expiresAt))}. Sujeta a disponibilidad.`,
+  );
   lines.push('');
   lines.push(agencyName);
   return lines.join('\n');

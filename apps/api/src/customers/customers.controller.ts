@@ -14,7 +14,13 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { DatabaseService } from '../database/database.service.js';
 import { ActiveTenantService } from '../request-context/active-tenant.service.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
-import { CreateCustomerSchema, SearchCustomersSchema, UpdateCustomerSchema } from './dto.js';
+import {
+  CreateCustomerSchema,
+  ListCustomersQuerySchema,
+  SearchCustomersSchema,
+  UpdateCustomerSchema,
+  type ListCustomersQuery,
+} from './dto.js';
 import {
   CustomersService,
   type CreateCustomerDto,
@@ -45,10 +51,14 @@ export class CustomersController {
   }
 
   @Get()
-  async list(@CurrentUser() userId: string | undefined) {
+  async list(
+    @CurrentUser() userId: string | undefined,
+    @Query(new ZodValidationPipe(ListCustomersQuerySchema))
+    query: ListCustomersQuery = { limit: 100 },
+  ) {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.activeTenant.resolve(userId);
-    const rows = await this.customers.findAll(tenantId);
+    const rows = await this.customers.findAll(tenantId, query.limit);
     return { customers: rows.map((r) => this.serialize(r)) };
   }
 

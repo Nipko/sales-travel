@@ -14,6 +14,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 const PLAN = path.join(ROOT, 'docs/qa/01-plan-pruebas-funcionales.md');
 const ESTADO = path.join(ROOT, 'docs/qa/estado.json');
 const OUT = path.join(ROOT, 'docs/qa/tablero');
+const CAMPANA = path.join(ROOT, 'docs/qa/02-campana-2026-12.md');
 
 /**
  * Fases de un caso, en el orden en que avanza:
@@ -93,6 +94,63 @@ function parsePlan(md) {
   return { areas, casos, hallazgos, infra };
 }
 
+/** Severidad de la campaña (A bloquea vender, B vende mal, C mejora) en la escala del tablero. */
+const SEV_CAMPANA = { A: 'Alta', B: 'Media', C: 'Mejora', '—': 'Baja' };
+
+/**
+ * Estado de un hallazgo de la campaña según el símbolo con que empieza su columna «Estado»:
+ * ⬜ por corregir · 🔧 corregido en la rama · 🧪 probado en la Mac · ✅ en producción · ℹ️ configuración,
+ * no código.
+ */
+function estadoCampana(texto) {
+  if (texto.startsWith('✅')) return 'en_vps';
+  if (texto.startsWith('🧪')) return 'en_mac';
+  if (texto.startsWith('🔧')) return 'corregido';
+  if (texto.startsWith('ℹ️')) return 'descartado';
+  return 'confirmado';
+}
+
+/**
+ * Los hallazgos CAMP-NN de la campaña (docs/qa/02-campana-*.md). Sus tablas tienen dos formas:
+ * `ID | Sev | Dónde | Qué pasa | Causa | Estado` y `ID | Sev | Hallazgo | Estado`. La fecha y el «dónde»
+ * de las de cuatro columnas salen del título de su sección.
+ */
+function parseCampana(md, errores) {
+  const out = [];
+  let seccion = '';
+  let fecha = '2026-12-10';
+  for (const line of md.split('\n')) {
+    const h = /^## (.+)$/.exec(line);
+    if (h) {
+      seccion = plain(h[1]);
+      fecha = /(\d{4}-\d{2}-\d{2})/.exec(seccion)?.[1] ?? fecha;
+      continue;
+    }
+    if (!line.startsWith('| CAMP-')) continue;
+    const c = cells(line);
+    if (c.length !== 6 && c.length !== 4) continue;
+    const [id, sev] = c;
+    const gravedad = SEV_CAMPANA[sev];
+    if (!gravedad) {
+      errores.push(`campaña ${id}: severidad «${sev}» inválida`);
+      continue;
+    }
+    const estadoTxt = plain(c[c.length - 1]);
+    const seis = c.length === 6;
+    out.push({
+      id,
+      gravedad,
+      que: plain(seis ? c[3] : c[2]),
+      donde: seis ? `${plain(c[2])} · ${plain(c[4])}` : seccion.replace(/\s*\(.*\)$/, ''),
+      casos: '',
+      estado: estadoCampana(estadoTxt),
+      nota: estadoTxt,
+      fecha,
+    });
+  }
+  return out;
+}
+
 function faseDesdePlan(simbolo) {
   if (simbolo === '✅') return 'pasa';
   if (simbolo === '🟡') return 'parcial';
@@ -165,6 +223,8 @@ function main() {
       fecha: e.fecha ?? '',
     };
   });
+
+  hallazgos.push(...parseCampana(readFileSync(CAMPANA, 'utf8'), errores));
 
   if (errores.length > 0) {
     console.error(errores.map((e) => `✗ ${e}`).join('\n'));

@@ -1,3 +1,4 @@
+import { supervisionStub } from '../__fixtures__/supervision-stub.js';
 import { randomBytes } from 'node:crypto';
 import type { HttpException } from '@nestjs/common';
 import { sql, type Transaction } from 'kysely';
@@ -85,6 +86,7 @@ d('invitaciones sin aceptar de toda la red, contra Postgres', () => {
   const nodeInvitations = new InvitationsController(
     new InvitationsService(database, password, mailer as unknown as MailerService, audit),
     network,
+    supervisionStub(),
   );
 
   let consNorte: string;

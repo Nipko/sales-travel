@@ -71,6 +71,11 @@ describe('assertRulesPriceIn — un markup fijo no se suma en otra moneda', () =
     expect(() => assertRulesPriceIn([porcentaje, fijo], 'COP', 'COP')).not.toThrow();
   });
 
+  it('un fijo de un ancestro en otra moneda no bloquea; uno en la moneda de la agencia sí', () => {
+    expect(() => assertRulesPriceIn([{ ...fijo, currency: 'PEN' }], 'USD', 'COP')).not.toThrow();
+    expect(() => assertRulesPriceIn([{ ...fijo, currency: 'COP' }], 'USD', 'COP')).toThrow();
+  });
+
   it('en otra moneda, los porcentajes sí', () => {
     expect(() => assertRulesPriceIn([porcentaje], 'USD', 'COP')).not.toThrow();
     expect(() => assertRulesPriceIn([], 'USD', 'COP')).not.toThrow();

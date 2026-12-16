@@ -1,4 +1,5 @@
 import { Money } from '@sales-travel/canonical';
+import { DespegarMissingCurrencyError } from '../errors';
 import { num } from '../internal/coerce';
 import type { PrebookCommission, PrebookResult } from './types';
 
@@ -20,7 +21,9 @@ interface RawPrebookResponse {
 }
 
 export function mapPrebook(raw: RawPrebookResponse): PrebookResult {
-  const currency = raw.currency ?? 'USD';
+  const currency = raw.currency?.trim();
+  // Sin moneda no hay total que comparar ni cobrar: se rechaza el prebook, nunca `USD` por defecto.
+  if (!currency) throw new DespegarMissingCurrencyError('prebook');
   const result: PrebookResult = {
     prebookId: raw.prebook_id ?? '',
     status: raw.status ?? '',

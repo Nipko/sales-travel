@@ -185,6 +185,7 @@ test('PAQ-04 paquetes: validación, aislamiento y referencias ajenas', async () 
         vertical: 'other',
         providerName: 'manual',
         providerItemId: 'qa-traslado',
+        rawDetails: { kind: 'manual', title: 'QA traslado' },
         baseFareMinor: 100_000,
         taxesMinor: 0,
       },
@@ -203,6 +204,7 @@ test('PAQ-04 paquetes: validación, aislamiento y referencias ajenas', async () 
     vertical: 'other',
     providerName: 'manual',
     providerItemId: 'qa-intruso',
+    rawDetails: { kind: 'manual', title: 'QA intruso' },
     baseFareMinor: 1,
     taxesMinor: 0,
   });
@@ -225,9 +227,11 @@ test('PAQ-04 paquetes: validación, aislamiento y referencias ajenas', async () 
     vertical: 'other',
     providerName: 'manual',
     providerItemId: 'qa',
+    rawDetails: { kind: 'manual', title: 'QA' },
     baseFareMinor: 1,
     taxesMinor: 0,
   };
+  const { rawDetails: _sinDetalle, ...itemSinDetalle } = item;
   const invalidos: [string, Record<string, unknown>][] = [
     ['vencimiento que no es fecha', { title: 'QA', currency: 'COP', expiresAt: 'nunca' }],
     [
@@ -247,6 +251,8 @@ test('PAQ-04 paquetes: validación, aislamiento y referencias ajenas', async () 
       },
     ],
     ['13 ítems', { title: 'QA', currency: 'COP', items: Array.from({ length: 13 }, () => item) }],
+    // La cotización del panel no lista un servicio sin `kind`, pero el total lo sumaba.
+    ['servicio sin detalle', { title: 'QA', currency: 'COP', items: [itemSinDetalle] }],
     ['moneda que no es ISO', { title: 'QA', currency: 'pesos' }],
   ];
   for (const [nombre, body] of invalidos) {

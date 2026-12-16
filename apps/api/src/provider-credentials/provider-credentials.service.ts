@@ -15,6 +15,7 @@ import {
   accountReadiness,
   providerAccountIssues,
   safeConfigView,
+  secretTargetChanges,
   type ProviderAccountReadiness,
 } from './provider-specs.js';
 
@@ -153,8 +154,44 @@ export class ProviderAccountInUseError extends ConflictException {
 export interface ProviderAccountSnapshot {
   status: ProviderAccountStatus;
   isInheritable: boolean;
-  /** No secreta por contrato (0012): PCC, IATA, endpoints, país. */
+  /**
+   * Sólo las claves que el listado también muestra (`safeConfigView`). `domain_events` lo leen más
+   * roles que la pantalla de credenciales: lo que el listado esconde (el `epr` de Sabre, lo que no
+   * se declaró) no puede quedar en claro en la auditoría.
+   */
   config: Record<string, unknown>;
+  /** Nombres —nunca valores— de las claves de `config` que no se registran. */
+  redactedConfigKeys: readonly string[];
+}
+
+function auditSnapshot(
+  providerCode: string,
+  status: ProviderAccountStatus,
+  isInheritable: boolean,
+  config: Record<string, unknown>,
+): ProviderAccountSnapshot {
+  const view = safeConfigView(providerCode, config);
+  return {
+    status,
+    isInheritable,
+    config: view.config,
+    redactedConfigKeys: view.redactedConfigKeys,
+  };
+}
+
+/**
+ * Editar conservando el secreto guardado, pero apuntándolo a otro host o a otro usuario. Quien edita
+ * no tiene por qué conocer el secreto: si pudiera moverlo, se lo llevaría a un servidor suyo en la
+ * siguiente llamada. Sólo nombres de clave en el mensaje.
+ */
+export class KeptCredentialsRetargetError extends BadRequestException {
+  readonly reason = 'PROVIDER_ACCOUNT_KEEP_RETARGET';
+  constructor(keys: readonly string[]) {
+    super(
+      `Cambiaste ${keys.map((k) => `\`${k}\``).join(', ')}, que decide${keys.length === 1 ? '' : 'n'} adónde se envía la credencial guardada o a nombre de quién se presenta. Para cambiarlo tienes que volver a ingresar las credenciales completas; no se pueden conservar las guardadas.`,
+    );
+    this.name = 'KeptCredentialsRetargetError';
+  }
 }
 
 export interface ProviderAccountChange {
@@ -423,12 +460,13 @@ export class ProviderCredentialsService {
         return {
           id: existing.id,
           change: {
-            before: {
-              status: existing.status,
-              isInheritable: existing.is_inheritable,
-              config: asConfig(existing.config),
-            },
-            after: { status, isInheritable, config: input.config ?? {} },
+            before: auditSnapshot(
+              input.providerCode,
+              existing.status,
+              existing.is_inheritable,
+              asConfig(existing.config),
+            ),
+            after: auditSnapshot(input.providerCode, status, isInheritable, input.config ?? {}),
             credentialsChanged: credentialsDiffer(existing.credentials_enc, credentials),
           },
         };
@@ -451,7 +489,7 @@ export class ProviderCredentialsService {
         id: created.id,
         change: {
           before: null,
-          after: { status, isInheritable, config: input.config ?? {} },
+          after: auditSnapshot(input.providerCode, status, isInheritable, input.config ?? {}),
           credentialsChanged: true,
         },
       };
@@ -540,7 +578,7 @@ export class ProviderCredentialsService {
    * nombres de campo, nunca valores.
    */
   private keptCredentials(
-    existing: { id: string; credentials_enc: Buffer } | undefined,
+    existing: { id: string; credentials_enc: Buffer; config: unknown } | undefined,
     providerCode: string,
     config: Record<string, unknown>,
     changes: Record<string, unknown>,
@@ -549,6 +587,16 @@ export class ProviderCredentialsService {
       throw new BadRequestException(
         'No hay credenciales guardadas que conservar: es una cuenta nueva, cárgalas.',
       );
+    }
+    // Antes de descifrar nada: el secreto guardado sólo se reutiliza hacia el mismo destino.
+    const retargeted = secretTargetChanges(providerCode, asConfig(existing.config), config);
+    if (retargeted.length > 0) {
+      if (Object.keys(changes).length === 0) throw new KeptCredentialsRetargetError(retargeted);
+      // Hacia otro destino no viaja NADA de lo guardado: la cuenta queda con lo cargado ahora, que
+      // tiene que estar completo. Es el mismo trato que un alta con credenciales nuevas.
+      const issues = providerAccountIssues({ providerCode, credentials: changes, config });
+      if (issues.length > 0) throw new KeptCredentialsRetargetError(retargeted);
+      return changes;
     }
     const stored = this.storedCredentials(existing.credentials_enc, existing.id, providerCode);
     // Ilegibles y sin nada nuevo no hay cuenta que guardar. Con campos nuevos se sigue con ellos

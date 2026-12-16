@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Injectable,
   Logger,
   Optional,
@@ -21,6 +22,21 @@ export const KILL_SWITCH_REFRESH_MS = 10_000;
 
 export const KILL_SWITCH_SET_EVENT = 'platform.provider_kill_switch.set';
 export const KILL_SWITCH_CLEARED_EVENT = 'platform.provider_kill_switch.cleared';
+
+/**
+ * El apagado vigente ya no es el que había cuando se pidió levantarlo (lo reemplazaron, lo levantaron
+ * o venció): aprobar la solicitud levantaría uno que quien la pidió nunca vio. 409.
+ */
+export class KillSwitchChangedError extends ConflictException {
+  readonly reason = 'KILL_SWITCH_CHANGED';
+
+  constructor() {
+    super(
+      'El apagado de emergencia cambió desde que se pidió levantarlo. Revisa el apagado actual y, si hace falta, pide levantarlo de nuevo.',
+    );
+    this.name = 'KillSwitchChangedError';
+  }
+}
 
 /** Un apagado de emergencia puesto desde el panel (0077). */
 export interface PanelKillSwitch {
@@ -240,14 +256,21 @@ export class KillSwitchStore implements OnApplicationBootstrap, OnModuleDestroy 
    * Levanta el apagado vigente del proveedor, con su `domain_event`, en UNA transacción. Devuelve el
    * que había, o `undefined` si no había ninguno vigente (no escribe ni audita: el panel puede
    * reenviar el pedido).
+   *
+   * `expectedSetAt` (una solicitud aprobada): el `setAt` del apagado que había al pedirlo, o `null`
+   * si no había ninguno. Si el vigente es otro, 409 {@link KillSwitchChangedError} sin tocar nada.
    */
   async clear(
     actorUserId: string,
     providerCode: string,
     reason: string | null,
+    expectedSetAt?: string | null,
   ): Promise<PanelKillSwitch | undefined> {
     const removed = await this.writeAsSuperadmin(actorUserId, async (trx) => {
       const before = await this.lockActive(trx, providerCode);
+      if (expectedSetAt !== undefined && (before?.setAt.toISOString() ?? null) !== expectedSetAt) {
+        throw new KillSwitchChangedError();
+      }
       if (before === undefined) return undefined;
       const res = await trx
         .deleteFrom('provider_kill_switches')

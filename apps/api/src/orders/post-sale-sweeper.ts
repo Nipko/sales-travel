@@ -40,6 +40,11 @@ import {
   emptyDeadlineAlertReport,
   type DeadlineAlertSweepReport,
 } from './flight-deadline-alert.service.js';
+import {
+  FlightOrderLifecycleService,
+  emptyFlightLifecycleReport,
+  type FlightLifecycleSweepReport,
+} from './flight-order-lifecycle.service.js';
 import { FlightTicketIssueService, type TicketIssueSweepReport } from './ticket-issue.service.js';
 import { FlightServicesService, type ServicesSweepReport } from './order-services.service.js';
 import { FlightTravelersService, type TravelersSweepReport } from './order-travelers.service.js';
@@ -68,7 +73,10 @@ export const POST_SALE_SWEEP_SCHEDULE_WAIT_MS = 30_000;
  * (PR-5.5), que sin Redis es la única vía por la que se concilian. Y las emisiones de tiquetes que la
  * cola perdió (SAB-08): las pedidas que nunca salieron se abandonan sin emitir nada, y las ya
  * mandadas sin desenlace pasan a conciliación; ninguna se reenvía. Y el aviso de que vence el plazo
- * de emisión de una reserva de vuelo sin tiquete, a las 24 h y a las 2 h (SAB-14).
+ * de emisión de una reserva de vuelo sin tiquete, a las 24 h y a las 2 h (SAB-14). Y la conciliación
+ * de las reservas de vuelo que vencieron sin emitir o quedaron atascadas en creación (CAMP-08): se
+ * releen al proveedor y sólo una cancelación explícita las mueve; las creaciones sin localizador se
+ * cierran sin llamar a nadie.
  *
  * `orders`, `order_operations` y `hotel_order_tracking` tienen RLS forzada y la API corre como
  * `app_user`, sin rol de mantenimiento ni función que la salte: el barrido recorre los tenants uno
@@ -108,6 +116,8 @@ export type PostSaleSweepReport = HotelVerificationSweepReport & {
   serviceChanges: ServicesSweepReport;
   /** Los cambios de datos de pasajeros que quedaron pendientes: a revisión (SAB-25). */
   travelerChanges: TravelersSweepReport;
+  /** Las reservas de vuelo vencidas sin emitir o atascadas en creación (CAMP-08). */
+  flightLifecycle: FlightLifecycleSweepReport;
 };
 
 @Injectable()
@@ -138,6 +148,8 @@ export class PostSaleSweeper implements OnApplicationBootstrap, OnModuleDestroy 
     @Optional() private readonly serviceChanges?: FlightServicesService,
     /** Los cambios de datos de pasajeros pendientes (SAB-25). Opcional por lo mismo. */
     @Optional() private readonly travelerChanges?: FlightTravelersService,
+    /** Las reservas de vuelo vencidas o atascadas (CAMP-08). Opcional por lo mismo. */
+    @Optional() private readonly flightLifecycle?: FlightOrderLifecycleService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -214,6 +226,7 @@ export class PostSaleSweeper implements OnApplicationBootstrap, OnModuleDestroy 
       deadlineAlerts: { ...report.deadlineAlerts },
       serviceChanges: { ...report.serviceChanges },
       travelerChanges: { ...report.travelerChanges },
+      flightLifecycle: { ...report.flightLifecycle },
     });
     return report;
   }
@@ -303,6 +316,7 @@ export class PostSaleSweeper implements OnApplicationBootstrap, OnModuleDestroy 
       deadlineAlerts: emptyDeadlineAlertReport(),
       serviceChanges: { examined: 0, reconciling: 0, skipped: 0 },
       travelerChanges: { examined: 0, escalated: 0, skipped: 0 },
+      flightLifecycle: emptyFlightLifecycleReport(),
     };
 
     for (const { id } of tenants) {
@@ -416,6 +430,21 @@ export class PostSaleSweeper implements OnApplicationBootstrap, OnModuleDestroy 
           );
         }
       }
+      // Al final: después de que el barrido cerrara los claims y las emisiones perdidas (una orden
+      // con una operación en curso no se concilia), y porque sus lecturas son lo más lento.
+      if (this.flightLifecycle !== undefined) {
+        try {
+          const lifecycle = await this.flightLifecycle.sweepTenant(id, now);
+          for (const key of Object.keys(lifecycle) as (keyof FlightLifecycleSweepReport)[]) {
+            report.flightLifecycle[key] += lifecycle[key];
+          }
+        } catch (err) {
+          failed = true;
+          this.logger.warn(
+            `post_sale.sweep.flight_lifecycle.tenant_failed tenant=${id} error=${errorName(err)}`,
+          );
+        }
+      }
       if (failed) report.tenantsFailed += 1;
     }
 
@@ -452,6 +481,12 @@ export class PostSaleSweeper implements OnApplicationBootstrap, OnModuleDestroy 
     if (a.examined > 0) {
       this.logger.log(
         `post_sale.sweep.deadline_alerts examined=${a.examined} claimed=${a.claimed} mailed=${a.mailed} unmailed=${a.unmailed} retrying=${a.retrying} skipped=${a.skipped} failed=${a.failed}`,
+      );
+    }
+    const l = report.flightLifecycle;
+    if (l.examined > 0) {
+      this.logger.log(
+        `post_sale.sweep.flight_lifecycle examined=${l.examined} read=${l.read} cancelled=${l.cancelled} abandoned=${l.abandoned} unchanged=${l.unchanged} unavailable=${l.unavailable} skipped=${l.skipped} failed=${l.failed}`,
       );
     }
     return report;

@@ -210,9 +210,14 @@ export function mapCommitResult(
         : { statusCode: [...new Set(offerCodes)].join(',').slice(0, 40) }),
     };
   });
+  // Una reserva sin localizador legible NO es un fallo: algo se creó del otro lado. `PENDING` sin
+  // localizador hace que la saga escale (`created-without-locator`) en vez de liberar la cartera
+  // y dejar la cotización libre para reservarse dos veces.
   const outcome: OrderCreateResult['outcome'] =
     locators.travelport === undefined
-      ? 'FAILED'
+      ? reservation === undefined
+        ? 'FAILED'
+        : 'PENDING'
       : items.length > 0 && items.every((i) => i.status === 'CONFIRMED')
         ? 'CONFIRMED'
         : 'PENDING';

@@ -1,4 +1,5 @@
 import type { Offer } from '../actions';
+import { sameOutbound } from './leg-selection';
 
 /**
  * La aerolínea única de una oferta, o `null` si combina varias. Las otras marcas se piden acotadas
@@ -23,4 +24,19 @@ export function mergeOffers(base: readonly Offer[], extra: readonly Offer[]): Of
     out.push(offer);
   }
   return out;
+}
+
+/**
+ * Las tarifas de «más tarifas» que todavía se pueden sumar. La respuesta tarda: si mientras tanto
+ * llegó otra búsqueda (o se eligió otra ida) el turno ya no es el mismo y se descartan todas, o se
+ * mezclarían vuelos de otra ruta. De una vuelta, además, sólo las que llevan la ida elegida.
+ */
+export function faresToMerge(
+  offers: readonly Offer[],
+  requestedTurn: number,
+  currentTurn: number,
+  outbound?: Offer,
+): Offer[] {
+  if (requestedTurn !== currentTurn) return [];
+  return outbound === undefined ? [...offers] : offers.filter((o) => sameOutbound(o, outbound));
 }

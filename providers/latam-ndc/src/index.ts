@@ -4,5 +4,9 @@ export {
   LATAM_BUSINESS_ERROR_STATUS,
   LatamApiError,
   LatamBusinessError,
+  LatamCancelOutcomeUnknownError,
   LatamCredentialsMissingError,
+  LatamOrderCreateOutcomeUnknownError,
+  LatamOutcomeUnknownError,
+  LatamPayOutcomeUnknownError,
 } from './errors';

@@ -11,6 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { RolesGuard } from '../auth/guards/roles.guard.js';
 import type { Role } from '../database/database.types.js';
 import type { NetworkService } from '../network/network.service.js';
+import type { SupervisionService } from '../platform-admins/supervision.service.js';
 import { SuperadminGuard } from '../network/superadmin.guard.js';
 import { requestContextStorage } from '../request-context/request-context.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
@@ -47,6 +48,7 @@ function banco({
     health: vi.fn(() => Promise.resolve([])),
     setKillSwitch: vi.fn(() => Promise.resolve({ code: 'sabre' })),
     clearKillSwitch: vi.fn(() => Promise.resolve({ code: 'sabre' })),
+    activeKillSwitchSetAt: vi.fn(() => Promise.resolve<string | null>(null)),
     resetCircuit: vi.fn(() => Promise.resolve({ code: 'sabre' })),
   };
   const network = {
@@ -274,6 +276,54 @@ describe('Zod en los bordes', () => {
 
   it('el tenant sale en minúsculas: la vista y la auditoría no se parten por la capitalización', () => {
     expect(tenant.transform(TENANT.toUpperCase())).toBe(TENANT);
+  });
+});
+
+describe('levantar el apagado: la solicitud guarda cuál se levanta', () => {
+  it('el gate recibe el apagado vigente y, al aprobar, se levanta sólo ése', async () => {
+    const SET_AT = '2026-12-01T10:00:00.000Z';
+    const registrados = new Map<
+      string,
+      {
+        schema: { parse: (v: unknown) => unknown };
+        summary: (i: never, actor: string) => unknown;
+        execute: (actor: string, i: never) => Promise<unknown>;
+      }
+    >();
+    const gate = vi.fn(() => Promise.resolve());
+    const supervision = {
+      register: vi.fn((kind: string, def: never) => registrados.set(kind, def)),
+      gate,
+      standing: () => Promise.resolve('full'),
+      describeTenant: () => Promise.resolve('«Norte» (agency)'),
+    };
+    const health = {
+      clearKillSwitch: vi.fn(() => Promise.resolve({ code: 'sabre' })),
+      activeKillSwitchSetAt: vi.fn(() => Promise.resolve(SET_AT)),
+    };
+    const controller = new ProviderEnablementController(
+      {} as unknown as ProviderEnablementService,
+      { isSuperadmin: () => Promise.resolve(true) } as unknown as NetworkService,
+      health as unknown as ProviderHealthService,
+      supervision as unknown as SupervisionService,
+      { notify: vi.fn() } as unknown as KillSwitchNoticeService,
+    );
+    controller.onModuleInit();
+
+    await controller.clearKillSwitch(USUARIO, 'sabre', { reason: 'Sabre volvió' });
+    expect(gate).toHaveBeenCalledWith(USUARIO, 'providers.kill_switch.clear', {
+      code: 'sabre',
+      dto: { reason: 'Sabre volvió' },
+      activeSetAt: SET_AT,
+    });
+
+    const def = registrados.get('providers.kill_switch.clear')!;
+    const input = def.schema.parse({ code: 'sabre', dto: {}, activeSetAt: SET_AT }) as never;
+    expect(def.summary(input, USUARIO)).toBe(
+      `Proveedores: levantar el apagado de emergencia de sabre (el puesto el ${SET_AT})`,
+    );
+    await def.execute(USUARIO, input);
+    expect(health.clearKillSwitch).toHaveBeenLastCalledWith(USUARIO, 'sabre', null, SET_AT);
   });
 });
 

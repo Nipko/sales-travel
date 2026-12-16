@@ -4,9 +4,10 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { canGrantRole, ROLE_RANK } from '../auth/roles.js';
+import { canGrantRole, isPlatformRole, ROLE_RANK } from '../auth/roles.js';
 import type { Role, TenantType } from '../database/database.types.js';
 import { TenantHierarchyError } from '../database/tenant-hierarchy-errors.js';
+import { PlatformRoleManagedElsewhereError } from '../platform-admins/platform-admins.errors.js';
 
 /**
  * Las reglas de la API para armar la red (D4 A), sin base: qué tipo nace bajo cada padre, quién
@@ -260,7 +261,7 @@ export interface MemberSupportRequest {
   readonly actorIsSuperadmin: boolean;
   /**
    * Las memberships del objetivo que cuentan: TODAS sus activas, en cualquier red, más la del nodo
-   * de la ruta aunque esté suspendida.
+   * de la ruta aunque esté suspendida, y las de plataforma aunque estén suspendidas.
    */
   readonly targetMemberships: readonly TargetMembership[];
   /** El rol con que el actor administra cada nodo (roleOver). Sin entrada = no lo administra. */
@@ -283,6 +284,12 @@ export function assertCanSupportMember(req: MemberSupportRequest): void {
   if (req.actorUserId === req.targetUserId) throw new MemberSelfActionError();
   // Sin memberships no hay nada que lo ate a la red del actor: se falla cerrado.
   if (req.targetMemberships.length === 0) throw new MemberNotFoundError();
+  // Antes del pase del superadmin, a propósito: el 2FA, las sesiones o la contraseña de un superadmin
+  // no se tocan como soporte de nodo. Desde acá un supervisado le sacaba el 2FA a un pleno sin
+  // solicitud ni aprobación; se gestionan en Plataforma → Superadmins, como su rol y su estado.
+  if (req.targetMemberships.some((m) => isPlatformRole(m.role))) {
+    throw new PlatformRoleManagedElsewhereError();
+  }
   if (req.actorIsSuperadmin) return;
 
   if (req.targetMemberships.some((m) => !req.actorRoles.has(m.tenantId))) {

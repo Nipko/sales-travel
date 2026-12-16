@@ -26,6 +26,7 @@ import {
   type CallPolicy,
   type FlightProviderAdapter,
   type ProviderCapabilities,
+  type ProviderSettlement,
   type ProviderVertical,
   type TenantAdapter,
   type TenantProviderFactory,
@@ -83,6 +84,13 @@ export class TravelportProviderFactory implements TenantProviderFactory<FlightPr
   readonly code = TRAVELPORT_PROVIDER_CODE;
   readonly vertical: ProviderVertical = 'flights';
   readonly defaultCallPolicy: CallPolicy = 'opt-in';
+  /**
+   * Como Sabre: el tiquete sale en CASH (o factura) por BSP y lo paga el dueño de la cuenta, así
+   * que la reserva retiene la cartera del nodo que vende y la de su red (SAB-FD-2 A; docs/platform/12
+   * §14). Sin declararlo, Travelport caía en `provider-direct` y reservaba sin retener nada (CAMP-39).
+   * Una cuenta de preproducción (`pp`) no retiene: la decide el entorno, como CERT en Sabre.
+   */
+  readonly settlement: ProviderSettlement = 'network-wallet';
   readonly capabilities: ProviderCapabilities;
 
   private readonly logger = new Logger('Travelport');

@@ -150,6 +150,22 @@ export class FlightDeadlineAlertStore {
             ),
           ),
         )
+        // Con una emisión en duda no se pide «emítela»: puede haber tiquetes que todavía no
+        // leímos, y el vendedor emitía otra vez por el GDS.
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('order_operations as op')
+                .select(sql<number>`1`.as('one'))
+                .whereRef('op.order_id', '=', 'o.id')
+                .where('op.tenant_id', '=', tenantId)
+                .where('op.type', '=', 'issue')
+                .where('op.status', '=', 'failed')
+                .where(sql<boolean>`(op.result ->> 'reconciliationRequired') = 'true'`),
+            ),
+          ),
+        )
         .orderBy('t.ticketing_deadline_at')
         .orderBy('o.id')
         .limit(limit)

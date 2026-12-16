@@ -32,6 +32,20 @@ export class DespegarReservationOwnership {
     });
   }
 
+  /** La orden del tenant a la que pertenece la reserva, si la hay. */
+  async orderOf(tenantId: string, reservationId: string): Promise<string | undefined> {
+    return this.db.withTenant(tenantId, async (trx) => {
+      const r = await sql<{ id: string }>`
+        SELECT id FROM orders
+        WHERE tenant_id = ${tenantId}::uuid
+          AND provider = ${DESPEGAR_HOTELS_PROVIDER_CODE}
+          AND provider_order_id = ${reservationId}
+        LIMIT 1
+      `.execute(trx);
+      return r.rows[0]?.id;
+    });
+  }
+
   /** Anota la reserva de un Book directo a nombre del tenant. Una ya anotada no cambia de dueño. */
   async record(tenantId: string, reservationId: string, userId?: string): Promise<void> {
     await this.db.withTenant(tenantId, (trx) =>

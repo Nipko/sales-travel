@@ -97,12 +97,17 @@ interface Quotation {
   createdAt: string;
 }
 
+// El PDF se genera en el servidor (UTC): sin zona explícita, una cotización de las 21:00 salía
+// fechada al día siguiente.
+const PDF_TIME_ZONE = 'America/Bogota';
+
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString('es-CO', {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: PDF_TIME_ZONE,
   });
 }
 
@@ -470,6 +475,7 @@ function QuotationPDF({ q, branding }: { q: Quotation; branding: TenantBranding 
                   year: 'numeric',
                   hour: '2-digit',
                   minute: '2-digit',
+                  timeZone: PDF_TIME_ZONE,
                 })}`
               : 'Precio y disponibilidad sujetos a confirmación al momento de reservar.'}
           </Text>

@@ -183,6 +183,28 @@ describe('RequestContextMiddleware', () => {
     }
   });
 
+  it('un request anónimo no consulta el dominio en la base ni hereda su tenant', async () => {
+    const resolveTenantByHost = vi.fn(() => Promise.resolve('t-dominio'));
+    const network = {
+      canAccessTenant: vi.fn(),
+      resolveTenantByHost,
+    } as unknown as NetworkService;
+    const sessions = { validate: vi.fn() } as unknown as SessionService;
+    const jwt = { verify: vi.fn() } as unknown as JwtService;
+    const middleware = new RequestContextMiddleware(jwt, network, sessions);
+    let seen: RequestContext | undefined;
+    const req = {
+      headers: { 'x-forwarded-host': 'viajes.example.test', host: 'api:3000' },
+      ip: '172.18.0.5',
+    } as unknown as Request;
+    await middleware.use(req, {} as Response, () => {
+      seen = currentContext();
+    });
+    expect(resolveTenantByHost).not.toHaveBeenCalled();
+    expect(seen?.tenantId).toBeUndefined();
+    expect(seen?.userId).toBeUndefined();
+  });
+
   it('con el secreto del panel, la IP y el navegador son los del usuario', async () => {
     vi.stubEnv('INTERNAL_PROXY_SECRET', SECRET);
     const { context } = await contextFor(valid(), {

@@ -318,6 +318,15 @@ describe('errors[] dentro del cuerpo: el vocabulario de errores de la lista ofic
     ).toEqual(['provider-rejected', 'price-changed']);
   });
 
+  it('PRINTER_NOT_ASSIGNED avisa que falta la impresora de la oficina (CAMP-01)', () => {
+    expect(
+      mapSabreFulfillResponse(
+        withErrors({ category: 'APPLICATION_ERROR', type: 'PRINTER_NOT_ASSIGNED' }),
+        ONE,
+      ).warnings,
+    ).toEqual(['provider-rejected', 'ticket-printer-missing']);
+  });
+
   it('«ya estaba emitida» mezclado con otro error no se da por emitida', () => {
     expect(
       mapSabreFulfillResponse(
@@ -510,3 +519,31 @@ function findRepoRoot(): string {
     dir = parent;
   }
 }
+
+describe('con EMD pedidos, ISSUED exige un EMD emitido por servicio', () => {
+  const ticket = { number: '0016802004060', ticketStatusCode: 'TE', isCommitted: true };
+  const emd = { number: '0457766554433', ticketStatusCode: 'ME', isCommitted: true };
+
+  it('el tiquete sin el EMD pedido no es ISSUED: queda en duda para que lo decida la lectura', () => {
+    const mapped = mapSabreFulfillResponse(
+      { tickets: [ticket] },
+      { travelerCount: 1, ancillaryItemIds: ['7'] },
+    );
+    expect(mapped.verdict).toBe('UNVERIFIED');
+    expect(mapped.warnings).toContain('documents-missing');
+  });
+
+  it('con un EMD por servicio, ISSUED', () => {
+    const mapped = mapSabreFulfillResponse(
+      { tickets: [ticket, emd] },
+      { travelerCount: 1, ancillaryItemIds: ['7'] },
+    );
+    expect(mapped.verdict).toBe('ISSUED');
+  });
+
+  it('sin EMD pedidos, como siempre', () => {
+    expect(mapSabreFulfillResponse({ tickets: [ticket] }, { travelerCount: 1 }).verdict).toBe(
+      'ISSUED',
+    );
+  });
+});

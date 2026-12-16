@@ -1013,3 +1013,145 @@ function findRepoRoot(): string {
     dir = parent;
   }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Lote 10: confirmación por lectura, emisión parcial dentro del 200, tramos y oficina
+// ---------------------------------------------------------------------------------------------
+
+/** La emisión de `fulfilledCash` con un segundo tiquete: dos pasajeros, dos números. */
+function fulfilledForTwo(): Json {
+  const base = fulfilledCash();
+  const [first] = base['tickets'] as Json[];
+  return { ...base, tickets: [first, { ...first, number: '0016802004061' }] };
+}
+
+/** Las dos lecturas posibles tras emitir a dos: cada uno con el suyo, o sólo el primero. */
+const issuedTwo = (): Json =>
+  booking({
+    tickets: [
+      { number: '0016802004060', travelerIndex: 1 },
+      { number: '0016802004061', travelerIndex: 2 },
+    ],
+  });
+const issuedFirstOfTwo = (): Json =>
+  booking({ tickets: [{ number: '0016802004060', travelerIndex: 1 }] });
+
+describe('issueTickets — con más de un pasajero, ISSUED se confirma con una lectura', () => {
+  it('la lectura ve un tiquete por pasajero: ISSUED', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued()), ok(issuedTwo())],
+      [SABRE_FULFILL_PATH]: [ok(fulfilledForTwo())],
+    });
+    const result = await h.adapter.issueTickets(PNR, CTX, { travelerCount: 2 });
+    expect(result.outcome).toBe('ISSUED');
+    expect(result.documents.map((d) => d.travelerIndex)).toEqual([0, 1]);
+    expect(h.paths()).toEqual([SABRE_GET_BOOKING_PATH, SABRE_FULFILL_PATH, SABRE_GET_BOOKING_PATH]);
+  });
+
+  it('dos tiquetes en la respuesta y la lectura sólo ve uno de quién es: PARTIAL', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued()), ok(issuedFirstOfTwo())],
+      [SABRE_FULFILL_PATH]: [ok(fulfilledForTwo())],
+    });
+    const result = await h.adapter.issueTickets(PNR, CTX, { travelerCount: 2 });
+    expect(result.outcome).toBe('PARTIAL');
+    expect(result.warnings).toContain('documents-missing');
+  });
+
+  it('si la lectura de confirmación falla, NEEDS_HUMAN con los números de la emisión', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued()), { status: 400, body: { errors: [] } }],
+      [SABRE_FULFILL_PATH]: [ok(fulfilledForTwo())],
+    });
+    const result = await h.adapter.issueTickets(PNR, CTX, { travelerCount: 2 });
+    expect(result.outcome).toBe('NEEDS_HUMAN');
+    expect(result.warnings).toContain('reconciliation-failed');
+    expect(result.documents.map((d) => d.number)).toEqual(['0016802004060', '0016802004061']);
+  });
+
+  it('con un pasajero no hay lectura de más', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued())],
+      [SABRE_FULFILL_PATH]: [ok(fulfilledCash())],
+    });
+    expect((await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 })).outcome).toBe('ISSUED');
+    expect(h.paths()).toEqual([SABRE_GET_BOOKING_PATH, SABRE_FULFILL_PATH]);
+  });
+});
+
+describe('issueTickets — un 200 con errors[] y tiquetes es una emisión parcial, no un rechazo', () => {
+  it('«no se emitió» con números en el cuerpo: NEEDS_HUMAN y los números se conservan', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued()), ok(issuedOne())],
+      [SABRE_FULFILL_PATH]: [
+        ok({
+          tickets: [{ number: '0016802004060', ticketStatusCode: 'TE' }],
+          errors: [{ category: 'APPLICATION_ERROR', type: 'PRINTER_NOT_ASSIGNED' }],
+        }),
+      ],
+    });
+    const result = await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 });
+    expect(result.outcome).toBe('NEEDS_HUMAN');
+    expect(result.documents.map((d) => d.number)).toEqual(['0016802004060']);
+    expect(result.issues.map((issue) => issue.type)).toContain('PRINTER_NOT_ASSIGNED');
+  });
+
+  it('un error que no descarta la emisión con un tiquete: se relee y decide la lectura', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(notIssued()), ok(issuedOne())],
+      [SABRE_FULFILL_PATH]: [
+        ok({
+          tickets: [{ number: '0016802004060', ticketStatusCode: 'TE' }],
+          errors: [{ category: 'INTERNAL_ERROR', type: 'DOWNLINE_SERVICE_ERROR' }],
+        }),
+      ],
+    });
+    const result = await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 });
+    expect(result.outcome).toBe('ISSUED');
+    expect(result.warnings).toContain('reconciled');
+    expect(h.paths()).toEqual([SABRE_GET_BOOKING_PATH, SABRE_FULFILL_PATH, SABRE_GET_BOOKING_PATH]);
+  });
+});
+
+describe('issueTickets — un tramo sin confirmar no se emite', () => {
+  function withSegment(code: string, name: string): Json {
+    const base = notIssued();
+    const [flight] = base['flights'] as Json[];
+    return { ...base, flights: [{ ...flight, flightStatusCode: code, flightStatusName: name }] };
+  }
+
+  it('en lista de espera: lanza SEGMENT_NOT_CONFIRMED y la emisión no sale', async () => {
+    const h = wire({ [SABRE_GET_BOOKING_PATH]: [ok(withSegment('HL', 'Waitlisted'))] });
+    const error = await rejection(() => h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 }));
+    expect(error).toBeInstanceOf(SabreTicketingNotSentError);
+    expect((error as SabreTicketingNotSentError).code).toBe('SEGMENT_NOT_CONFIRMED');
+    expect((error as SabreTicketingNotSentError).sentToProvider).toBe(false);
+    expect(h.paths()).toEqual([SABRE_GET_BOOKING_PATH]);
+  });
+
+  it('un cambio de horario confirmado (TK) no frena la emisión', async () => {
+    const h = wire({
+      [SABRE_GET_BOOKING_PATH]: [ok(withSegment('TK', 'Confirmed'))],
+      [SABRE_FULFILL_PATH]: [ok(fulfilledCash())],
+    });
+    expect((await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 })).outcome).toBe('ISSUED');
+  });
+});
+
+describe('issueTickets — el log dice por qué oficina salió la emisión (H-07)', () => {
+  it.each([
+    [{}, 'home-pcc'],
+    [{ ticketingPcc: 'A1B2', isolatedTargetPccSession: true }, 'h07-ticketing-pcc'],
+  ] as const)('%o → %s', async (settings, routing) => {
+    const h = wire(
+      {
+        [SABRE_GET_BOOKING_PATH]: [ok(notIssued())],
+        [SABRE_FULFILL_PATH]: [ok(fulfilledCash())],
+      },
+      { settings },
+    );
+    await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 });
+    expect(issueLine(h.logs).meta?.['routing']).toBe(routing);
+    expect(JSON.stringify(h.logs)).not.toContain('A1B2');
+  });
+});

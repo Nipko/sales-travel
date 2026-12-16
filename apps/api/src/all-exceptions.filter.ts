@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ExceptionFilter,
   Catch,
   ArgumentsHost,
@@ -61,6 +62,25 @@ function malformedIdHttpError(exception: unknown, request: Request): HttpExcepti
     error: 'Bad Request',
     message: 'El identificador no es válido.',
     reason: 'INVALID_ID',
+  });
+}
+
+/** SQLSTATE de Postgres para una fila que choca con un índice único. */
+const PG_UNIQUE_VIOLATION = '23505';
+
+/**
+ * Un índice único que frenó un alta o un cambio (el mismo documento dos veces, una carrera entre dos
+ * pedidos iguales): es un conflicto con lo que ya existe, no un error nuestro. Sale 409 genérico sin
+ * el texto de Postgres, que cita el índice y los valores repetidos. Los servicios que conocen el
+ * índice responden antes con un mensaje propio; esto es la red para los que no.
+ */
+function uniqueViolationHttpError(exception: unknown): HttpException | undefined {
+  if (typeof exception !== 'object' || exception === null) return undefined;
+  if ((exception as { code?: unknown }).code !== PG_UNIQUE_VIOLATION) return undefined;
+  return new ConflictException({
+    error: 'Conflict',
+    message: 'Ya existe un registro con esos datos. Revisa si ya estaba cargado.',
+    reason: 'DUPLICATE_RECORD',
   });
 }
 
@@ -170,7 +190,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
         walletHoldHttpError(exception) ??
         portfolioHttpError(exception) ??
         bodyParserHttpError(exception) ??
-        malformedIdHttpError(exception, host.switchToHttp().getRequest<Request>());
+        malformedIdHttpError(exception, host.switchToHttp().getRequest<Request>()) ??
+        uniqueViolationHttpError(exception);
       if (translated !== undefined) {
         this.catch(translated, host);
         return;
@@ -244,6 +265,10 @@ export class AllExceptionsFilter implements ExceptionFilter {
       return 'No tienes una membresía activa para acceder. Pide acceso al administrador de tu agencia.';
     if (m === 'unauthorized') return 'Tu sesión expiró o no iniciaste sesión. Vuelve a ingresar.';
     if (m === 'forbidden') return 'No tienes permiso para realizar esta acción.';
+    // RolesGuard y algunos controladores: llegaba en inglés a quien le bajaron el rol con la
+    // pantalla abierta.
+    if (m.includes('insufficient role') || m.includes('admin role required'))
+      return 'Tu rol no permite esta acción. Si te cambiaron el rol, vuelve a cargar la página.';
     // El 429 de @nestjs/throttler dice "ThrottlerException: Too Many Requests": con `===` llegaba
     // en inglés a la pantalla (Equipo lo muestra tal cual).
     if (m === 'too many requests' || m.endsWith(': too many requests'))

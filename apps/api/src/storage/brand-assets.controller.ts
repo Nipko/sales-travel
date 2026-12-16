@@ -13,6 +13,7 @@ import { Roles } from '../auth/decorators/roles.decorator.js';
 import { AGENCY_ADMIN_ROLES } from '../auth/roles.js';
 import { DatabaseService } from '../database/database.service.js';
 import { NetworkService } from '../network/network.service.js';
+import { SellerRateLimit } from '../throttler/seller-rate-limit.guard.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { UploadBrandAssetSchema, type UploadBrandAssetDto } from './brand-assets.schemas.js';
 import { LocalDiskStorageAdapter } from './local-disk-storage.adapter.js';
@@ -98,6 +99,10 @@ export class BrandAssetsController {
    * un parser de multipart sólo para esto.
    */
   @Post()
+  // Cada subida escribe en el disco del VPS: sin tope, un admin (o un script con su sesión) lo
+  // llenaba. Por usuario y no por IP: el panel sube desde su servidor, con una sola IP. 20 y no 10:
+  // cuentan también las rechazadas, y las pruebas de AGE-06 mandan 13 seguidas con el mismo admin.
+  @SellerRateLimit({ bucket: 'brand-assets-upload', limit: 20, ttlMs: 60_000 })
   async upload(
     @CurrentUser() userId: string | undefined,
     @Param('id') tenantId: string,
@@ -134,6 +139,9 @@ export class BrandAssetsController {
     const url = this.storage.publicUrlFor(key);
     const column = dto.kind === 'logo' ? 'logo_url' : 'favicon_url';
 
+    // El archivo anterior NO se borra: los correos y PDF de cotización ya enviados llevan la URL
+    // absoluta del logo, y borrarlo les rompería la imagen a los clientes. El disco lo acotan el
+    // tope de subidas por usuario y los 512 KB por archivo.
     await this.db.withRequestContext({ userId, tenantId }, (trx) =>
       trx
         .updateTable('tenants')

@@ -116,10 +116,12 @@ const s = StyleSheet.create({
 });
 
 function issuedAt(): string {
+  // Se genera en el servidor (UTC): sin zona, de noche el voucher salía con la fecha de mañana.
   return new Date().toLocaleDateString('es-CO', {
     day: 'numeric',
     month: 'long',
     year: 'numeric',
+    timeZone: 'America/Bogota',
   });
 }
 

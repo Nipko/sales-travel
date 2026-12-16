@@ -99,11 +99,17 @@ export function includesBaggage(
 /** Cada regla por separado: los conteos del panel necesitan aplicar todas menos una. */
 type Rule = 'stops' | 'carriers' | 'times' | 'duration' | 'baggage' | 'airports' | 'price';
 
+/**
+ * `priceCurrency` es la moneda del tope de precio (la principal de la lista, la misma del panel).
+ * Con el tope puesto, un vuelo en otra moneda NO pasa: su cifra no se puede comparar con el tope,
+ * y dejarlo pasar mostraría «hasta $ 900.000» junto a una tarifa de BRL 1.286 que puede costar más.
+ */
 function passes(
   group: FlightGroup,
   f: FlightFilterState,
   leg: number | undefined,
-  skip?: Rule,
+  skip: Rule | undefined,
+  priceCurrency: string | undefined,
 ): boolean {
   if (skip !== 'stops' && f.maxStops !== null && stopsOf(group, leg) > f.maxStops) return false;
   if (
@@ -141,7 +147,11 @@ function passes(
   ) {
     return false;
   }
-  if (skip !== 'price' && f.maxPriceMinor !== null && groupPrice(group) > f.maxPriceMinor) {
+  if (
+    skip !== 'price' &&
+    f.maxPriceMinor !== null &&
+    (groupCurrency(group) !== priceCurrency || groupPrice(group) > f.maxPriceMinor)
+  ) {
     return false;
   }
   return true;
@@ -151,8 +161,43 @@ export function applyFlightFilters(
   groups: readonly FlightGroup[],
   f: FlightFilterState,
   leg?: number,
+  preferredCurrency?: string,
 ): FlightGroup[] {
-  return groups.filter((g) => passes(g, f, leg));
+  const currency = mainCurrency(groups, preferredCurrency);
+  return groups.filter((g) => passes(g, f, leg, undefined, currency));
+}
+
+/**
+ * Puntaje de «Mejor» por vuelo: menor es mejor. Se calcula una vez por vuelo contra el más barato y
+ * el más corto de la lista, y después se ordena por el número. Comparar de a pares con cocientes
+ * relativos a cada par no era transitivo (A antes que B, B antes que C y C antes que A) y el orden
+ * dependía del algoritmo de `sort`.
+ *
+ * El precio se normaliza dentro de su moneda: una cifra en BRL no se divide por una en COP.
+ */
+export function bestScores(groups: readonly FlightGroup[], leg?: number): Map<FlightGroup, number> {
+  const minPrice = new Map<string, number>();
+  for (const g of groups) {
+    const currency = groupCurrency(g) ?? '';
+    const price = groupPrice(g);
+    if (Number.isFinite(price) && price < (minPrice.get(currency) ?? Number.POSITIVE_INFINITY)) {
+      minPrice.set(currency, price);
+    }
+  }
+  const durations = groups.map((g) => durationOf(g, leg)).filter((d) => d > 0);
+  const minDuration = durations.length > 0 ? Math.min(...durations) : 0;
+
+  const scores = new Map<FlightGroup, number>();
+  for (const g of groups) {
+    const price = groupPrice(g);
+    const floor = minPrice.get(groupCurrency(g) ?? '');
+    const priceScore =
+      Number.isFinite(price) && floor !== undefined ? price / Math.max(floor, 1) : 1_000;
+    const duration = durationOf(g, leg);
+    const durationScore = minDuration > 0 && duration > 0 ? duration / minDuration : 1_000;
+    scores.set(g, priceScore * 0.5 + durationScore * 0.3 + stopsOf(g, leg) * 0.2);
+  }
+  return scores;
 }
 
 export function activeFilterCount(f: FlightFilterState): number {
@@ -204,7 +249,7 @@ export function deriveFilterOptions(
   preferredCurrency?: string,
 ): FilterOptions {
   const currency = mainCurrency(groups, preferredCurrency);
-  const without = (rule: Rule) => groups.filter((g) => passes(g, f, leg, rule));
+  const without = (rule: Rule) => groups.filter((g) => passes(g, f, leg, rule, currency));
 
   const byStops = without('stops');
   const byCarrier = without('carriers');

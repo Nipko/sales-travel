@@ -279,10 +279,37 @@ export class SearchController {
       tenantId,
       venta.home ?? body.searchCriteria.currency,
     );
+    if (body.quotationId !== undefined) {
+      await this.storeRepricedOffer(tenantId, body.quotationId, priced.offer);
+    }
     return {
       ...priced,
       seatSelection: this.search.seatSelectionAvailable(priced.offer.provider.name),
     };
+  }
+
+  /**
+   * La oferta revalidada queda en la cotización. Antes sólo cambiaba en la pantalla: el correo y
+   * el PDF, que leen la cotización guardada, salían con el precio de ayer. Se guarda la que tarifó
+   * el servidor (con el waterfall de la base), nunca una del navegador, y sólo en una abierta.
+   */
+  private async storeRepricedOffer(
+    tenantId: string,
+    quotationId: string,
+    offer: OfferPriceEnvelope['offer'],
+  ): Promise<void> {
+    await this.db.withTenant(tenantId, (trx) =>
+      trx
+        .updateTable('quotations')
+        .set({
+          selected_offer: JSON.stringify(offer),
+          ...(offer.expiresAt ? { expires_at: new Date(offer.expiresAt) } : {}),
+        })
+        .where('id', '=', quotationId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', 'in', ['draft', 'sent', 'accepted'])
+        .execute(),
+    );
   }
 
   /**

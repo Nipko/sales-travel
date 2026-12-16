@@ -835,3 +835,113 @@ describe('sweepTenant — lo que la cola perdió', () => {
     expect(b.issueTickets).not.toHaveBeenCalled();
   });
 });
+
+describe('runVerifyJob — una emisión en duda que la última relectura confirma sin emitir', () => {
+  const VISTA_SIN_NADA: OrderView = {
+    found: true,
+    orderId: PNR,
+    status: 'ACTIVE',
+    isTicketed: false,
+    airlineLocators: [],
+    documents: [],
+    warnings: [],
+  };
+
+  async function enDuda(
+    retrieve: () => Promise<OrderView>,
+    outcome: TicketIssueOutcome = 'UNVERIFIED',
+  ) {
+    const b = banco({ issue: () => Promise.resolve(resultado(outcome)), retrieve });
+    const operationId = await pedirYEmitir(b);
+    const pasos = b.queue.issueVerifications.map((v) => v.data);
+    return { b, operationId, pasos };
+  }
+
+  it('reserva viva, sin emitir y sin documentos: fallida y reintentable, con su evento', async () => {
+    const { b, operationId, pasos } = await enDuda(() => Promise.resolve(VISTA_SIN_NADA));
+
+    // Los pasos intermedios no reabren nada: puede ser que el tiquete tarde en aparecer.
+    await b.service.runVerifyJob(pasos[0], { final: false });
+    await b.service.runVerifyJob(pasos[1], { final: false });
+    expect(resultadoDe(b, operationId)).toMatchObject({ reconciliationRequired: true });
+
+    await b.service.runVerifyJob(pasos[2], { final: false });
+
+    expect(b.store.operation(operationId)).toMatchObject({ status: 'failed' });
+    expect(b.store.operation(operationId)?.lastError).toContain('Puedes volver a pedir');
+    expect(resultadoDe(b, operationId)).toMatchObject({
+      outcome: 'FAILED',
+      source: 'reconciliation',
+      retryable: true,
+      reconciliationRequired: false,
+      retryForbidden: false,
+    });
+    expect(b.audit.ofType(ORDER_EVENTS.escalated)).toEqual([]);
+    const eventos = b.audit.ofType(ORDER_EVENTS.issueFailed);
+    expect(eventos.at(-1)?.payload).toMatchObject({
+      operationId,
+      outcome: 'FAILED',
+      previousOutcome: 'UNVERIFIED',
+      source: 'reconciliation',
+      retryable: true,
+      nothingIssued: true,
+    });
+
+    // Un reintento del último paso no escala lo que ya se concilió.
+    await b.service.runVerifyJob(pasos[2], { final: true });
+    expect(b.audit.ofType(ORDER_EVENTS.escalated)).toEqual([]);
+
+    // Y el vendedor la puede volver a pedir.
+    const otra = await b.service.requestIssue(TENANT, fila(), USER);
+    expect(otra.operationId).not.toBe(operationId);
+    expect(b.issueTickets).toHaveBeenCalledOnce();
+  });
+
+  it.each<[string, OrderView]>([
+    ['figura emitida', { ...VISTA_SIN_NADA, isTicketed: true }],
+    ['cancelada', { ...VISTA_SIN_NADA, status: 'CANCELLED' }],
+    ['sin estado', { ...VISTA_SIN_NADA, status: undefined }],
+    ['con un tiquete anulado', { ...VISTA_SIN_NADA, documents: [tiquete(0, 'VOIDED')] }],
+    ['con números sueltos', { ...VISTA_SIN_NADA, ticketNumbers: ['0451234567890'] }],
+  ])('con evidencia de emisión (%s) el bloqueo sigue y escala', async (_caso, vista) => {
+    const { b, operationId, pasos } = await enDuda(() => Promise.resolve(vista));
+
+    await b.service.runVerifyJob(pasos[2], { final: false });
+
+    expect(resultadoDe(b, operationId)).toMatchObject({
+      reconciliationRequired: true,
+      retryForbidden: true,
+      verification: { exhausted: true },
+    });
+    expect(b.audit.first(ORDER_EVENTS.escalated)?.payload).toMatchObject({
+      reason: 'issue-unverified',
+    });
+  });
+
+  it('NEEDS_HUMAN (el proveedor declaró la duda) nunca se reabre sola', async () => {
+    const { b, operationId, pasos } = await enDuda(
+      () => Promise.resolve(VISTA_SIN_NADA),
+      'NEEDS_HUMAN',
+    );
+
+    await b.service.runVerifyJob(pasos[2], { final: false });
+
+    expect(resultadoDe(b, operationId)).toMatchObject({ reconciliationRequired: true });
+    await expect(b.service.requestIssue(TENANT, fila(), USER)).rejects.toThrow(
+      ISSUE_CLAIM_MESSAGES['previous-unverified'],
+    );
+  });
+
+  it('la emisión devolvió documentos: aunque la lectura no vea nada, no se reabre', async () => {
+    const b = banco({
+      issue: () => Promise.resolve(resultado('UNVERIFIED', [tiquete(0, 'UNKNOWN')])),
+      retrieve: () => Promise.resolve(VISTA_SIN_NADA),
+    });
+    const operationId = await pedirYEmitir(b);
+    const pasos = b.queue.issueVerifications.map((v) => v.data);
+
+    await b.service.runVerifyJob(pasos[2], { final: false });
+
+    expect(resultadoDe(b, operationId)).toMatchObject({ reconciliationRequired: true });
+  });
+});

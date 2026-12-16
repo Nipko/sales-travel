@@ -112,8 +112,11 @@ describe('Reservas ofrece «Emitir tiquete»', () => {
   const page = readFileSync(fileURLToPath(new URL('../page.tsx', import.meta.url)), 'utf8');
 
   it('en la fila y en el detalle, sólo cuando se puede emitir', () => {
-    expect(page).toContain('canIssueTicket(order) && (');
-    expect(page).toContain('const canIssue = !isCar && canIssueTicket(order) && !issueInFlight;');
+    // Y nunca sobre un vuelo que ya salió sin emitir (CAMP-28).
+    expect(page).toContain('canIssueTicket(order) && !isExpiredFlightOrder(order) && (');
+    expect(page).toContain(
+      'const canIssue = !isCar && !expired && canIssueTicket(order) && !issueInFlight;',
+    );
   });
 
   it('el diálogo pide; la página sigue la operación y avisa al terminar', () => {

@@ -148,3 +148,27 @@ export function createOrderErrorMessage(body: CreateOrderResponseBody): string |
 export function shouldShowBookingForm(result: BookingOutcomeView | null): boolean {
   return result === null || result.outcome === 'FAILED';
 }
+
+const BOOKABLE_QUOTATION_STATUSES: readonly string[] = ['draft', 'sent', 'accepted'];
+
+/** Sólo una cotización abierta se reserva: las demás ya terminaron o ya son una reserva. */
+export function isBookableQuotation(status: string): boolean {
+  return BOOKABLE_QUOTATION_STATUSES.includes(status);
+}
+
+const CLOSED_STATUS_TEXT: Record<string, string> = {
+  cancelled: 'cancelada',
+  rejected: 'rechazada',
+  expired: 'expirada',
+};
+
+/**
+ * El aviso en lugar del formulario para una cotización cerrada. `booked` no lleva aviso: ya es una
+ * reserva y la pantalla no tiene nada nuevo que ofrecer.
+ */
+export function closedQuotationNotice(status: string): string | undefined {
+  const text = CLOSED_STATUS_TEXT[status];
+  return text === undefined
+    ? undefined
+    : `Esta cotización está ${text}: no se puede reservar. Crea una nueva búsqueda.`;
+}

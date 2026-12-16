@@ -113,8 +113,44 @@ export const ReshopOrderSchema = z.object({
 });
 export type ReshopOrderInput = z.infer<typeof ReshopOrderSchema>;
 
+/**
+ * El pago que manda el panel. El monto y la moneda ya no se leen: los pone el servidor con el total
+ * del proveedor (antes cualquier cliente decidía cuánto se cobraba). Se aceptan para no romper un
+ * panel viejo, y se descartan.
+ */
 export const PayOrderSchema = z.object({
-  payment: z.record(z.unknown()),
+  payment: z
+    .object({
+      type: z.enum(['Credit Card', 'Cash', 'GOV']),
+      card: z
+        .object({
+          brandCode: z.enum(['VI', 'AX', 'CA', 'DC', 'TN', 'HC', 'EL', 'TP']),
+          holderName: z.string().trim().min(1).max(60),
+          number: z.string().regex(/^\d{13,19}$/),
+          expirationDate: z.string().regex(/^\d{4}$/),
+          securityCode: z
+            .string()
+            .regex(/^\d{3,4}$/)
+            .optional(),
+        })
+        .strict()
+        .optional(),
+      payer: z
+        .object({
+          name: z.string().trim().min(1).max(60),
+          surname: z.string().trim().min(1).max(60),
+          taxId: z.string().trim().max(30).optional(),
+        })
+        .strict()
+        .optional(),
+      amount: z.unknown().optional(),
+      currency: z.unknown().optional(),
+    })
+    .strict()
+    .refine((p) => p.type !== 'Credit Card' || p.card !== undefined, {
+      message: 'Faltan los datos de la tarjeta.',
+      path: ['card'],
+    }),
 });
 export type PayOrderInput = z.infer<typeof PayOrderSchema>;
 

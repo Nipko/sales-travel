@@ -14,4 +14,12 @@ describe('declinedMessage', () => {
       'Motivo: UNABLE_TO_SELL_SEGMENT.',
     );
   });
+
+  it('si el precio o el horario cambiaron no se invita a reintentar la misma cotización', () => {
+    const m = declinedMessage(['TP-PRICE-CHANGED']);
+    expect(m).toContain('El precio cambió al confirmar.');
+    expect(m).toContain('Vuelve a cotizar');
+    expect(m).not.toContain('sigue disponible');
+    expect(m).not.toContain('TP-PRICE-CHANGED');
+  });
 });

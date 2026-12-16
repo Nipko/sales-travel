@@ -22,6 +22,7 @@ const SELECTION = {
   base: { amountMinor: 11800, currency: 'USD' },
   tax: { amountMinor: 2550, currency: 'USD' },
   rateAmount: { amountMinor: 14350, currency: 'USD' },
+  paymentOption: 'ppd',
 };
 
 const INPUT = {
@@ -62,23 +63,41 @@ function setup() {
   };
   const factory = { forTenant: vi.fn(() => Promise.resolve(adapter)) };
   const pricing = {
-    computeWaterfall: vi.fn((_t: string, _v: string, net: number) =>
-      Promise.resolve({ finalMinor: net + 650, netMinor: net, totalMarkupMinor: 650 }),
+    rulesForOffer: vi.fn(() =>
+      Promise.resolve([
+        { tenantId: 'cons', tenantName: 'Cons', level: 0, ruleType: 'fixed', valueMinor: 650 },
+      ]),
     ),
     pricingForTenant: vi.fn(() => Promise.resolve(null)),
   };
-  const orders = { recordExternalOrder: vi.fn(() => Promise.resolve({ id: 'order-1' })) };
+  // La orden se abre antes de confirmar (CAMP-30): su total es el que se retiene.
+  const orders = {
+    openExternalCreateIntent: vi.fn(() =>
+      Promise.resolve({ id: 'order-1', create_request_key: 'c:k' }),
+    ),
+    failExternalCreateIntent: vi.fn(() => Promise.resolve(true)),
+    settleExternalCreateIntent: vi.fn(() => Promise.resolve({ id: 'order-1' })),
+  };
+  const policy = {
+    assertBookingHoldAffordable: vi.fn(() => Promise.resolve()),
+    holdBookingIntent: vi.fn(() => Promise.resolve({ status: 'held' })),
+    previewBookingHold: vi.fn(() => Promise.resolve({ status: 'ok', currency: 'USD' })),
+  };
+  const holds = { settle: vi.fn(() => Promise.resolve('released')) };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const selections = new CarSelectionStore();
   const service = new CarsService(
     factory as never,
     {} as never,
     pricing as never,
-    orders as never,
+    {} as never,
     audit as never,
     {} as never,
     undefined,
     selections,
+    policy as never,
+    holds as never,
+    orders as never,
   );
   vi.spyOn(
     service as unknown as { resolveSource: () => Promise<string> },
@@ -127,7 +146,7 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
         total: SELECTION.rateAmount,
       }),
     );
-    expect(orders.recordExternalOrder).toHaveBeenCalledWith(
+    expect(orders.openExternalCreateIntent).toHaveBeenCalledWith(
       TENANT,
       USER,
       expect.objectContaining({ totalAmountMinor: 14350 + 650 }),
@@ -147,7 +166,7 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
       'CAR_PRICE_MISMATCH',
     );
     expect(adapter.confirm).not.toHaveBeenCalled();
-    expect(orders.recordExternalOrder).not.toHaveBeenCalled();
+    expect(orders.openExternalCreateIntent).not.toHaveBeenCalled();
   });
 
   it('sin selección guardada (otra sesión, otro nodo o vencida) no reserva', async () => {
@@ -168,6 +187,52 @@ describe('AUT-05 el neto de un auto lo pone la selección, no el cliente', () =>
       'CAR_SELECTION_MISMATCH',
     );
     expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it('otro modo de pago que el de la tarifa elegida no reserva (A5)', async () => {
+    const { service, adapter } = setup();
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, paymentType: 'pod' }))).toBe(
+      'CAR_PAYMENT_TYPE_MISMATCH',
+    );
+    expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['otro lugar de recogida', { pickUpLocation: 'FLL' }],
+    ['otro lugar de devolución', { dropOffLocation: 'FLL' }],
+    ['otra fecha de recogida', { pickUpDate: '2026-12-02' }],
+    ['otra fecha de devolución', { dropOffDate: '2026-12-06' }],
+    ['otra hora de recogida', { pickUpHour: '1100' }],
+    ['otra hora de devolución', { dropOffHour: '0900' }],
+  ])('%s que el de la selección no reserva', async (_caso, cambio) => {
+    const { service, adapter } = setup();
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, ...cambio }))).toBe(
+      'CAR_SELECTION_MISMATCH',
+    );
+    expect(adapter.confirm).not.toHaveBeenCalled();
+  });
+
+  it('con la tarifa guardada, otro rateType no reserva; el mismo sí', async () => {
+    const { service, adapter } = setup();
+    adapter.getSelection.mockResolvedValueOnce({ ...SELECTION, rateCode: '7' } as typeof SELECTION);
+    await elegir(service);
+    expect(await reason(service.book(TENANT, USER, { ...INPUT, rateType: '9' }))).toBe(
+      'CAR_SELECTION_MISMATCH',
+    );
+    await service.book(TENANT, USER, { ...INPUT, rateType: '7' });
+    expect(adapter.confirm).toHaveBeenCalledTimes(1);
+  });
+
+  it('una selección con total en cero no se guarda: no hay neto con qué reservar', async () => {
+    const { service, adapter } = setup();
+    adapter.getSelection.mockResolvedValueOnce({
+      ...SELECTION,
+      rateAmount: { amountMinor: 0, currency: 'USD' },
+    });
+    await expect(elegir(service)).rejects.toThrow();
+    expect(await reason(service.book(TENANT, USER, INPUT))).toBe('CAR_SELECTION_EXPIRED');
   });
 
   it('una sesión reservada no se reserva dos veces; si AgentCars rechaza, se puede reintentar', async () => {

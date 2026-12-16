@@ -15,7 +15,11 @@ import { randomUUID } from 'node:crypto';
 import { sql, type SelectQueryBuilder, type SqlBool } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB } from '../database/database.types.js';
-import { PricingService, type ApplicableRule } from '../pricing/pricing.service.js';
+import {
+  PricingService,
+  rulesForCurrency,
+  type ApplicableRule,
+} from '../pricing/pricing.service.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
 import {
   PLATFORM_ID_SPACE_PROVIDER,
@@ -713,8 +717,9 @@ export class HotelsService {
     // waterfall se leen acá y no después de buscar.
     const defaults = await this.tenantDefaults(tenantId);
     const currency = resolveHotelSearchCurrency(input.currency, defaults.currency);
-    const rules = await this.pricing.getApplicableRules(tenantId, 'hotels');
-    assertRulesPriceIn(rules, currency, defaults.currency);
+    const allRules = await this.pricing.getApplicableRules(tenantId, 'hotels');
+    assertRulesPriceIn(allRules, currency, defaults.currency);
+    const rules = rulesForCurrency(allRules, currency, defaults.currency);
 
     // La cuota se comprueba antes de salir a los proveedores, que cobran por consulta. Una
     // búsqueda cuenta UNA vez aunque consulte a varios: todas sus filas comparten grupo.
@@ -875,11 +880,13 @@ export class HotelsService {
     // buscar de nuevo en lugar de sumar precios en otra moneda a la misma lista.
     const input = session.search;
     const defaults = await this.tenantDefaults(tenantId);
-    const rules = await this.pricing.getApplicableRules(tenantId, 'hotels');
+    const allRules = await this.pricing.getApplicableRules(tenantId, 'hotels');
     let currency: string;
+    let rules: ApplicableRule[];
     try {
       currency = resolveHotelSearchCurrency(input.currency, defaults.currency);
-      assertRulesPriceIn(rules, currency, defaults.currency);
+      assertRulesPriceIn(allRules, currency, defaults.currency);
+      rules = rulesForCurrency(allRules, currency, defaults.currency);
     } catch {
       // Las dos sólo lanzan por eso: la moneda ya no se puede usar, o el markup fijo ya no la admite.
       throw new HotelSearchPagingExpiredError(PAGING_STALE_MESSAGE);
@@ -1097,8 +1104,9 @@ export class HotelsService {
   async getHotelDetail(tenantId: string, input: HotelDetailInput): Promise<HotelDetailResponse> {
     const defaults = await this.tenantDefaults(tenantId);
     const currency = resolveHotelSearchCurrency(input.currency, defaults.currency);
-    const rules = await this.pricing.getApplicableRules(tenantId, 'hotels');
-    assertRulesPriceIn(rules, currency, defaults.currency);
+    const allRules = await this.pricing.getApplicableRules(tenantId, 'hotels');
+    assertRulesPriceIn(allRules, currency, defaults.currency);
+    const rules = rulesForCurrency(allRules, currency, defaults.currency);
 
     const operation = 'el detalle de tarifas de un hotel';
     const provider =

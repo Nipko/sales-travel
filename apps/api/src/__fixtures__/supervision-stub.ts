@@ -1,3 +1,4 @@
+import { SupervisedAdminChangeError } from '../platform-admins/platform-admins.errors.js';
 import type {
   PlatformStanding,
   SupervisionService,
@@ -13,5 +14,9 @@ export function supervisionStub(standing: PlatformStanding = 'full'): Supervisio
     register: () => undefined,
     gate: () => Promise.resolve(),
     standing: () => Promise.resolve(standing),
+    assertMayManageAdmins: () =>
+      standing === 'supervised'
+        ? Promise.reject(new SupervisedAdminChangeError())
+        : Promise.resolve(),
   } as unknown as SupervisionService;
 }
