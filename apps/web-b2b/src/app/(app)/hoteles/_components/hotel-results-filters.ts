@@ -548,3 +548,62 @@ export function wideningSuggestions(
     .filter((c) => c.count > 0)
     .sort((a, b) => b.count - a.count);
 }
+
+// ───────────────────────── Filtros rápidos ─────────────────────────
+
+/** Los regímenes con comida: lo que el cliente quiere decir con «con desayuno». */
+export const MEAL_BOARDS: readonly BoardCode[] = Object.freeze(['BB', 'HB', 'FB', 'AI']);
+const TOP_STARS: readonly number[] = Object.freeze([5, 4]);
+
+export type QuickFilterId = 'desayuno' | 'reembolsables' | 'cuatro-estrellas';
+
+export interface QuickFilter {
+  readonly id: QuickFilterId;
+  readonly label: string;
+  readonly active: boolean;
+  /** Los filtros al tocarlo: lo pone si no está y lo quita si está. */
+  readonly next: ResultsFilters;
+  /** Cuántos hoteles quedan con él puesto, sobre los demás filtros. */
+  readonly count: number;
+}
+
+function sameSet<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((v) => b.includes(v));
+}
+
+/**
+ * Atajos sobre los mismos filtros del panel, a la vista arriba de la lista: el panel lateral tiene
+ * su propio scroll y el régimen quedaba debajo de todo. Cada uno conmuta un filtro entero; los
+ * demás quedan como estaban.
+ */
+export function quickFilters(
+  hotels: readonly ResultHotel[],
+  filters: ResultsFilters,
+): QuickFilter[] {
+  const desayuno = sameSet(filters.boards, MEAL_BOARDS);
+  const estrellas = sameSet(filters.stars, TOP_STARS);
+  const options: Omit<QuickFilter, 'count'>[] = [
+    {
+      id: 'desayuno',
+      label: 'Con desayuno',
+      active: desayuno,
+      next: { ...filters, boards: desayuno ? [] : [...MEAL_BOARDS] },
+    },
+    {
+      id: 'reembolsables',
+      label: 'Solo reembolsables',
+      active: filters.refundableOnly,
+      next: { ...filters, refundableOnly: !filters.refundableOnly },
+    },
+    {
+      id: 'cuatro-estrellas',
+      label: '4 estrellas o más',
+      active: estrellas,
+      next: { ...filters, stars: estrellas ? [] : [...TOP_STARS] },
+    },
+  ];
+  return options.map((o) => ({
+    ...o,
+    count: applyResultsFilters(hotels, o.active ? filters : o.next).length,
+  }));
+}

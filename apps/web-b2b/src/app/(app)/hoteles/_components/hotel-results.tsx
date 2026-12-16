@@ -1,6 +1,6 @@
 'use client';
 
-import { Ban, List, MapPinned, SearchX, SlidersHorizontal, X } from 'lucide-react';
+import { Ban, Check, List, MapPinned, SearchX, SlidersHorizontal, X } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Select } from '../../../../components/ui/field';
 import { FiltersAside, RESULTS_GRID } from '../../../../components/ui/filters-aside';
@@ -29,6 +29,7 @@ import {
   effectiveFilters,
   parseResultsQuery,
   queryWithResults,
+  quickFilters,
   resultHotelsOf,
   resultsCurrency,
   resultsFacets,
@@ -171,6 +172,7 @@ export function HotelResults({
     [results, filters, showProvider],
   );
   const chips = activeFilterChips(filters, facets);
+  const quick = useMemo(() => quickFilters(results, filters), [results, filters]);
   // La estadía viaja con cada tarifa elegida: el checkout no depende de que la búsqueda siga
   // recordada en este navegador (hotel-rate-selection.ts).
   const stay = useMemo(() => (criteria ? stayOfCriteria(criteria) : undefined), [criteria]);
@@ -319,6 +321,35 @@ export function HotelResults({
               onChange={(view) => update((prev) => ({ ...prev, view }))}
             />
           </div>
+
+          <ul aria-label="Filtros rápidos" className="flex flex-wrap items-center gap-1.5">
+            {quick.map((q) => (
+              <li key={q.id}>
+                <button
+                  type="button"
+                  aria-pressed={q.active}
+                  disabled={!q.active && q.count === 0}
+                  onClick={() => setFilters(q.next)}
+                  className={cn(
+                    'inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/40 disabled:cursor-not-allowed disabled:opacity-50',
+                    q.active
+                      ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/10 text-[var(--color-fg)]'
+                      : 'border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-fg)] hover:bg-[var(--color-surface-muted)]',
+                  )}
+                >
+                  {q.active ? (
+                    <Check aria-hidden="true" className="size-3.5 text-[var(--color-primary)]" />
+                  ) : null}
+                  {q.label}
+                  <span className="tabular-nums text-[var(--color-fg-muted)]">
+                    <span className="sr-only">, </span>
+                    {q.count}
+                    <span className="sr-only"> hoteles</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
 
           <OfferExpiry
             hotels={hotels}
