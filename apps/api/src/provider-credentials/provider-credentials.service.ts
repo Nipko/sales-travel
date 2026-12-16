@@ -395,6 +395,11 @@ export class ProviderCredentialsService {
     label?: string;
     /** `'keep'`: editar sin volver a cargar los secretos; la cuenta tiene que existir. */
     credentials: Record<string, unknown> | 'keep';
+    /**
+     * Con `'keep'`: los campos que reemplazan a los guardados; el resto se conserva. Así se cambia
+     * un dato (la facturación de Despegar, la contraseña) sin volver a cargar la cuenta entera.
+     */
+    credentialChanges?: Record<string, unknown>;
     config?: Record<string, unknown>;
     isInheritable?: boolean;
     status?: ProviderAccountStatus;
@@ -424,12 +429,14 @@ export class ProviderCredentialsService {
         .forUpdate()
         .executeTakeFirst();
 
+      const changes = input.credentialChanges ?? {};
+      const untouched = input.credentials === 'keep' && Object.keys(changes).length === 0;
       const credentials =
         input.credentials === 'keep'
-          ? this.keptCredentials(existing, input.providerCode, input.config ?? {})
+          ? this.keptCredentials(existing, input.providerCode, input.config ?? {}, changes)
           : input.credentials;
       const enc =
-        input.credentials === 'keep' && existing
+        untouched && existing
           ? existing.credentials_enc
           : encryptCredentials(JSON.stringify(credentials));
 
@@ -565,14 +572,16 @@ export class ProviderCredentialsService {
 
   /** El blob guardado, para comparar la identidad de la cuenta. `null` si no se puede leer. */
   /**
-   * Las credenciales guardadas, para editar una cuenta sin volver a cargarlas. Se valida la cuenta
-   * entera —guardadas más la config nueva— igual que si llegaran por el borde. Los mensajes llevan
+   * Las credenciales guardadas, para editar una cuenta sin volver a cargarlas, con `changes`
+   * encima: lo que se mandó reemplaza a lo guardado y lo demás se conserva. Se valida la cuenta
+   * entera —combinada más la config nueva— igual que si llegara por el borde. Los mensajes llevan
    * nombres de campo, nunca valores.
    */
   private keptCredentials(
     existing: { id: string; credentials_enc: Buffer; config: unknown } | undefined,
     providerCode: string,
     config: Record<string, unknown>,
+    changes: Record<string, unknown>,
   ): Record<string, unknown> {
     if (!existing) {
       throw new BadRequestException(
@@ -581,18 +590,28 @@ export class ProviderCredentialsService {
     }
     // Antes de descifrar nada: el secreto guardado sólo se reutiliza hacia el mismo destino.
     const retargeted = secretTargetChanges(providerCode, asConfig(existing.config), config);
-    if (retargeted.length > 0) throw new KeptCredentialsRetargetError(retargeted);
+    if (retargeted.length > 0) {
+      if (Object.keys(changes).length === 0) throw new KeptCredentialsRetargetError(retargeted);
+      // Hacia otro destino no viaja NADA de lo guardado: la cuenta queda con lo cargado ahora, que
+      // tiene que estar completo. Es el mismo trato que un alta con credenciales nuevas.
+      const issues = providerAccountIssues({ providerCode, credentials: changes, config });
+      if (issues.length > 0) throw new KeptCredentialsRetargetError(retargeted);
+      return changes;
+    }
     const stored = this.storedCredentials(existing.credentials_enc, existing.id, providerCode);
-    if (stored === null) {
+    // Ilegibles y sin nada nuevo no hay cuenta que guardar. Con campos nuevos se sigue con ellos
+    // solos: si están todos los obligatorios, es la forma de recuperar la cuenta desde el panel.
+    if (stored === null && Object.keys(changes).length === 0) {
       throw new BadRequestException(
         'Las credenciales guardadas no se pueden leer. Vuelve a cargarlas.',
       );
     }
-    const issues = providerAccountIssues({ providerCode, credentials: stored, config });
+    const merged = { ...(stored ?? {}), ...changes };
+    const issues = providerAccountIssues({ providerCode, credentials: merged, config });
     if (issues.length > 0) {
       throw new BadRequestException(issues.map((i) => i.message));
     }
-    return stored;
+    return merged;
   }
 
   private storedCredentials(

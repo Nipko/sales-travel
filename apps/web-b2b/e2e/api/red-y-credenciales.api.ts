@@ -9,8 +9,9 @@ import { como, nodo, sql, type Api } from './support/cliente';
  * - RED-03: slug repetido → 409 TENANT_SLUG_TAKEN; slug con mayúsculas o espacios y nombre fuera de
  *   2–120 → 400 en su campo, en castellano.
  * - BYO-02: las credenciales no vuelven nunca (ni en la lista ni en resolve) y se guardan cifradas.
- * - BYO-03: keepCredentials conserva el cifrado tal cual; con credenciales nuevas cambia; keep + credenciales
- *   → 400; keep en una cuenta nueva → 400. El evento ProviderCredentialsUpdated dice si cambiaron.
+ * - BYO-03: keepCredentials conserva el cifrado tal cual; con credenciales nuevas cambia; keep + algunas
+ *   credenciales las combina con las guardadas; keep en una cuenta nueva → 400. El evento
+ *   ProviderCredentialsUpdated dice si cambiaron.
  * - RED-12: la auditoría de la red filtra por categoría, pagina con `before` y no muestra otra red.
  */
 
@@ -165,20 +166,21 @@ test('BYO-02 / BYO-03 credenciales cifradas, nunca devueltas; keepCredentials la
   expect(resuelta.text).not.toContain(SECRETO);
   expect(resuelta.text).not.toContain('"credentials"');
 
-  const ambas = await guardar({
-    keepCredentials: true,
-    credentials: { apiKey: 'otra' },
-    status: 'sandbox',
-  });
-  expect(ambas.status).toBe(400);
-  expect(ambas.body.fields?.[0]?.message).toContain(
-    'Con keepCredentials no se mandan credenciales',
-  );
-
   const conservar = await guardar({ keepCredentials: true, status: 'disabled' });
   expect(conservar.status, conservar.text).toBeLessThan(300);
   expect(await cifrado(), 'keepCredentials no toca el cifrado').toBe(primero);
   expect(await ultimoCambio()).toBe(false);
+
+  const parcial = await guardar({
+    keepCredentials: true,
+    credentials: { apiKey: `key-parcial-${corrida}` },
+    status: 'sandbox',
+  });
+  expect(parcial.status, 'keep + un campo: se combina con las guardadas').toBeLessThan(300);
+  const combinado = await cifrado();
+  expect(combinado).not.toBe(primero);
+  expect(Buffer.from(combinado!, 'hex').toString('latin1')).not.toContain(SECRETO);
+  expect(await ultimoCambio()).toBe(true);
 
   const cambiar = await guardar({
     credentials: { apiKey: `key2-${corrida}`, apiSecret: `${SECRETO}-2` },

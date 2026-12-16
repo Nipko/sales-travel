@@ -290,7 +290,7 @@ export function ProviderAccountSheet(props: ProviderAccountSheetProps) {
           title="Credenciales"
           description={
             mode === 'edit'
-              ? 'Las guardadas no se muestran. Déjalas vacías para conservarlas, o cárgalas todas para cambiarlas.'
+              ? 'Las guardadas no se muestran. Lo que dejes vacío se conserva: carga sólo lo que quieras cambiar.'
               : 'Se guardan cifradas y no se vuelven a mostrar.'
           }
           meta={
@@ -308,6 +308,7 @@ export function ProviderAccountSheet(props: ProviderAccountSheetProps) {
                 section="credentials"
                 field={field}
                 value={credentials[field.key] ?? ''}
+                keepsStored={mode === 'edit'}
                 error={fieldErrors[fieldKey('credentials', field.key)]}
                 onChange={(value) => props.onCredentialChange(field.key, value)}
               />
@@ -535,12 +536,18 @@ function ProviderFieldControl({
   section,
   field,
   value,
+  keepsStored = false,
   error,
   onChange,
 }: {
   section: ProviderSection;
   field: ProviderField;
   value: string;
+  /**
+   * Edición de una credencial guardada: vacío = se conserva la guardada. No se pinta el default,
+   * que no es lo guardado, y el select ofrece «Sin cambios».
+   */
+  keepsStored?: boolean;
   error: string | undefined;
   onChange: (value: string) => void;
 }) {
@@ -550,19 +557,23 @@ function ProviderFieldControl({
   const [revealed, setRevealed] = useState(false);
   const describedBy =
     [field.help ? helpId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined;
+  // Al editar, un obligatorio vacío no falta: se conserva el guardado.
+  const required = field.required === true && !keepsStored;
   const a11y = {
     id,
     'aria-invalid': error ? true : undefined,
     'aria-describedby': describedBy,
-    'aria-required': field.required === true ? true : undefined,
+    'aria-required': required ? true : undefined,
   };
   const secret = field.secret === true;
+  const shown = keepsStored ? value : value || field.defaultValue || '';
+  const placeholder = keepsStored ? 'Sin cambios' : field.placeholder;
 
   return (
     <div className={cn('min-w-0 space-y-1.5', field.url === true && 'sm:col-span-2')}>
       <label htmlFor={id} className="block text-xs font-semibold text-[var(--color-fg)]">
         {field.label}
-        {field.required === true ? (
+        {required ? (
           <span aria-hidden="true" className="ml-0.5 text-[var(--color-danger)]">
             *
           </span>
@@ -571,10 +582,11 @@ function ProviderFieldControl({
       {field.options ? (
         <Select
           {...a11y}
-          value={value || field.defaultValue || ''}
+          value={shown}
           className={CONTROL_SIZE}
           onChange={(e) => onChange(e.target.value)}
         >
+          {keepsStored ? <option value="">Sin cambios</option> : null}
           {field.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -586,8 +598,8 @@ function ProviderFieldControl({
           <TextInput
             {...a11y}
             type={secret && !revealed ? 'password' : 'text'}
-            value={value || field.defaultValue || ''}
-            placeholder={field.placeholder}
+            value={shown}
+            placeholder={placeholder}
             inputMode={field.url === true ? 'url' : undefined}
             autoComplete={secret ? 'new-password' : 'off'}
             autoCapitalize="none"

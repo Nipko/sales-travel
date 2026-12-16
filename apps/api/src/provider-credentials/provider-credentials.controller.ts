@@ -70,6 +70,9 @@ export class ProviderCredentialsController {
       providerCode: body.providerCode,
       label: body.label,
       credentials: body.keepCredentials === true ? 'keep' : (body.credentials ?? {}),
+      ...(body.keepCredentials === true && body.credentials
+        ? { credentialChanges: body.credentials }
+        : {}),
       config: body.config,
       isInheritable: body.isInheritable,
       status: body.status,

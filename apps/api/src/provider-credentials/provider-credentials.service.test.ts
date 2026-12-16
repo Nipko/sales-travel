@@ -598,6 +598,97 @@ describe('RF-29 CA 2 — una cuenta con reservas activas no se desactiva ni deja
       ).rejects.toThrow(/Vuelve a cargarlas/);
     });
 
+    it('con campos cambiados, sólo esos reemplazan a los guardados y el resto se conserva', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'active', is_inheritable: true },
+        { own_orders: 3, inherited_orders: 0 },
+      );
+      const res = await service.upsert({
+        tenantId: DUENO,
+        providerCode: 'tbo-hotels',
+        credentials: 'keep',
+        credentialChanges: { password: 'rotada' },
+        config: { environment: 'test' },
+        status: 'active',
+      });
+      expect(res.change.credentialsChanged).toBe(true);
+      expect(actualizo(consultas)).toBe(true);
+      // Mismo usuario: rotar la contraseña no cambia la identidad, no cuenta reservas.
+      expect(consultas.some((q) => q.includes('provider_account_active_orders'))).toBe(false);
+    });
+
+    it('un campo cambiado que apunta a otra cuenta sigue bloqueado con reservas activas', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'active', is_inheritable: true },
+        { own_orders: 1, inherited_orders: 0 },
+      );
+      const error = await service
+        .upsert({
+          tenantId: DUENO,
+          providerCode: 'tbo-hotels',
+          credentials: 'keep',
+          credentialChanges: { username: 'otro' },
+          config: { environment: 'test' },
+          status: 'active',
+        })
+        .catch((e: unknown) => e);
+      expect(error).toMatchObject({ publicDetails: { activeOrders: 1 } });
+      expect(actualizo(consultas)).toBe(false);
+    });
+
+    it('guardadas ilegibles: con todos los obligatorios cambiados se recupera la cuenta', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'sandbox', is_inheritable: true, credentials: 'ilegible' },
+        { own_orders: 0, inherited_orders: 0 },
+      );
+      await expect(
+        service.upsert({
+          tenantId: DUENO,
+          providerCode: 'tbo-hotels',
+          credentials: 'keep',
+          credentialChanges: { username: 'u', password: 'p' },
+          config: { environment: 'test' },
+          status: 'sandbox',
+        }),
+      ).resolves.toMatchObject({ id: CUENTA });
+      expect(actualizo(consultas)).toBe(true);
+    });
+
+    it('cambiar el destino con credenciales completas usa sólo las nuevas', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'sandbox', is_inheritable: true },
+        { own_orders: 0, inherited_orders: 0 },
+      );
+      await service.upsert({
+        tenantId: DUENO,
+        providerCode: 'tbo-hotels',
+        credentials: 'keep',
+        credentialChanges: { username: 'u', password: 'nueva' },
+        config: { environment: 'test', baseUrl: 'https://otro.example/HotelAPI' },
+        status: 'sandbox',
+      });
+      expect(actualizo(consultas)).toBe(true);
+    });
+
+    it('cambiar el destino con credenciales a medias no reutiliza las guardadas: 400', async () => {
+      const { service, consultas } = servicioConCuenta(
+        { status: 'sandbox', is_inheritable: true },
+        { own_orders: 0, inherited_orders: 0 },
+      );
+      const error = await service
+        .upsert({
+          tenantId: DUENO,
+          providerCode: 'tbo-hotels',
+          credentials: 'keep',
+          credentialChanges: { username: 'u' },
+          config: { environment: 'test', baseUrl: 'https://atacante.example/HotelAPI' },
+          status: 'sandbox',
+        })
+        .catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(KeptCredentialsRetargetError);
+      expect(actualizo(consultas)).toBe(false);
+    });
+
     it.each([
       ['otra baseUrl', { environment: 'test', baseUrl: 'https://atacante.example/HotelAPI' }],
       ['otro entorno', { environment: 'live', baseUrl: 'https://tbo.example/HotelAPI' }],
