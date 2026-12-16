@@ -37,7 +37,8 @@ interface RawCancellation {
 }
 interface RawRoom {
   name?: string;
-  reference?: number;
+  /** Documentado como número; en producción llega también como texto (`"1"`). */
+  reference?: number | string;
   room_type_id?: string;
   max_capacity?: number;
   bed_options?: (string | { id?: number; description?: string })[];
@@ -153,13 +154,24 @@ function mapPrice(pd: RawPriceDetail | undefined, currency: string): HotelPrice 
   return price;
 }
 
-function mapRoom(r: RawRoom): HotelRoomItem {
+/**
+ * La `reference` de una habitación es como Despegar asocia cada huésped con su habitación en el
+ * Book. Llega como número o como texto; sin ella, la posición en el roompack (empieza en 0, como
+ * los ejemplos de Despegar).
+ */
+export function roomReferenceOf(raw: unknown, index: number): number {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0) return raw;
+  if (typeof raw === 'string' && /^\d{1,9}$/.test(raw.trim())) return Number(raw.trim());
+  return index;
+}
+
+function mapRoom(r: RawRoom, index: number): HotelRoomItem {
   const bedOptions = (r.bed_options ?? [])
     .map((b) => (typeof b === 'string' ? b : (b.description ?? '')))
     .filter(Boolean);
   return {
     name: r.name ?? '',
-    reference: r.reference ?? 0,
+    reference: roomReferenceOf(r.reference, index),
     roomTypeId: r.room_type_id,
     maxCapacity: r.max_capacity,
     bedOptions,
@@ -185,8 +197,8 @@ export function mapRoompack(rp: RawRoompack): HotelRoompack {
   const pack: HotelRoompack = {
     id: rp.id ?? '',
     board: mapMealPlan(rp.meal_plan?.id),
-    rooms: (rp.rooms ?? []).map((r) => {
-      const room = mapRoom(r);
+    rooms: (rp.rooms ?? []).map((r, index) => {
+      const room = mapRoom(r, index);
       return room.choiceId === undefined && typeof rp.choice_id === 'string' && rp.choice_id !== ''
         ? { ...room, choiceId: rp.choice_id }
         : room;

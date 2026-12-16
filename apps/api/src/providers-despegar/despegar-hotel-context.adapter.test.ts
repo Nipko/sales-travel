@@ -235,6 +235,37 @@ describe('detalle con contexto', () => {
     ]);
   });
 
+  it('la numeración de la habitación llega como texto: se guarda como número y se puede reservar', async () => {
+    // Producción, 2026-12-16: `reference: "1"` hacía fallar el PreBook con
+    // `despegar.contexto_invalido campos=roomReferences…` y nadie podía reservar.
+    stubSequence([
+      {
+        body: detalle(120, {
+          rooms: [{ name: 'Doble', reference: '1', room_type_id: 'RT-1', choice_id: 'CH-1' }],
+        }),
+      },
+    ]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.packs[0]?.providerData).toEqual({ ...PROVIDER_DATA, roomReferences: [1] });
+    expect(found.offer.roompacks[0]?.rooms[0]?.reference).toBe(1);
+  });
+
+  it('sin numeración de la habitación, la posición en la tarifa', async () => {
+    stubSequence([
+      {
+        body: detalle(120, {
+          rooms: [{ name: 'Doble', reference: null, room_type_id: 'RT-1', choice_id: 'CH-1' }],
+        }),
+      },
+    ]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.packs[0]?.providerData).toEqual({ ...PROVIDER_DATA, roomReferences: [0] });
+  });
+
   it('una tarifa con tokens distintos por habitación no deja contexto', async () => {
     stubSequence([
       {
