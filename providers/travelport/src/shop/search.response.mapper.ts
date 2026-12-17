@@ -9,10 +9,13 @@ import type {
 import type { FlightSearchCriteria } from '@sales-travel/domain';
 import { arr, num, obj, objs, str, unwrap, valueOf, type JsonObject } from '../json';
 import {
+  checkedAllowanceOf,
+  checkedInclusionsOf,
   inclusionsOf,
   indexReferenceList,
   legOfProduct,
   priceSummaryOf,
+  type CheckedAllowance,
   type MappingWarning,
   type ProductLeg,
   type ReferenceIndex,
@@ -229,6 +232,7 @@ function buildOffer(
 
   const legs: ProductLeg[] = [];
   const brands: (JsonObject | undefined)[] = [];
+  const checked: (CheckedAllowance | undefined)[] = [];
   for (const option of chosen) {
     const product = refs.products.get(option.product);
     const leg = product === undefined ? undefined : legOfProduct(product, refs, warnings);
@@ -236,13 +240,19 @@ function buildOffer(
     legs.push(leg);
     const brandRef = option.brandRef ?? leg.brandRef;
     brands.push(brandRef === undefined ? undefined : refs.brands.get(brandRef));
+    const terms = option.termsRef === undefined ? undefined : refs.terms.get(option.termsRef);
+    checked.push(checkedAllowanceOf(terms, option.product));
   }
 
-  const itineraries: Itinerary[] = legs.map((leg) => ({
-    segments: leg.segments,
-    totalDurationMinutes: leg.totalDurationMinutes,
-    stops: leg.segments.length - 1,
-  }));
+  const itineraries: Itinerary[] = legs.map((leg, i) => {
+    const allowance = checked[i];
+    return {
+      segments: leg.segments,
+      totalDurationMinutes: leg.totalDurationMinutes,
+      stops: leg.segments.length - 1,
+      ...(allowance === undefined ? {} : { baggage: { checked: allowanceOf(allowance) } }),
+    };
+  });
 
   let segmentIndex = 0;
   const fareComponents: FareComponent[] = legs.map((leg, i) => {
@@ -250,7 +260,13 @@ function buildOffer(
     const brand = brands[i];
     const brandName = str(brand?.['name']);
     const brandCode = str(brand?.['code']) ?? valueOf(brand?.['Identifier']) ?? str(brand?.['id']);
-    const includes = inclusionsOf(brand);
+    const fromBrand = inclusionsOf(brand);
+    const allowance = checked[i];
+    // La marca manda si ya dice la facturada; si no, la de los términos del producto.
+    const includes =
+      allowance === undefined || fromBrand.some((item) => item.kind === 'checked-bag')
+        ? fromBrand
+        : [...fromBrand, ...checkedInclusionsOf(allowance)];
     const firstSeg = leg.segments[0]!;
     const lastSeg = leg.segments[leg.segments.length - 1]!;
     return {
@@ -283,6 +299,13 @@ function buildOffer(
   const sameBrand = fareComponents.every((c) => c.brand?.name === fareComponents[0]!.brand?.name);
   const brandName = fareComponents[0]!.brand?.name;
   const policies = policiesOf(fareComponents.map((c) => c.includes));
+  // La oferta promete la facturada que cumplen TODOS los trayectos; sin dato en alguno, no se dice.
+  const offerChecked = checked.every((a): a is CheckedAllowance => a !== undefined)
+    ? checked.reduce<CheckedAllowance | undefined>(
+        (least, a) => (least === undefined || a.qty < least.qty ? a : least),
+        undefined,
+      )
+    : undefined;
 
   return {
     id: randomUUID(),
@@ -301,11 +324,19 @@ function buildOffer(
     ...(price.breakdown.length === 0 ? {} : { fareBreakdown: price.breakdown }),
     itineraries,
     fareComponents,
+    ...(offerChecked === undefined ? {} : { baggage: { checked: allowanceOf(offerChecked) } }),
     ...(sameBrand && brandName !== undefined ? { fareFamily: { name: brandName, cabin } } : {}),
     ...(policies === undefined ? {} : { policies }),
     fetchedAt: now.toISOString(),
     expiresAt: expiry.at,
     expiresAtSource: expiry.source,
+  };
+}
+
+function allowanceOf(allowance: CheckedAllowance): { qty: number; weightKg?: number } {
+  return {
+    qty: allowance.qty,
+    ...(allowance.weightKg === undefined ? {} : { weightKg: allowance.weightKg }),
   };
 }
 

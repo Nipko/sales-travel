@@ -1060,6 +1060,14 @@ describe('atributos de marca por componente (`ReturnBrandAncillaries`, docs/sabr
 
   it.each([
     ['BG', 'PERSONAL ITEM', 'personal-item'],
+    // Etiquetas reales de Sabre CERT (LET → BOG, 2027-01-22): LATAM y Avianca.
+    ['BG', 'LAPTOP OR HANDBAG', 'personal-item'],
+    ['BG', 'LAPTOP OR HANDBAG UP TO 85LCM', 'personal-item'],
+    ['BG', 'CARRY ON HAND BAGGAGE', 'carry-on'],
+    ['BG', 'CARRY ON BAGGAGE 10KG 115 LCM', 'carry-on'],
+    ['BG', 'FIRST EXCESS BAG', 'checked-bag'],
+    ['BG', '1ST CHECKED BAG 23KG 158 LCM', 'checked-bag'],
+    [undefined, '1 CABIN BAG UP TO 10KG', 'carry-on'],
     ['BG', '2 PC 23 KG', 'checked-bag'],
     [undefined, 'EQUIPAJE DE MANO 10 KG', 'carry-on'],
     [undefined, 'BAGAGEM DE MÃO', 'carry-on'],
