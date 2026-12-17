@@ -331,6 +331,10 @@ interface CancellationCompletion {
 }
 
 /** El texto durable de un intento que lanzó: dice qué se puede hacer después, nunca el error. */
+/** Una cancelación de hotel que no llegó a enviarse y quedó en la cola de reintentos. */
+export const HOTEL_CANCEL_QUEUED_MESSAGE =
+  'La cancelación no se envió: el proveedor no está disponible en este momento. La reintentamos automáticamente en unos minutos; no la vuelvas a cancelar y revisa el estado de la reserva más tarde.';
+
 function thrownCancelMessage(failure: CancelRetryPolicy): string {
   if (failure.reconciliationRequired) return CANCEL_UNVERIFIED_MESSAGE;
   return failure.retryable
@@ -2600,9 +2604,17 @@ export class OrdersService {
       actorUserId,
       ticketOperation,
     );
-    return hotels === undefined
-      ? work
-      : this.hotelCancelWithinBudget(hotels, current, startedAt, work);
+    if (hotels === undefined) return work;
+    // Un fallo previo al envío ya quedó en la cola de reintentos: el vendedor tiene que leer que
+    // no salió y que se reintenta, no el error del proveedor (que la web muestra como "no sabemos
+    // si se envió").
+    const hotelWork = work.catch((err: unknown) => {
+      if (classifyCancelThrownFailure(err).retryable) {
+        throw new ConflictException(HOTEL_CANCEL_QUEUED_MESSAGE);
+      }
+      throw err;
+    });
+    return this.hotelCancelWithinBudget(hotels, current, startedAt, hotelWork);
   }
 
   /**

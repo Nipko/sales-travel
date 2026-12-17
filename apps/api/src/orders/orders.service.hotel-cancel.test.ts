@@ -42,7 +42,7 @@ import {
   type HotelCancelOptions,
 } from './hotel-order-cancellation.service.js';
 import { ORDER_EVENTS } from './order-events.js';
-import { OrdersService } from './orders.service.js';
+import { HOTEL_CANCEL_QUEUED_MESSAGE, OrdersService } from './orders.service.js';
 import { STALE_CANCEL_CLAIM_MS, StaleCancelClaimService } from './stale-cancel-claim.service.js';
 
 /**
@@ -510,7 +510,7 @@ describe('RF-25 CA-4: falla la lectura previa, antes de enviar', () => {
     });
     b.cancelBooking.mockRejectedValueOnce(lecturaPrevia);
 
-    await expect(b.cancelar()).rejects.toBe(lecturaPrevia);
+    await expect(b.cancelar()).rejects.toThrow(HOTEL_CANCEL_QUEUED_MESSAGE);
 
     expect(b.mem.order(ORDEN)?.['status']).toBe('confirmed');
     expect(b.mem.result(b.ultimaOperacion())).toMatchObject({
@@ -541,7 +541,7 @@ describe('RF-25 CA-4: falla la lectura previa, antes de enviar', () => {
     const sinCupo = new TboDispatchRejectedError('/BookingDetail', 'QUEUE_TIMEOUT', 30_000);
     b.cancelBooking.mockRejectedValueOnce(sinCupo);
 
-    await expect(b.cancelar()).rejects.toBe(sinCupo);
+    await expect(b.cancelar()).rejects.toThrow(HOTEL_CANCEL_QUEUED_MESSAGE);
 
     expect(b.mem.order(ORDEN)?.['status']).toBe('confirmed');
     expect(b.mem.result(b.ultimaOperacion())).toMatchObject({
@@ -569,7 +569,7 @@ describe('RF-25 CA-4: falla la lectura previa, antes de enviar', () => {
     process.env['PROVIDERS_DISABLED'] = PROVEEDOR;
     try {
       const b = banco();
-      await expect(b.cancelar()).rejects.toMatchObject({ sentToProvider: false });
+      await expect(b.cancelar()).rejects.toThrow(HOTEL_CANCEL_QUEUED_MESSAGE);
       expect(b.cancelBooking).not.toHaveBeenCalled();
       expect(b.mem.result(b.ultimaOperacion())).toMatchObject({ retryable: true });
       expect(b.mem.order(ORDEN)?.['status']).toBe('confirmed');
@@ -993,7 +993,7 @@ describe('HARD-1 (3): la petición responde dentro de su presupuesto', () => {
     b.cancelBooking.mockRejectedValueOnce(
       new TboApiError({ status: 0, path: '/BookingDetail', kind: 'TRANSPORT', requestId: 'r' }),
     );
-    await expect(b.cancelar()).rejects.toBeInstanceOf(TboApiError);
+    await expect(b.cancelar()).rejects.toThrow(HOTEL_CANCEL_QUEUED_MESSAGE);
     const op = String(b.ultimaOperacion()?.['id']);
     const tbo = diferida<HotelCancelResult>();
     b.cancelBooking.mockReturnValue(tbo.promise);
