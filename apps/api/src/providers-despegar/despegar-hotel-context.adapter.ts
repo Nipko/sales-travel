@@ -592,6 +592,7 @@ export class DespegarContextHotelProviderAdapter
         rooms: request.rooms.map((r) => ({ guests: [...r.guests] })),
         contact: request.contact,
         payment: { kind: 'agency-credit' },
+        ...(request.client === undefined ? {} : { client: request.client }),
       },
       ctx,
     );

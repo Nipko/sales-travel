@@ -539,6 +539,11 @@ export interface HotelBookContextRequest {
   readonly contact: HotelBookingContact;
   /** `pack.providerData` del PreBook de revalidación (Despegar: el `prebook_id`). */
   readonly providerData?: HotelProviderData;
+  /**
+   * IP y navegador del vendedor que reserva. Despegar los pide en `context_information` (sus hints
+   * del prebook); sin ellos su checkout respondía 500 «Could not start checkout» (2026-12-17).
+   */
+  readonly client?: { readonly ip?: string; readonly userAgent?: string };
 }
 
 /**

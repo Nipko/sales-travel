@@ -486,6 +486,7 @@ export class HotelBookingService {
     userId: string,
     idempotencyKey: string | undefined,
     input: HotelBookInput,
+    client?: HotelBookContextRequest['client'],
   ): Promise<HotelBookResponse> {
     // Sin clave no hay forma de reconocer el segundo envío: 400 antes de tocar nada.
     createRequestKey(undefined, idempotencyKey);
@@ -591,6 +592,7 @@ export class HotelBookingService {
           input,
           bookingReference,
           contact,
+          ...(client === undefined ? {} : { client }),
           ...(acknowledgement === undefined ? {} : { acknowledgement }),
           ...(blocked === undefined ? {} : { blocked }),
         }),
@@ -665,6 +667,7 @@ export class HotelBookingService {
     readonly input: HotelBookInput;
     readonly bookingReference: string;
     readonly contact: HotelBookingContact;
+    readonly client?: HotelBookContextRequest['client'];
     readonly acknowledgement?: NonRefundableAcknowledgement;
     /** Si ya se leyó en la petición el permiso de no reembolsables. */
     readonly blocked?: boolean;
@@ -893,6 +896,7 @@ export class HotelBookingService {
         occupancy: snapshot.rooms,
         rooms: input.rooms,
         contact: c.contact,
+        ...(c.client === undefined ? {} : { client: c.client }),
         ...(found.pack.providerData === undefined ? {} : { providerData: found.pack.providerData }),
       },
     };

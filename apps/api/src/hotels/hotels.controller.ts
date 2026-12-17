@@ -7,6 +7,7 @@ import {
   Param,
   Post,
   Query,
+  Req,
   Res,
   UseFilters,
 } from '@nestjs/common';
@@ -23,7 +24,7 @@ import type {
   SpecialRequestCatalogItem,
   SpecialRequestResult,
 } from '@sales-travel/despegar-hotels';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { SalesOperation } from '../auth/decorators/sales-operation.decorator.js';
@@ -36,6 +37,7 @@ import type { NonRefundableRatesPermission } from '../database/database.types.js
 import { ProviderDisclosureService } from '../provider-disclosure/provider-disclosure.service.js';
 import { TboHotelsExceptionFilter } from '../providers-tbo/tbo-hotels-exception.filter.js';
 import { ActiveTenantService } from '../request-context/active-tenant.service.js';
+import { resolveClientOrigin } from '../request-context/client-origin.js';
 import { SellerRateLimit } from '../throttler/seller-rate-limit.guard.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import { DespegarHotelReservationsService } from './despegar-hotel-reservations.service.js';
@@ -286,6 +288,7 @@ export class HotelsController {
     @Body(new ZodValidationPipe(HotelBookBodySchema)) body: HotelBookBody,
     @Headers('idempotency-key') idempotencyKey?: string,
     @Res({ passthrough: true }) res?: Response,
+    @Req() req?: Request,
   ): Promise<HotelBookingSummary | BookResult> {
     if (!userId) throw new ForbiddenException();
     const tenantId = await this.tenant(userId);
@@ -294,11 +297,20 @@ export class HotelsController {
       return this.reservations.book(tenantId, body, userId);
     }
 
+    const origin = req === undefined ? undefined : resolveClientOrigin(req);
+    const client =
+      origin?.ip === undefined && origin?.userAgent === undefined
+        ? undefined
+        : {
+            ...(origin.ip === undefined ? {} : { ip: origin.ip }),
+            ...(origin.userAgent === undefined ? {} : { userAgent: origin.userAgent }),
+          };
     const { httpStatus, body: summary } = await this.bookings.book(
       tenantId,
       userId,
       idempotencyKey,
       body,
+      client,
     );
     res?.status(httpStatus);
     return summary;

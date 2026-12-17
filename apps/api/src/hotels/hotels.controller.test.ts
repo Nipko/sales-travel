@@ -10,7 +10,7 @@ import {
   ROUTE_ARGS_METADATA,
 } from '@nestjs/common/constants';
 import { DespegarApiError } from '@sales-travel/despegar-hotels';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuditService } from '../audit/audit.service.js';
 import type {
@@ -920,10 +920,27 @@ describe('PR-4.6: POST /hotels/book con el cuerpo neutral reserva con orden detr
     } as unknown as Response);
 
     expect(b.bookings.book).toHaveBeenCalledTimes(1);
-    expect(b.bookings.book).toHaveBeenCalledWith(TENANT, USUARIO, CLAVE, NEUTRAL);
+    expect(b.bookings.book).toHaveBeenCalledWith(TENANT, USUARIO, CLAVE, NEUTRAL, undefined);
     expect(status).toHaveBeenCalledWith(202);
     expect(res).toBe(RESERVA_EN_CURSO.body);
     expect(b.adapter.book).not.toHaveBeenCalled();
+  });
+
+  it('pasa la IP y el navegador del vendedor: Despegar los pide en context_information', async () => {
+    const b = banco();
+
+    await b.controller.book(
+      USUARIO,
+      NEUTRAL,
+      CLAVE,
+      { status: vi.fn() } as unknown as Response,
+      { ip: '203.0.113.7', headers: { 'user-agent': 'Mozilla/5.0 QA' } } as unknown as Request,
+    );
+
+    expect(b.bookings.book).toHaveBeenCalledWith(TENANT, USUARIO, CLAVE, NEUTRAL, {
+      ip: '203.0.113.7',
+      userAgent: 'Mozilla/5.0 QA',
+    });
   });
 
   it('llamado sin la respuesta de Express (fuera de Nest) devuelve el cuerpo igual', async () => {

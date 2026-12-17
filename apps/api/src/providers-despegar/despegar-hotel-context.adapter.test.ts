@@ -847,6 +847,18 @@ describe('Book con contexto', () => {
     providerData: { ...PROVIDER_DATA, prebookId: 'PB-9' },
   };
 
+  it('manda la IP y el navegador del vendedor en context_information', async () => {
+    const { calls } = stubSequence([{ body: { reservationId: 'R-1', status: 'SUCCESS' } }]);
+    await adapter().bookWithContext(
+      { ...request, client: { ip: '203.0.113.7', userAgent: 'Mozilla/5.0 QA' } },
+      CTX,
+    );
+    expect((calls[0]?.body as Record<string, unknown>)['context_information']).toEqual({
+      client_ip: '203.0.113.7',
+      user_agent: 'Mozilla/5.0 QA',
+    });
+  });
+
   it('sale a cuenta corriente con la factura de la cuenta, el prebook y nuestra referencia', async () => {
     const { calls } = stubSequence([
       {
