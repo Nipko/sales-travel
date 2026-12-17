@@ -136,3 +136,36 @@ export function despegarBookSummary(body: string | undefined): string | undefine
   ];
   return parts.join(' ');
 }
+
+/**
+ * Lo que respondió un Book con HTTP 2xx, sin datos de nadie: estado, sub-estado, si trajo número de
+ * reserva y qué productos (tipo y si traen `platform_id` y `pnr`), más las rutas. Un Book con
+ * `200` dejaba la orden «pendiente de conciliación» sin decir por qué (2026-12-17).
+ */
+export function despegarBookResponseSummary(body: string | undefined): string | undefined {
+  if (body === undefined) return undefined;
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const word = (v: unknown): string =>
+    typeof v === 'string' && /^[A-Z_]{1,40}$/.test(v) ? v : v === undefined ? '-' : '?';
+  const has = (v: unknown): string => (v === undefined || v === null || v === '' ? 'no' : 'si');
+  const products = Array.isArray(json['products'])
+    ? (json['products'] as Record<string, unknown>[])
+        .map(
+          (p) =>
+            `${word(p['type'])}/platform:${has(p['platform_id'] ?? p['plataform_id'])}/pnr:${has(p['pnr'])}`,
+        )
+        .join('|')
+    : '-';
+  return [
+    `status=${word(json['status'])}`,
+    `sub_status=${word(json['sub_status'])}`,
+    `reserva=${has(json['reservationId'] ?? json['reservation_id'])}`,
+    `products=${products}`,
+    `paths=${payloadShape(body).join(',')}`,
+  ].join(' ');
+}

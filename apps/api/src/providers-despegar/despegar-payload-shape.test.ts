@@ -1,6 +1,7 @@
 import { mapHotelDetail } from '@sales-travel/despegar-hotels';
 import { describe, expect, it } from 'vitest';
 import {
+  despegarBookResponseSummary,
   despegarBookSummary,
   despegarPaymentHints,
   isEmptyAvailability,
@@ -145,5 +146,21 @@ describe('despegarBookSummary', () => {
     for (const secret of ['Ana', 'Gómez', '1020', '900123456', '1234567', 'ops@agencia']) {
       expect(out).not.toContain(secret);
     }
+  });
+});
+
+describe('despegarBookResponseSummary', () => {
+  it('estado, sub-estado y si trae reserva y productos, sin los valores', () => {
+    const body = JSON.stringify({
+      reservationId: '815222296950',
+      status: 'SUCCESS',
+      products: [{ type: 'HOTEL', plataform_id: 24315872051, pnr: '' }],
+    });
+    const out = despegarBookResponseSummary(body) ?? '';
+    expect(out).toContain(
+      'status=SUCCESS sub_status=- reserva=si products=HOTEL/platform:si/pnr:no',
+    );
+    expect(out).not.toContain('815222296950');
+    expect(out).not.toContain('24315872051');
   });
 });

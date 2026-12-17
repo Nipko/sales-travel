@@ -43,6 +43,7 @@ import {
 import { DESPEGAR_IMAGE_HOSTS } from './despegar-hotel-content.js';
 import { DespegarContextHotelProviderAdapter } from './despegar-hotel-context.adapter.js';
 import {
+  despegarBookResponseSummary,
   despegarBookSummary,
   despegarPaymentHints,
   isEmptyAvailability,
@@ -174,6 +175,12 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     if (e.operation === 'availability') {
       this.logEmptyAvailability(e);
       return;
+    }
+    if (e.operation === 'book' && e.outcome === 'SUCCESS') {
+      const got = despegarBookResponseSummary(e.responseBody);
+      if (got !== undefined) {
+        this.logger.log(`despegar.book_respuesta requestId=${e.requestId} http=${e.status} ${got}`);
+      }
     }
     if (e.operation === 'prebook' && e.outcome === 'SUCCESS') {
       const hints = despegarPaymentHints(e.responseBody);
