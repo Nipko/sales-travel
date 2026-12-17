@@ -64,6 +64,14 @@ const DETERMINISTIC_FAILURE_KINDS = new Set([
   'NO_DATA',
 ]);
 
+/**
+ * 4xx que no dicen nada del pedido: tiempo, demasiado pronto, cupo y `424 Failed Dependency`. El 424
+ * lo devuelve Despegar cuando su cotización de cancelación no logra hablar con un servicio interno
+ * («Error on communication with tyrion», sandbox 2026-12-17); como rechazo definitivo dejaba la
+ * reserva sin botón de cancelar.
+ */
+const TRANSIENT_CLIENT_STATUSES: readonly number[] = [408, 424, 425, 429];
+
 function errorShape(error: unknown): ErrorShape {
   return typeof error === 'object' && error !== null ? error : {};
 }
@@ -74,7 +82,7 @@ function isTransient(shape: ErrorShape): boolean {
     return true;
   }
   const status = typeof shape.status === 'number' ? shape.status : undefined;
-  return status === 0 || status === 408 || status === 425 || status === 429 || (status ?? 0) >= 500;
+  return status === 0 || TRANSIENT_CLIENT_STATUSES.includes(status ?? -1) || (status ?? 0) >= 500;
 }
 
 function isDeterministic(shape: ErrorShape): boolean {
@@ -88,7 +96,12 @@ function isDeterministic(shape: ErrorShape): boolean {
     return true;
   }
   const status = typeof shape.status === 'number' ? shape.status : undefined;
-  return status !== undefined && status >= 400 && status < 500 && ![408, 425, 429].includes(status);
+  return (
+    status !== undefined &&
+    status >= 400 &&
+    status < 500 &&
+    !TRANSIENT_CLIENT_STATUSES.includes(status)
+  );
 }
 
 /**

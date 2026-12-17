@@ -151,6 +151,19 @@ describe('classifyCancelThrownFailure', () => {
     }
   });
 
+  it('Despegar: un 424 de la cotización (falla interna de su servicio) se reintenta', () => {
+    expect(
+      classifyCancelThrownFailure(
+        typedError('DespegarApiError', { path: '/reservations/cancels/quote', status: 424 }),
+      ),
+    ).toEqual({
+      outcome: 'FAILED',
+      retryable: true,
+      reconciliationRequired: false,
+      reason: 'pre-write-transient',
+    });
+  });
+
   it('las rutas de write de los demás proveedores siguen coincidiendo', () => {
     for (const path of [
       '/v1/trip/orders/cancelBooking',
