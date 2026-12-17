@@ -141,6 +141,7 @@ export function HotelResultCard({
               Oferta
             </span>
           ) : null}
+          <MealSeal seal={mealSeal(headline?.row.pack.board, summary.mealFrom?.board)} />
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-3 p-4 @2xl:flex-row @2xl:justify-between @2xl:gap-5">
@@ -533,6 +534,67 @@ function BoardChip({ code, label }: { code: string; label: string }) {
       <Icon aria-hidden="true" className="size-3.5 shrink-0 text-[var(--color-success)]" />
       <span className="truncate">{label}</span>
     </li>
+  );
+}
+
+export interface MealSealInfo {
+  readonly label: string;
+  readonly board: string;
+  /** La comida va en la tarifa del precio, o sólo en una más cara del mismo hotel. */
+  readonly included: boolean;
+}
+
+/**
+ * El sello de comidas sobre la foto. Como las OTAs grandes ponen sobre la imagen lo que decide la
+ * elección (la «Favorita» de Airbnb, «VIP Access» de Expedia), acá va la comida: lo primero que
+ * pregunta el cliente y lo que se ve sin leer la tarjeta. Sólo si hay comida: «Solo alojamiento»
+ * no se anuncia.
+ */
+export function mealSeal(
+  headlineBoard: string | undefined,
+  mealFromBoard: string | undefined,
+): MealSealInfo | undefined {
+  if (headlineBoard !== undefined && headlineBoard !== 'RO') {
+    const label =
+      headlineBoard === 'AI'
+        ? 'Todo incluido'
+        : headlineBoard === 'BB'
+          ? 'Desayuno incluido'
+          : 'Comidas incluidas';
+    return { label, board: headlineBoard, included: true };
+  }
+  if (mealFromBoard !== undefined && mealFromBoard !== 'RO') {
+    const label =
+      mealFromBoard === 'AI'
+        ? 'Todo incluido disponible'
+        : mealFromBoard === 'BB'
+          ? 'Desayuno disponible'
+          : 'Comidas disponibles';
+    return { label, board: mealFromBoard, included: false };
+  }
+  return undefined;
+}
+
+function MealSeal({ seal }: { seal: MealSealInfo | undefined }) {
+  if (seal === undefined) return null;
+  const Icon = seal.board === 'BB' ? Coffee : UtensilsCrossed;
+  return (
+    // Píldora clara sobre la foto (texto oscuro: AA sobre cualquier imagen); el verde va en el disco
+    // del ícono, lleno si la comida está en el precio y suave si sólo existe en otra tarifa.
+    <span className="absolute bottom-2 left-2 inline-flex max-w-[calc(100%-1rem)] items-center gap-1.5 rounded-full bg-[var(--color-surface)]/95 py-1 pl-1 pr-2.5 text-xs font-semibold text-[var(--color-fg)] shadow-[var(--shadow-sm)] ring-1 ring-black/5 backdrop-blur-sm">
+      <span
+        aria-hidden="true"
+        className={cn(
+          'grid size-5 shrink-0 place-items-center rounded-full',
+          seal.included
+            ? 'bg-[var(--color-success)] text-white'
+            : 'bg-[var(--color-success)]/15 text-[var(--color-success)]',
+        )}
+      >
+        <Icon className="size-3" />
+      </span>
+      <span className="truncate">{seal.label}</span>
+    </span>
   );
 }
 
