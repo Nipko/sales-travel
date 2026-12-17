@@ -610,6 +610,8 @@ const SHAPE_OPERATIONS: ReadonlySet<string> = new Set(['detail', 'prebook']);
 const REJECTION_LOGGED_OPERATIONS: ReadonlySet<string> = new Set([
   'prebook',
   'book',
+  'cancelAllowance',
+  'cancelQuote',
   'cancel',
   'recovery',
   'specialRequest',
