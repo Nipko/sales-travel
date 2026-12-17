@@ -332,7 +332,7 @@ describe('decideAfterClosingRead: la lectura de cierre por el localizador', () =
     [vista({ status: 'CANCELLED' }), 'verified-cancelled-upstream'],
     [vista({ status: 'CANCELLATION_IN_PROGRESS' }), 'verified-cancelled-upstream'],
     [vista({ status: 'UNKNOWN' }), 'verified-status-unexpected'],
-    [vista({ status: 'PENDING' }), 'verified-status-unexpected'],
+    [vista({ status: 'PENDING' }), 'verified-in-process'],
     [vista({}), 'verified-status-unexpected'],
   ])(
     'una contradicción del proveedor no se muestra confirmada: vuelve a pending (%#)',

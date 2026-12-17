@@ -163,6 +163,24 @@ describe('los desenlaces de una lectura (03 §4.3)', () => {
     });
   });
 
+  it('la encuentra en proceso: se vuelve a mirar en el paso siguiente', () => {
+    expect(
+      hechos(
+        { kind: 'read', view: vista({ status: 'PENDING', providerStatus: 'PROCESSING' }) },
+        { step: 1 },
+      ),
+    ).toEqual({ kind: 'advance', step: 2, at: TF + 15 * MIN });
+  });
+
+  it('sigue en proceso en el último paso: la mira una persona', () => {
+    expect(
+      hechos(
+        { kind: 'read', view: vista({ status: 'PENDING', providerStatus: 'PROCESSING' }) },
+        { step: 3 },
+      ),
+    ).toMatchObject({ kind: 'hold', reason: 'provider-status-unknown', subStatus: 'unknown' });
+  });
+
   it.each(['CANCELLED', 'CANCELLATION_IN_PROGRESS'] as const)(
     'la encuentra %s: se deja de preguntar y la mira una persona',
     (status) => {

@@ -198,6 +198,8 @@ export type HotelClosingEscalation =
   | 'verified-not-found'
   /** El proveedor ya la da por cancelada, o cancelándose. */
   | 'verified-cancelled-upstream'
+  /** El proveedor todavía la procesa: se vuelve a leer con el calendario de verificación. */
+  | 'verified-in-process'
   /** Un estado que no es de una reserva confirmada ni cancelada. */
   | 'verified-status-unexpected';
 
@@ -225,6 +227,8 @@ export function decideAfterClosingRead(view: HotelBookingView | null): HotelClos
     case 'CANCELLED':
     case 'CANCELLATION_IN_PROGRESS':
       return { kind: 'escalate', reason: 'verified-cancelled-upstream', status: 'pending' };
+    case 'PENDING':
+      return { kind: 'escalate', reason: 'verified-in-process', status: 'pending' };
     default:
       return { kind: 'escalate', reason: 'verified-status-unexpected', status: 'pending' };
   }

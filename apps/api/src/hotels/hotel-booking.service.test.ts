@@ -2250,6 +2250,26 @@ describe('la lectura de cierre por el localizador (03 §5.1)', () => {
     },
   );
 
+  it('en proceso en el proveedor: pending y se agenda la verificación, no la conciliación', async () => {
+    const b = await banco();
+    b.adapter.getBooking.mockResolvedValue({ found: true, status: 'PENDING', warnings: [] });
+    const agendar = vi.spyOn(b.verification, 'scheduleAfterUncertainBook');
+
+    const res = await b.service.book(AGENCIA, USUARIO, CLAVE, pedido());
+
+    expect(res).toMatchObject({
+      httpStatus: 202,
+      body: { status: 'pending', providerBookingId: CONF, reason: 'verified-in-process' },
+    });
+    expect(agendar).toHaveBeenCalledWith(
+      expect.objectContaining({ tenantId: AGENCIA, orderId: fila(b)['id'] }),
+    );
+    expect(evento(b, ORDER_EVENTS.escalated)).toMatchObject({
+      reason: 'verified-in-process',
+      queued: true,
+    });
+  });
+
   it('si la vuelta a pending no se puede escribir, la respuesta dice pending igual', async () => {
     const b = await banco();
     b.adapter.getBooking.mockResolvedValue({ found: false, warnings: [] });

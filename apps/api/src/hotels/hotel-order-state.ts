@@ -127,6 +127,7 @@ export type HotelOrderEscalationReason =
   | 'verified-not-found'
   | 'verified-cancelled-upstream'
   | 'verified-status-unexpected'
+  | 'verified-in-process'
   | 'cancellation-unverified'
   | PostSaleEscalationReason;
 

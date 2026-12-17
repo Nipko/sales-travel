@@ -306,6 +306,13 @@ export function decideVerification(facts: HotelVerificationFacts): HotelVerifica
   if (view.status === 'CONFIRMED' && locator !== undefined && locator.length > 0) {
     return { kind: 'consolidate', ...found, providerBookingId: locator };
   }
+  // Todavía en proceso en el proveedor: se vuelve a mirar en el paso siguiente. Con el calendario
+  // agotado, la mira una persona: existe, pero nunca terminó de confirmarse.
+  if (view.status === 'PENDING') {
+    const next = facts.step + 1;
+    const at = verificationStepAt(facts.anchorAt, next);
+    if (at !== undefined) return { kind: 'advance', step: next, at };
+  }
   if (view.status === 'CANCELLED' || view.status === 'CANCELLATION_IN_PROGRESS') {
     return {
       kind: 'hold',

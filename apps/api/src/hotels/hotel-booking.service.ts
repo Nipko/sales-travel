@@ -240,6 +240,8 @@ const CLOSING_MESSAGES = {
     'El proveedor confirmó la reserva pero al leerla no la encontró. Estamos verificándola; no la repitas.',
   'verified-cancelled-upstream':
     'El proveedor informa la reserva como cancelada. Estamos revisándola; no la repitas.',
+  'verified-in-process':
+    'El proveedor todavía está procesando la reserva. La volvemos a consultar en unos minutos; no la repitas.',
   'verified-status-unexpected':
     'El proveedor informa la reserva con un estado que no esperábamos. Estamos revisándola; no la repitas.',
 } as const;
@@ -1222,7 +1224,6 @@ export class HotelBookingService {
     }
     if (closing.kind === 'settled') return { ...this.summaryOf(run, order), reason: 'confirmed' };
 
-    await this.escalate(run, closing.reason, { outcome: 'CONFIRMED' });
     const final =
       closing.status === 'pending'
         ? ((await this.intents.markExternalCreatePending(run.tenantId, order)) ?? {
@@ -1230,6 +1231,26 @@ export class HotelBookingService {
             status: 'pending' as const,
           })
         : order;
+    // En proceso no es una contradicción: se vuelve a leer con el calendario, como un Book incierto,
+    // en vez de esperar a la conciliación diaria.
+    const scheduled =
+      closing.reason === 'verified-in-process'
+        ? await this.verification.scheduleAfterUncertainBook({
+            tenantId: run.tenantId,
+            orderId: order.id,
+            failedAt: Date.now(),
+            actorUserId: run.userId,
+          })
+        : undefined;
+    await this.escalate(run, closing.reason, {
+      outcome: 'CONFIRMED',
+      ...(scheduled === undefined
+        ? {}
+        : {
+            verifyAfter: new Date(scheduled.verifyAt).toISOString(),
+            queued: scheduled.queued,
+          }),
+    });
     return {
       ...this.summaryOf(run, final),
       reason: closing.reason,
