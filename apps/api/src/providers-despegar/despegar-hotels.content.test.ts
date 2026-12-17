@@ -439,11 +439,10 @@ describe('Book por forma de pago', () => {
     fiscalAddress: { neighborhood: 'Centro', cityId: '9' },
   };
 
-  it('cuenta corriente: la unidad sólo con su tipo, y el barrio como lo escribe Despegar', () => {
+  it('cuenta corriente: sin payment_units (Despegar las rechaza), y el barrio como lo escribe', () => {
     const body = buildBookBody({ ...base, payment: { ...base.payment, invoices: [factura] } });
     expect(body['payment']).toEqual({
       option_type: 'CURRENT_ACCOUNT',
-      payment_units: [{ type: 'CURRENT_ACCOUNT' }],
       invoices: [
         {
           fiscal_status: 'PERSONA_FISICA',
@@ -454,15 +453,12 @@ describe('Book por forma de pago', () => {
     });
   });
 
-  it('diferido: el plan y nunca facturas', () => {
+  it('diferido: sólo la forma de pago, como pide su hint, y nunca facturas', () => {
     const body = buildBookBody({
       ...base,
       payment: { optionType: 'DEFERRED', units: [{ planId: 'PL' }], invoices: [factura] },
     });
-    expect(body['payment']).toEqual({
-      option_type: 'DEFERRED',
-      payment_units: [{ type: 'DEFERRED', plan_id: 'PL' }],
-    });
+    expect(body['payment']).toEqual({ option_type: 'DEFERRED' });
   });
 
   it('una factura sin dirección no manda dirección', () => {

@@ -869,7 +869,6 @@ describe('Book con contexto', () => {
       travelers: [{ traveler_reference_id: '0', first_name: 'Ana', last_name: 'Gómez' }],
       payment: {
         option_type: 'CURRENT_ACCOUNT',
-        payment_units: [{ type: 'CURRENT_ACCOUNT' }],
         invoices: [
           {
             fiscal_status: 'PERSONA_JURIDICA',
@@ -984,9 +983,9 @@ describe('Book con contexto', () => {
     ]);
     await adapter({ environment: 'test', paymentType: 'DEFERRED' }).bookWithContext(request, CTX);
     expect(calls[0]?.url).toContain('/payments?prebook_id=PB-9');
+    // El hint del diferido sólo pide `option_type`: sin unidades ni plan.
     expect((calls[1]?.body as Record<string, unknown>)['payment']).toEqual({
       option_type: 'DEFERRED',
-      payment_units: [{ type: 'DEFERRED', plan_id: 'PL-D' }],
     });
   });
 

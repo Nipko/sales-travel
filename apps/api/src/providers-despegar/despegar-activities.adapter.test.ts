@@ -331,7 +331,6 @@ describe('DespegarActivitiesAdapter (HTTP)', () => {
     const body = calls[1]?.body as Record<string, unknown>;
     expect(body['payment']).toEqual({
       option_type: 'CURRENT_ACCOUNT',
-      payment_units: [{ type: 'CURRENT_ACCOUNT' }],
       invoices: [],
     });
     const travelers = body['travelers'] as Record<string, unknown>[];

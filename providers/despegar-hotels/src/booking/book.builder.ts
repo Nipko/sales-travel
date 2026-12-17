@@ -47,11 +47,21 @@ function buildUnit(optionType: string, u: BookPaymentUnit): Record<string, unkno
   };
 }
 
+/**
+ * Formas de pago sin `payment_units`: los `hints` del prebook sólo piden `option_type` para ellas.
+ * Un `payment_units: [{ type: "CURRENT_ACCOUNT" }]` volvía `INVALID_FIELD root.payment.paymentUnits`
+ * (sandbox, 2026-12-17). El diferido tampoco: su hint sólo trae `option_type`. La tarjeta es la única
+ * que lleva unidades.
+ */
+const WITHOUT_UNITS: ReadonlySet<string> = new Set(['CURRENT_ACCOUNT', 'DEFERRED', 'CASH']);
+
 function buildPayment(payment: BookPayment): Record<string, unknown> {
   const units = payment.units.length > 0 ? payment.units : [{}];
   return {
     option_type: payment.optionType,
-    payment_units: units.map((u) => buildUnit(payment.optionType, u)),
+    payment_units: WITHOUT_UNITS.has(payment.optionType)
+      ? undefined
+      : units.map((u) => buildUnit(payment.optionType, u)),
     // El diferido no lleva facturas: se emiten cuando se paga.
     invoices: payment.optionType === 'DEFERRED' ? undefined : payment.invoices?.map(buildInvoice),
   };
