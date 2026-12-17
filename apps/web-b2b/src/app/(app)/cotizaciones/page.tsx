@@ -57,6 +57,15 @@ import {
 } from './_components/search-form-model';
 import { legFieldId, MultiCityFields } from './_components/multi-city-fields';
 import { CabinSelect, TripModeSwitch } from './_components/search-options';
+import { BaggageFilterNotice, BaggageToggle } from './_components/baggage-options';
+import {
+  baggageWantedLabel,
+  filterOffersByBaggage,
+  NO_BAGGAGE_WANTED,
+  wantsBaggage,
+  type BaggageFilterResult,
+  type BaggageWanted,
+} from './_components/baggage-search-filter';
 import { SkeletonFlightRow } from './_components/skeleton-flight-row';
 import { SearchSummary } from './_components/search-summary';
 import { faresToMerge, mergeOffers, singleCarrier } from './_components/more-fares';
@@ -235,6 +244,12 @@ export default function CotizacionesPage() {
   const [hasSearched, setHasSearched] = useState(false);
   const [sort, setSort] = useState<SortKey>('best');
   const [filters, setFilters] = useState<FlightFilterState>(EMPTY_FILTERS);
+  /**
+   * «Con equipaje de mano / de bodega», del formulario. Es la ÚNICA fuente del equipaje: las casillas
+   * del panel lateral escriben aquí, así formulario, panel y aviso no se contradicen. No se borra con
+   * una búsqueda nueva, que es para lo que se eligió en el formulario.
+   */
+  const [baggage, setBaggage] = useState<BaggageWanted>(NO_BAGGAGE_WANTED);
   const resultsRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -450,7 +465,22 @@ export default function CotizacionesPage() {
     moreFaresTurn.current += 1;
     setExtraOffers([]);
   }, [result.offers]);
-  const offers = useMemo(() => mergeOffers(result.offers, extraOffers), [result, extraOffers]);
+  const allOffers = useMemo(() => mergeOffers(result.offers, extraOffers), [result, extraOffers]);
+  // Las tarifas sin el equipaje pedido se van ANTES de agrupar: así se van también de la tarjeta
+  // del vuelo y de las vueltas de ida y vuelta, no sólo de la lista.
+  const baggageResult = useMemo(
+    () => filterOffersByBaggage(allOffers, baggage),
+    [allOffers, baggage],
+  );
+  const offers = baggageResult.offers;
+  const effectiveFilters = useMemo<FlightFilterState>(
+    () => ({ ...filters, baggage: { carryOn: baggage.carryOn, checked: baggage.checked } }),
+    [filters, baggage],
+  );
+  const handleFiltersChange = useCallback((next: FlightFilterState) => {
+    setBaggage({ carryOn: next.baggage.carryOn, checked: next.baggage.checked });
+    setFilters({ ...next, baggage: EMPTY_FILTERS.baggage });
+  }, []);
 
   const handleMoreFares = useCallback(
     async (group: FlightGroup, leg: number): Promise<'ok' | 'error'> => {
@@ -489,8 +519,14 @@ export default function CotizacionesPage() {
     [offers, sort, roundTrip, result.saleCurrency],
   );
   const flightGroups = useMemo(
-    () => applyFlightFilters(allGroups, filters, roundTrip ? 0 : undefined, result.saleCurrency),
-    [allGroups, filters, roundTrip, result.saleCurrency],
+    () =>
+      applyFlightFilters(
+        allGroups,
+        effectiveFilters,
+        roundTrip ? 0 : undefined,
+        result.saleCurrency,
+      ),
+    [allGroups, effectiveFilters, roundTrip, result.saleCurrency],
   );
 
   /**
@@ -626,6 +662,11 @@ export default function CotizacionesPage() {
                 className="mx-1 hidden h-4 w-px bg-[var(--color-border-strong)] sm:block"
               />
               <CabinSelect value={cabin} onChange={setCabin} />
+              <span
+                aria-hidden="true"
+                className="mx-1 hidden h-4 w-px bg-[var(--color-border-strong)] sm:block"
+              />
+              <BaggageToggle value={baggage} onChange={setBaggage} />
             </div>
 
             {/*
@@ -701,8 +742,11 @@ export default function CotizacionesPage() {
             result={result}
             allGroups={allGroups}
             flightGroups={flightGroups}
-            filters={filters}
-            onFiltersChange={setFilters}
+            filters={effectiveFilters}
+            onFiltersChange={handleFiltersChange}
+            baggage={baggage}
+            baggageResult={baggageResult}
+            onClearBaggage={() => setBaggage(NO_BAGGAGE_WANTED)}
             sort={sort}
             onSortChange={setSort}
             onQuote={handleQuote}
@@ -833,6 +877,9 @@ function SearchResults({
   flightGroups,
   filters,
   onFiltersChange,
+  baggage,
+  baggageResult,
+  onClearBaggage,
   sort,
   onSortChange,
   onQuote,
@@ -852,6 +899,10 @@ function SearchResults({
   flightGroups: FlightGroup[];
   filters: FlightFilterState;
   onFiltersChange: (next: FlightFilterState) => void;
+  /** El equipaje pedido en el formulario y lo que su filtro dejó fuera. */
+  baggage: BaggageWanted;
+  baggageResult: BaggageFilterResult;
+  onClearBaggage: () => void;
   sort: SortKey;
   onSortChange: (key: SortKey) => void;
   onQuote: (offer: Offer) => Promise<void>;
@@ -901,6 +952,9 @@ function SearchResults({
           flightGroups={flightGroups}
           filters={filters}
           onFiltersChange={onFiltersChange}
+          baggage={baggage}
+          baggageResult={baggageResult}
+          onClearBaggage={onClearBaggage}
           sort={sort}
           onSortChange={onSortChange}
           onQuote={onQuote}
@@ -925,6 +979,9 @@ function SearchResultsBody({
   flightGroups,
   filters,
   onFiltersChange,
+  baggage,
+  baggageResult,
+  onClearBaggage,
   sort,
   onSortChange,
   onQuote,
@@ -1008,6 +1065,10 @@ function SearchResultsBody({
     </div>
   );
 
+  const baggageNotice = (
+    <BaggageFilterNotice wanted={baggage} result={baggageResult} onClear={onClearBaggage} />
+  );
+
   const simulatedBadge = (group: FlightGroup) =>
     group.offers.some((offer) => isSimulatedOffer(offer, simulated)) ? (
       <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-[var(--color-warning)]/40 bg-[var(--color-warning)]/10 px-2.5 py-1 text-[10px] font-bold text-[var(--color-fg)]">
@@ -1021,6 +1082,7 @@ function SearchResultsBody({
       <section className="animate-fade-in-up mt-8">
         <DegradedProvidersNotice providers={result.providers} />
         <SimulatedFaresNotice result={result} />
+        {baggageNotice}
         {withSidebar(
           <RoundTripFlow
             onStepChange={setStep}
@@ -1068,6 +1130,7 @@ function SearchResultsBody({
       <section className="animate-fade-in-up mt-8">
         <DegradedProvidersNotice providers={result.providers} />
         <SimulatedFaresNotice result={result} />
+        {baggageNotice}
         {withSidebar(
           <>
             {header}
@@ -1112,6 +1175,31 @@ function SearchResultsBody({
           </>,
         )}
       </section>
+    );
+  }
+
+  // Había tarifas, pero ninguna trae el equipaje pedido: decirlo así, con el aviso para quitar el
+  // filtro. «Ningún vuelo disponible» sería falso.
+  if (
+    hasSearched &&
+    result.ok &&
+    !result.error &&
+    wantsBaggage(baggage) &&
+    result.offers.length > 0
+  ) {
+    return (
+      <div className="mt-8 animate-fade-in-up">
+        <DegradedProvidersNotice providers={result.providers} />
+        {baggageNotice}
+        <div className="rounded-xl border border-dashed border-[var(--color-border-strong)]/60 bg-[var(--color-surface)] px-6 py-12 text-center">
+          <p className="text-sm font-semibold text-[var(--color-fg)]">
+            Ninguna tarifa con {baggageWantedLabel(baggage)} para {echo || 'esta búsqueda'}
+          </p>
+          <p className="mx-auto mt-1 max-w-md text-xs text-[var(--color-fg-muted)]">
+            Quita el filtro para ver las tarifas encontradas y revisar el equipaje de cada una.
+          </p>
+        </div>
+      </div>
     );
   }
 
