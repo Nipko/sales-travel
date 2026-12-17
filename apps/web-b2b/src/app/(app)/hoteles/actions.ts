@@ -11,6 +11,10 @@ import {
   type DestinationSuggestionsResult,
 } from './_components/destination-suggestions';
 import {
+  destinationUnavailableReason,
+  type DestinationUnavailableReason,
+} from './_components/destination-unavailable';
+import {
   parseCurrencyField,
   parseSearchCurrencies,
   type SearchCurrencies,
@@ -291,6 +295,11 @@ export interface HotelSearchResult {
   /** Cuándo llegó la respuesta (epoch en ms): cambia en cada búsqueda aunque el resultado sea igual. */
   receivedAt?: number;
   error?: string;
+  /** El destino no tiene hoteles a los que preguntar: la página muestra un estado vacío con salidas. */
+  unavailable?: {
+    readonly reason: DestinationUnavailableReason;
+    readonly destinationLabel?: string;
+  };
 }
 
 /** Sobre del endpoint. `providers`, el booleano y `paging` son ADITIVOS: `{ hotels }` no cambió. */
@@ -492,7 +501,17 @@ export async function searchHotelsAction(
     body: JSON.stringify(body),
   });
 
-  if (!res.ok) return fallo(res.error.message);
+  if (!res.ok) {
+    const reason = destinationUnavailableReason(res.error.reason);
+    if (reason === undefined) return fallo(res.error.message);
+    return {
+      ...fallo(res.error.message),
+      unavailable: {
+        reason,
+        ...(destinationLabel === undefined ? {} : { destinationLabel }),
+      },
+    };
+  }
   const paging = parseSearchPaging(res.data.paging);
   return {
     ok: true,

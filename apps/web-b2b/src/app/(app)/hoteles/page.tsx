@@ -32,6 +32,8 @@ import {
 } from './actions';
 import { CurrencyField } from './_components/currency-field';
 import { DestinationCombobox } from './_components/destination-combobox';
+import { destinationUnavailableView } from './_components/destination-unavailable';
+import { DestinationUnavailableNotice } from './_components/destination-unavailable-notice';
 import { emptyWithMoreView, type MoreState } from './_components/hotel-paging';
 import {
   degradedProviders,
@@ -324,6 +326,24 @@ export default function HotelesPage() {
     );
   }
 
+  /** "Cambiar destino" del estado vacío: el formulario abierto y el destino listo para reescribir. */
+  function changeDestination() {
+    setEditing(true);
+    window.requestAnimationFrame(() => {
+      const input = formRef.current?.querySelector<HTMLInputElement>('input[role="combobox"]');
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  /** "Buscar por ID de hotel": el foco en el campo de IDs. */
+  function searchById() {
+    setEditing(true);
+    window.requestAnimationFrame(() =>
+      formRef.current?.querySelector<HTMLInputElement>('#hotelIds')?.focus(),
+    );
+  }
+
   /** "Buscar en USD" del aviso: la misma búsqueda, con la otra moneda. */
   function searchIn(next: string) {
     const form = formRef.current;
@@ -577,7 +597,20 @@ export default function HotelesPage() {
         </ResultsSkeletonFrame>
       </SearchLoading>
 
-      {state.error && !isPending ? (
+      {state.unavailable && !isPending ? (
+        <DestinationUnavailableNotice
+          view={destinationUnavailableView(
+            state.unavailable.reason,
+            state.unavailable.destinationLabel,
+          )}
+          searching={isPending}
+          onChangeDestination={changeDestination}
+          onSearchById={searchById}
+          onRetry={searchAgain}
+        />
+      ) : null}
+
+      {state.error && !state.unavailable && !isPending ? (
         <div
           role="alert"
           className="rounded-lg border border-[var(--color-danger)]/30 bg-[var(--color-danger)]/5 px-4 py-3 text-sm text-[var(--color-danger)]"

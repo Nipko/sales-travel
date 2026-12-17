@@ -216,6 +216,8 @@ describe('HotelsService.searchAvailability — catálogo ciudad → IDs', () => 
     expect(http.message).toBe(
       'El catálogo de hoteles de ese destino todavía no está sincronizado. Prueba con otra ciudad o avísale al administrador.',
     );
+    // La web pinta un estado vacío con salidas, no un error: lo distingue por el motivo.
+    expect((err as { reason?: unknown }).reason).toBe('CATALOG_NOT_SYNCED');
   });
 
   it('catálogo vacío: no gasta cuota, no resuelve credenciales y no llega a Despegar', async () => {

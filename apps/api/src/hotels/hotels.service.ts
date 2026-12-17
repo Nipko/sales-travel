@@ -165,6 +165,23 @@ export const CITY_WITHOUT_HOTELS_MESSAGE =
 export const CITY_LOAD_FAILED_MESSAGE =
   'No pudimos traer los hoteles de esa ciudad en este momento. Prueba de nuevo en unos minutos.';
 
+/** Por qué una búsqueda de hoteles no llegó a los proveedores: la web muestra cada uno distinto. */
+export type HotelDestinationUnavailableReason =
+  | 'CATALOG_NOT_SYNCED'
+  | 'CITY_WITHOUT_HOTELS'
+  | 'CITY_LOAD_FAILED';
+
+/** 503 con un `reason` máquina: el destino no tiene hoteles a los que preguntar (todavía). */
+export class HotelDestinationUnavailableError extends ServiceUnavailableException {
+  constructor(
+    readonly reason: HotelDestinationUnavailableReason,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'HotelDestinationUnavailableError';
+  }
+}
+
 /**
  * Plazo de cada intento de traer los hoteles de una ciudad nueva (TBOHotelCodeList tarda 1-5 s) y
  * de la carga entera, cola del limitador incluida. El vendedor está esperando la búsqueda: más que
@@ -709,7 +726,7 @@ export class HotelsService {
     if (![...plans.values()].some((p) => 'hotelIds' in p || 'load' in p)) {
       // Lista vacía = el catálogo no está sincronizado, NO que no haya hoteles. Devolver [] en
       // silencio hacía que el vendedor concluyera lo segundo.
-      throw new ServiceUnavailableException(CATALOG_EMPTY_MESSAGE);
+      throw new HotelDestinationUnavailableError('CATALOG_NOT_SYNCED', CATALOG_EMPTY_MESSAGE);
     }
 
     // La moneda, ANTES de la cuota: una que la agencia no puede usar, o que su markup fijo no
@@ -732,8 +749,10 @@ export class HotelsService {
     const { plans: resolved, loads } = await this.loadCitiesOnDemand(tenantId, active, plans);
     if (loads.length > 0 && ![...resolved.values()].some((p) => 'hotelIds' in p)) {
       // Vacía sólo si TODAS las cargas dijeron "sin hoteles"; un fallo invita a reintentar.
-      throw new ServiceUnavailableException(
-        loads.every((r) => r === 'empty') ? CITY_WITHOUT_HOTELS_MESSAGE : CITY_LOAD_FAILED_MESSAGE,
+      const empty = loads.every((r) => r === 'empty');
+      throw new HotelDestinationUnavailableError(
+        empty ? 'CITY_WITHOUT_HOTELS' : 'CITY_LOAD_FAILED',
+        empty ? CITY_WITHOUT_HOTELS_MESSAGE : CITY_LOAD_FAILED_MESSAGE,
       );
     }
 

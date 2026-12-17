@@ -298,7 +298,10 @@ describe('una ciudad que el sync nunca cargó se carga al buscarla', () => {
       bajo: { importar: { outcome: 'empty', active_hotels: 0 } },
     });
 
-    await expect(buscar(b)).rejects.toThrow(CITY_WITHOUT_HOTELS_MESSAGE);
+    await expect(buscar(b)).rejects.toMatchObject({
+      message: CITY_WITHOUT_HOTELS_MESSAGE,
+      reason: 'CITY_WITHOUT_HOTELS',
+    });
     expect(llamadasA(b.fetch, TBO_OPERATIONS.search.path)).toBe(0);
     // Igual se guarda: la ciudad queda marcada vacía y no se vuelve a sugerir.
     expect(JSON.parse(String(b.db.consultasMarcadas('import-city')[0]?.parameters[2]))).toEqual([]);
@@ -311,6 +314,7 @@ describe('una ciudad que el sync nunca cargó se carga al buscarla', () => {
 
     expect(err).toBeInstanceOf(ServiceUnavailableException);
     expect((err as Error).message).toBe(CITY_LOAD_FAILED_MESSAGE);
+    expect((err as { reason?: unknown }).reason).toBe('CITY_LOAD_FAILED');
     expect(b.db.consultasMarcadas('import-city')).toEqual([]);
     expect(llamadasA(b.fetch, TBO_OPERATIONS.search.path)).toBe(0);
     expect(warn.mock.calls.map((c) => String(c[0])).join('\n')).toContain(
