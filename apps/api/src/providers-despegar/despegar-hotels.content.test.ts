@@ -161,6 +161,12 @@ describe('contenido y catálogos', () => {
       },
     ]);
 
+    // Producción, 2026-12-17: el catálogo llega envuelto en `items`, como la ficha de hoteles.
+    stubFetch(200, { items: [{ id: 'H', description: { es: 'Media pensión' } }] });
+    expect(await acl().getMealPlans()).toEqual([
+      { id: 'H', description: { es: 'Media pensión' }, subCategories: [] },
+    ]);
+
     stubFetch(200, [{ id: 'TT', description: { es: 'Tasa turística' } }]);
     expect(await acl().getFeeTypes()).toEqual([
       { id: 'TT', description: { es: 'Tasa turística' } },

@@ -77,8 +77,16 @@ function entry(raw: RawCatalogEntry): CatalogEntry | undefined {
   return id === undefined ? undefined : { id, description: localized(raw.description) };
 }
 
-const asArray = (raw: unknown): RawCatalogEntry[] =>
-  Array.isArray(raw) ? (raw as RawCatalogEntry[]) : [];
+/**
+ * Los catálogos llegan como lista suelta o envueltos en `{ items: [...] }`, igual que la ficha de
+ * hoteles (`hotelItems`). Leer sólo la lista dejaba el catálogo de regímenes vacío en producción y
+ * todas las tarifas salían «Solo alojamiento» aunque trajeran desayuno (2026-12-17).
+ */
+const asArray = (raw: unknown): RawCatalogEntry[] => {
+  if (Array.isArray(raw)) return raw as RawCatalogEntry[];
+  const items = (raw as { items?: unknown } | null)?.items;
+  return Array.isArray(items) ? (items as RawCatalogEntry[]) : [];
+};
 
 export function mapCatalog(raw: unknown): CatalogEntry[] {
   return asArray(raw)
