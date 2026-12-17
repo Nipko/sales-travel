@@ -78,3 +78,53 @@ export function despegarPaymentHints(body: string | undefined): string | undefin
   const text = JSON.stringify(summary);
   return text.length > MAX_HINT_CHARS ? `${text.slice(0, MAX_HINT_CHARS)}…` : text;
 }
+
+/**
+ * Lo que mandó un Book que falló, sin datos de nadie: las rutas del cuerpo y sólo los valores
+ * enumerados (forma de pago, modalidad, `fiscal_status`, tipos de documento, país emisor,
+ * `traveler_reference_id`, tipo de teléfono). Un 500 «Could not start checkout» no decía qué de lo
+ * enviado no le gustó (2026-12-17).
+ */
+export function despegarBookSummary(body: string | undefined): string | undefined {
+  if (body === undefined) return undefined;
+  let json: Record<string, unknown>;
+  try {
+    json = JSON.parse(body) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const str = (v: unknown): string =>
+    typeof v === 'string' || typeof v === 'number' ? String(v) : '-';
+  const arr = (v: unknown): Record<string, unknown>[] =>
+    Array.isArray(v) ? (v as Record<string, unknown>[]) : [];
+  const obj = (v: unknown): Record<string, unknown> =>
+    v !== null && typeof v === 'object' ? (v as Record<string, unknown>) : {};
+  const payment = obj(json['payment']);
+  const contact = obj(json['contact_data']);
+  const parts = [
+    `modality=${str(json['modality'])}`,
+    `option_type=${str(payment['option_type'])}`,
+    `units=${arr(payment['payment_units']).length}`,
+    `invoices=${arr(payment['invoices'])
+      .map((i) => {
+        const id = obj(i['fiscal_identification']);
+        return `${str(i['fiscal_status'])}/${str(id['type'])}/${str(id['issue_country'])}/dir:${i['fiscal_address'] === undefined ? 'no' : 'si'}`;
+      })
+      .join('|')}`,
+    `travelers=${arr(json['travelers'])
+      .map((t) => {
+        const id = obj(t['identification']);
+        return `${str(t['traveler_reference_id'])}:${str(id['type'])}`;
+      })
+      .join('|')}`,
+    `phones=${arr(contact['phones'])
+      .map(
+        (p) =>
+          `${str(p['type'])}/area:${typeof p['area_code'] === 'string' ? p['area_code'].length : 0}`,
+      )
+      .join('|')}`,
+    `context=${json['context_information'] === undefined ? 'no' : 'si'}`,
+    `paths=${payloadShape(body).join(',')}`,
+  ];
+  return parts.join(' ');
+}

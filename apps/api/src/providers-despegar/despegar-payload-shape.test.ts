@@ -1,6 +1,11 @@
 import { mapHotelDetail } from '@sales-travel/despegar-hotels';
 import { describe, expect, it } from 'vitest';
-import { despegarPaymentHints, isEmptyAvailability, payloadShape } from './despegar-payload-shape';
+import {
+  despegarBookSummary,
+  despegarPaymentHints,
+  isEmptyAvailability,
+  payloadShape,
+} from './despegar-payload-shape';
 
 describe('payloadShape', () => {
   it('rutas de campos sin un solo valor', () => {
@@ -96,5 +101,42 @@ describe('despegarPaymentHints', () => {
     expect(despegarPaymentHints('{"prebook_id":"p"}')).toBeUndefined();
     expect(despegarPaymentHints('no-json')).toBeUndefined();
     expect(despegarPaymentHints(undefined)).toBeUndefined();
+  });
+});
+
+describe('despegarBookSummary', () => {
+  it('sólo enumerados y rutas: ni nombres, ni números de documento, ni teléfonos', () => {
+    const body = JSON.stringify({
+      prebook_id: 'PB',
+      modality: 'PAYINADVANCE',
+      contact_data: {
+        email: 'ops@agencia.example',
+        phones: [{ country_code: '57', area_code: '300', number: '1234567', type: 'MOBILE' }],
+      },
+      travelers: [
+        {
+          traveler_reference_id: '0',
+          first_name: 'Ana',
+          last_name: 'Gómez',
+          identification: { type: 'LOCAL', number: '1020' },
+        },
+      ],
+      payment: {
+        option_type: 'CURRENT_ACCOUNT',
+        invoices: [
+          {
+            fiscal_status: 'PERSONA_JURIDICA',
+            fiscal_identification: { type: 'NIT', number: '900123456', issue_country: 'CO' },
+          },
+        ],
+      },
+    });
+    const out = despegarBookSummary(body) ?? '';
+    expect(out).toContain(
+      'modality=PAYINADVANCE option_type=CURRENT_ACCOUNT units=0 invoices=PERSONA_JURIDICA/NIT/CO/dir:no travelers=0:LOCAL phones=MOBILE/area:3 context=no',
+    );
+    for (const secret of ['Ana', 'Gómez', '1020', '900123456', '1234567', 'ops@agencia']) {
+      expect(out).not.toContain(secret);
+    }
   });
 });
