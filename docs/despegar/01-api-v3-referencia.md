@@ -90,6 +90,16 @@ Errores: 400 `INVALID_FIELD`, `INVALID_PREBOOK_ID`, `PAYMENT_ERROR`, `PAYMENT_OP
 
 No documentados en el Book (se enviaban): `context_information` (sólo existe en los `hints` del prebook) y `disable_sync_result`.
 
+**Verificado en sandbox (2026-12-17, cuenta de prueba de la plataforma), por encima de la documentación:**
+
+- `contact_data.phones[]`: `country_code`, `area_code`, `number` y `type` (`HOME`|`MOBILE`) son obligatorios. Sin `area_code` ni `type` → `400 INVALID_FIELD root.contactData.phones`.
+- Los `hints` del prebook dicen, por forma de pago, qué pide el Book. Para `CURRENT_ACCOUNT`, `DEFERRED` y `CASH` sólo `option_type`; sólo `ONE_CARD` lleva `payment_units` (plan, `secure_token`, `card_holder_identification` `LOCAL` con `^\d{6,14}$`). Con `payment_units` en cuenta corriente → `INVALID_FIELD root.payment.paymentUnits`; con `invoices` → `500 INTERNAL_SERVER_ERROR` «Could not start checkout». Sin ninguna de las dos → `SUCCESS`.
+- Formas de pago que ofrece la cuenta de prueba: `DEFERRED`, `ONE_CARD`, `CURRENT_ACCOUNT`, `CASH`.
+- `travelers`: uno por habitación (`SIZE 1..1` por hint), `traveler_reference_id` con `^\d+$` y único; los nombres admiten letras latinas extendidas y espacios.
+- `context_information { client_ip, user_agent }` figura en los hints; se manda con la IP y el navegador del vendedor.
+- Recién reservada, `/reservations` da `IN_PROCESS` unos minutos aunque el Book dijo `SUCCESS`; después `ISSUED`.
+- La cotización de cancelación (`POST /reservations/cancels/quote`) volvió `424 CANCEL_FAILED` («Error on communication with tyrion») en todas las reservas del día: falla interna del sandbox. El paso 1 (`allowance`) respondía bien.
+
 ### Recovery — `GET|PATCH /book/{reservationId}/recovery`
 
 - GET: `status`, `sub_status` (`PRICE_JUMP`, `RESERVATION_AWAITING_PAYMENT_SELECTION`), `price_jump { difference, price_before_price_jump, price_after_price_jump, currency, timeout, message { message_type, price_jump_confirmations[] { flavor_id, confirm } } }`, `payment_selection { timeout }`.
