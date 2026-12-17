@@ -45,7 +45,7 @@ export function isEmptyAvailability(shape: readonly string[]): boolean {
   return !shape.some((p) => p.includes('roompacks[]'));
 }
 
-const MAX_HINT_CHARS = 3000;
+const MAX_HINT_CHARS = 6000;
 
 /**
  * Lo que los `hints` del prebook dicen del pago: modalidad, forma de pago y el esquema de
@@ -67,7 +67,7 @@ export function despegarPaymentHints(body: string | undefined): string | undefin
     const hint = (h ?? {}) as {
       modality?: unknown;
       payment_option?: unknown;
-      hint?: { form?: { payment?: unknown } };
+      hint?: { form?: { payment?: unknown; travelers?: unknown }; context_information?: unknown };
     };
     return {
       modality: hint.modality,
@@ -75,7 +75,15 @@ export function despegarPaymentHints(body: string | undefined): string | undefin
       payment: hint.hint?.form?.payment,
     };
   });
-  const text = JSON.stringify(summary);
+  // Viajeros y contexto son iguales en todos los hints: se muestran una vez, del primero.
+  const first = (hints[0] ?? {}) as {
+    hint?: { form?: { travelers?: unknown }; context_information?: unknown };
+  };
+  const text = JSON.stringify({
+    pagos: summary,
+    travelers: first.hint?.form?.travelers,
+    context_information: first.hint?.context_information,
+  });
   return text.length > MAX_HINT_CHARS ? `${text.slice(0, MAX_HINT_CHARS)}…` : text;
 }
 

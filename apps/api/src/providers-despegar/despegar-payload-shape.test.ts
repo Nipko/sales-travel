@@ -92,9 +92,16 @@ describe('despegarPaymentHints', () => {
         ],
       },
     });
-    expect(despegarPaymentHints(body)).toBe(
-      '[{"modality":"PAYINADVANCE","payment_option":"CURRENT_ACCOUNT","payment":{"option_type":{"validations":[{"type":"REQUIRED"}]}}}]',
-    );
+    expect(JSON.parse(despegarPaymentHints(body) ?? '')).toEqual({
+      pagos: [
+        {
+          modality: 'PAYINADVANCE',
+          payment_option: 'CURRENT_ACCOUNT',
+          payment: { option_type: { validations: [{ type: 'REQUIRED' }] } },
+        },
+      ],
+      travelers: { item: {} },
+    });
   });
 
   it('sin hints o con un cuerpo que no es JSON no dice nada', () => {
