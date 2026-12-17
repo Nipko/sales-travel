@@ -44,3 +44,37 @@ export function payloadShape(body: string | undefined): string[] {
 export function isEmptyAvailability(shape: readonly string[]): boolean {
   return !shape.some((p) => p.includes('roompacks[]'));
 }
+
+const MAX_HINT_CHARS = 3000;
+
+/**
+ * Lo que los `hints` del prebook dicen del pago: modalidad, forma de pago y el esquema de
+ * `form.payment` (tipos, opciones, regex). Es la especificación del formulario que pide Despegar,
+ * no datos de nadie. Un Book con `INVALID_FIELD` en `payment.paymentUnits` no decía qué forma de
+ * pago aceptaba la cuenta (2026-12-17). `undefined` si la respuesta no trae hints.
+ */
+export function despegarPaymentHints(body: string | undefined): string | undefined {
+  if (body === undefined) return undefined;
+  let json: unknown;
+  try {
+    json = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  const hints = (json as { extended_info?: { hints?: unknown } } | null)?.extended_info?.hints;
+  if (!Array.isArray(hints) || hints.length === 0) return undefined;
+  const summary = hints.slice(0, 5).map((h: unknown) => {
+    const hint = (h ?? {}) as {
+      modality?: unknown;
+      payment_option?: unknown;
+      hint?: { form?: { payment?: unknown } };
+    };
+    return {
+      modality: hint.modality,
+      payment_option: hint.payment_option,
+      payment: hint.hint?.form?.payment,
+    };
+  });
+  const text = JSON.stringify(summary);
+  return text.length > MAX_HINT_CHARS ? `${text.slice(0, MAX_HINT_CHARS)}…` : text;
+}

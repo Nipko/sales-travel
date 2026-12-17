@@ -1,6 +1,6 @@
 import { mapHotelDetail } from '@sales-travel/despegar-hotels';
 import { describe, expect, it } from 'vitest';
-import { isEmptyAvailability, payloadShape } from './despegar-payload-shape';
+import { despegarPaymentHints, isEmptyAvailability, payloadShape } from './despegar-payload-shape';
 
 describe('payloadShape', () => {
   it('rutas de campos sin un solo valor', () => {
@@ -65,5 +65,36 @@ describe('isEmptyAvailability', () => {
   it('con una tarifa no es vacía', () => {
     const body = '{"items":[{"id":"1","roompacks":[{"id":"RP","price_detail":{"total":1}}]}]}';
     expect(isEmptyAvailability(payloadShape(body))).toBe(false);
+  });
+});
+
+describe('despegarPaymentHints', () => {
+  it('resume modalidad, forma de pago y el esquema de form.payment de cada hint', () => {
+    const body = JSON.stringify({
+      prebook_id: 'p',
+      extended_info: {
+        hints: [
+          {
+            modality: 'PAYINADVANCE',
+            payment_option: 'CURRENT_ACCOUNT',
+            hint: {
+              form: {
+                payment: { option_type: { validations: [{ type: 'REQUIRED' }] } },
+                travelers: { item: {} },
+              },
+            },
+          },
+        ],
+      },
+    });
+    expect(despegarPaymentHints(body)).toBe(
+      '[{"modality":"PAYINADVANCE","payment_option":"CURRENT_ACCOUNT","payment":{"option_type":{"validations":[{"type":"REQUIRED"}]}}}]',
+    );
+  });
+
+  it('sin hints o con un cuerpo que no es JSON no dice nada', () => {
+    expect(despegarPaymentHints('{"prebook_id":"p"}')).toBeUndefined();
+    expect(despegarPaymentHints('no-json')).toBeUndefined();
+    expect(despegarPaymentHints(undefined)).toBeUndefined();
   });
 });

@@ -39,7 +39,11 @@ import {
 import { despegarRejectedFields } from '../hotels/despegar-hotels-errors.js';
 import { DESPEGAR_IMAGE_HOSTS } from './despegar-hotel-content.js';
 import { DespegarContextHotelProviderAdapter } from './despegar-hotel-context.adapter.js';
-import { isEmptyAvailability, payloadShape } from './despegar-payload-shape.js';
+import {
+  despegarPaymentHints,
+  isEmptyAvailability,
+  payloadShape,
+} from './despegar-payload-shape.js';
 import {
   httpPictureProbe,
   pictureFilter,
@@ -163,6 +167,10 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     if (e.operation === 'availability') {
       this.logEmptyAvailability(e);
       return;
+    }
+    if (e.operation === 'prebook' && e.outcome === 'SUCCESS') {
+      const hints = despegarPaymentHints(e.responseBody);
+      if (hints !== undefined) this.logger.log(`despegar.hints_pago ${hints}`);
     }
     if (!SHAPE_OPERATIONS.has(e.operation) || e.outcome !== 'SUCCESS') return;
     const now = Date.now();

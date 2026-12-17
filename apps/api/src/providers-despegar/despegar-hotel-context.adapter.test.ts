@@ -618,6 +618,9 @@ describe('PreBook con contexto', () => {
     const a = adapter();
     const err = await a.prebookWithContext(prebookRequest(), CTX).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(DespegarOfferGoneError);
+    // Llega al vendedor como el 409 de la plataforma, no como un 500 «error inesperado».
+    expect((err as DespegarOfferGoneError).getStatus()).toBe(409);
+    expect((err as DespegarOfferGoneError).reason).toBe('OFFER_UNAVAILABLE');
     expect(a.offerInvalidatedBy(err)).toBe('offer');
     expect(calls).toHaveLength(1);
   });

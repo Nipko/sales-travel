@@ -31,6 +31,7 @@ import {
   DESPEGAR_HOTELS_PROVIDER_CODE,
   DespegarHotelInputError,
   DespegarHotelProviderAdapter,
+  despegarPhone,
 } from './despegar-hotel-provider.adapter.js';
 import { withDespegarCancellationDates } from './despegar-cancellation-dates.js';
 import { DespegarHotelsProviderFactory } from './despegar-hotels.factory.js';
@@ -682,7 +683,11 @@ describe('DespegarHotelProviderAdapter — book', () => {
 
     await acl.book({
       ...pedidoDespegar,
-      contact: { email: 'ana@example.com', phones: [{ countryCode: '57', number: '5551234' }] },
+      // Sin área ni tipo en el contrato neutral: el área sale del número y el tipo es MOBILE.
+      contact: {
+        email: 'ana@example.com',
+        phones: [{ countryCode: '57', areaCode: '555', number: '1234', type: 'MOBILE' }],
+      },
       travelers: [
         {
           referenceId: '1',
@@ -1116,5 +1121,33 @@ describe('DespegarHotelProviderAdapter — capacidades', () => {
       factory.capabilities.retrieveByClientReference,
     );
     expect(supportsHotelBookingsByDate(adapter)).toBe(factory.capabilities.reconcileByDate);
+  });
+});
+
+describe('despegarPhone — el teléfono que exige el Book', () => {
+  it('corta el área del número según el país y pone MOBILE por defecto', () => {
+    expect(despegarPhone({ countryCode: '57', number: '300 123 4567' }, undefined)).toEqual({
+      countryCode: '57',
+      areaCode: '300',
+      number: '1234567',
+      type: 'MOBILE',
+    });
+    expect(despegarPhone({ countryCode: '55', number: '11912345678' }, 'HOME')).toEqual({
+      countryCode: '55',
+      areaCode: '11',
+      number: '912345678',
+      type: 'HOME',
+    });
+  });
+
+  it('respeta el área que ya viene', () => {
+    expect(
+      despegarPhone({ countryCode: '54', areaCode: '11', number: '12345678' }, undefined),
+    ).toEqual({
+      countryCode: '54',
+      areaCode: '11',
+      number: '12345678',
+      type: 'MOBILE',
+    });
   });
 });

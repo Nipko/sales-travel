@@ -36,6 +36,7 @@ import type {
   HotelBookRequest,
   HotelBookResult,
   HotelBookingByClientReferencePort,
+  HotelBookingContact,
   HotelBookingDateRange,
   HotelBookingStatus,
   HotelBookingSummary,
@@ -463,6 +464,49 @@ function toTraveler(lead: HotelGuest, roomReference: number): BookTraveler {
             number: lead.document.number,
             issueCountry: lead.document.issuingCountry,
           },
+  };
+}
+
+/** Dígitos del código de área por prefijo de país; el resto usa {@link DEFAULT_AREA_DIGITS}. */
+const AREA_DIGITS: Readonly<Record<string, number>> = {
+  '57': 3,
+  '55': 2,
+  '51': 1,
+  '52': 2,
+  '54': 2,
+};
+const DEFAULT_AREA_DIGITS = 2;
+
+/**
+ * El teléfono del contacto como lo exige el Book: `country_code`, `area_code`, `number` y `type`
+ * son obligatorios (HOME|MOBILE). El contrato neutral trae el número entero sin área y sin tipo, y
+ * Despegar rechazaba el Book con `INVALID_FIELD root.contactData.phones` (2026-12-17). El área se
+ * corta del principio del número (Colombia: `300`/`601`; Brasil: `11`); los dígitos que viajan son
+ * los mismos.
+ */
+export function despegarPhone(
+  phone: HotelBookingContact['phone'],
+  type: 'HOME' | 'MOBILE' | 'WORK' | undefined,
+): { countryCode: string; areaCode: string; number: string; type: 'HOME' | 'MOBILE' | 'WORK' } {
+  const digits = phone.number.replace(/\D/g, '');
+  const area = phone.areaCode?.replace(/\D/g, '');
+  if (area !== undefined && area.length > 0) {
+    return {
+      countryCode: phone.countryCode,
+      areaCode: area,
+      number: digits,
+      type: type ?? 'MOBILE',
+    };
+  }
+  const cut = Math.min(
+    AREA_DIGITS[phone.countryCode] ?? DEFAULT_AREA_DIGITS,
+    Math.max(digits.length - 4, 1),
+  );
+  return {
+    countryCode: phone.countryCode,
+    areaCode: digits.slice(0, cut),
+    number: digits.slice(cut),
+    type: type ?? 'MOBILE',
   };
 }
 
@@ -1076,7 +1120,7 @@ export class DespegarHotelProviderAdapter
       modality: options.modality,
       contact: {
         email: request.contact.email,
-        phones: [{ ...request.contact.phone, type: options.phoneType }],
+        phones: [despegarPhone(request.contact.phone, options.phoneType)],
       },
       travelers,
       payment:

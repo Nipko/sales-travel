@@ -53,6 +53,7 @@ import {
   type DespegarHotelsAcl,
   type DespegarNeutralOptions,
 } from './despegar-hotel-provider.adapter.js';
+import { HotelOfferUnavailableError } from '../hotels/hotel-search-context.store.js';
 
 /*
  * Despegar en el flujo de reserva con órdenes (el de la web): detalle con contexto en el servidor,
@@ -263,10 +264,14 @@ export function compareDespegarRates(
 
 // ───────────────────────── Errores ─────────────────────────
 
-/** El detalle ya no trae la tarifa (o la trae sin `choice_id`): no hay qué revalidar. */
-export class DespegarOfferGoneError extends Error {
+/**
+ * El detalle ya no trae la tarifa (o la trae sin `choice_id`): no hay qué revalidar. Es el 409
+ * «Esta tarifa ya no está disponible…» de la plataforma: como `Error` a secas salía 500 «error
+ * inesperado» al vendedor (2026-12-17).
+ */
+export class DespegarOfferGoneError extends HotelOfferUnavailableError {
   constructor() {
-    super('Despegar ya no ofrece esta tarifa');
+    super();
     this.name = 'DespegarOfferGoneError';
   }
 }
