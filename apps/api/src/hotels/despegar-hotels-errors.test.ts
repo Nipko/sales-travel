@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  despegarLoggableMessage,
   despegarRejectedFields,
   DESPEGAR_CODE_MESSAGES,
   humanizeCancelNotAllowed,
@@ -113,5 +114,23 @@ describe('campos rechazados por Despegar', () => {
     expect(humanizeDespegarError(400, body)).toMatch(
       /Campo rechazado: contact_data\.phones\[0\]\.number\.$/,
     );
+  });
+});
+
+describe('despegarLoggableMessage', () => {
+  it('quita dígitos, correos y nombres del mensaje de Despegar', () => {
+    const body = JSON.stringify({
+      code: 'BAD_REQUEST',
+      message: 'Traveler Carlos Prueba (doc 1020304) with mail ana@x.com does not match prebook',
+    });
+    expect(despegarLoggableMessage(body)).toBe(
+      '<nombre> (doc #######) with mail <email> does not match prebook',
+    );
+  });
+
+  it('sin cuerpo no dice nada y uno largo se corta', () => {
+    expect(despegarLoggableMessage(undefined)).toBeUndefined();
+    expect(despegarLoggableMessage('   ')).toBeUndefined();
+    expect(despegarLoggableMessage('x'.repeat(300))?.length).toBe(161);
   });
 });

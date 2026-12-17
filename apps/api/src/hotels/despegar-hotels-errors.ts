@@ -123,6 +123,23 @@ export function despegarRejectedFields(body: string | undefined): string[] {
   return [...out].slice(0, 8);
 }
 
+/**
+ * El mensaje de error de Despegar apto para el log: sin dígitos (documentos, teléfonos, ids), sin
+ * correos y sin secuencias de palabras con mayúscula inicial (nombres de huéspedes), en 160
+ * caracteres. Un 500 del Book no dejaba ninguna pista (2026-12-17).
+ */
+export function despegarLoggableMessage(body: string | undefined): string | undefined {
+  if (body === undefined || body.trim() === '') return undefined;
+  const msg = extractMessage(body)
+    .replace(/[^\s@]+@[^\s@]+/g, '<email>')
+    .replace(/\d/g, '#')
+    .replace(/\b[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)+/g, '<nombre>')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (msg === '') return undefined;
+  return msg.length > 160 ? `${msg.slice(0, 160)}…` : msg;
+}
+
 /** El mensaje de un código o `sub_status` de HotelDO, si lo conocemos. */
 export function humanizeDespegarCode(code: string | undefined): string | undefined {
   return code === undefined ? undefined : DESPEGAR_CODE_MESSAGES[code.toUpperCase()];

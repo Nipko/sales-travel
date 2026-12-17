@@ -36,7 +36,10 @@ import {
   type CredentialSource,
   type TenantAdapter,
 } from '../providers/provider.types.js';
-import { despegarRejectedFields } from '../hotels/despegar-hotels-errors.js';
+import {
+  despegarLoggableMessage,
+  despegarRejectedFields,
+} from '../hotels/despegar-hotels-errors.js';
 import { DESPEGAR_IMAGE_HOSTS } from './despegar-hotel-content.js';
 import { DespegarContextHotelProviderAdapter } from './despegar-hotel-context.adapter.js';
 import {
@@ -160,7 +163,10 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
    * operación: así se ve dónde manda Despegar el `choice_id` sin abrir la bóveda.
    */
   private logShape(e: DespegarExchange): void {
-    if (e.outcome === 'REJECTED' && REJECTION_LOGGED_OPERATIONS.has(e.operation)) {
+    if (
+      (e.outcome === 'REJECTED' || e.outcome === 'PROVIDER_ERROR') &&
+      REJECTION_LOGGED_OPERATIONS.has(e.operation)
+    ) {
       this.logRejection(e);
       return;
     }
@@ -190,8 +196,9 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
    */
   private logRejection(e: DespegarExchange): void {
     const fields = despegarRejectedFields(e.responseBody);
+    const message = despegarLoggableMessage(e.responseBody);
     this.logger.warn(
-      `despegar.rechazo operation=${e.operation} status=${e.status} code=${e.providerCode ?? '-'} campos=${fields.length === 0 ? '-' : fields.join(',')} requestId=${e.requestId}`,
+      `despegar.rechazo operation=${e.operation} status=${e.status} code=${e.providerCode ?? '-'} campos=${fields.length === 0 ? '-' : fields.join(',')} requestId=${e.requestId}${message === undefined ? '' : ` mensaje="${message}"`}`,
     );
   }
 
