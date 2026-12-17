@@ -42,6 +42,34 @@ function charges(rule: HotelCancellationRule): boolean {
   );
 }
 
+/** Una anticipación de un año o más es «desde la reserva», no una fecha. */
+const OPEN_WINDOW_HOURS = 24 * 365;
+
+function detailsCharge(rule: HotelCancellationRule): boolean {
+  return (
+    rule.penaltyPercentage !== undefined ||
+    rule.penaltyNights !== undefined ||
+    rule.penaltyAmount !== undefined
+  );
+}
+
+/**
+ * Despegar manda la ventana gratis como un tramo sin `percentage` ni `night_count` (ibis Cancún,
+ * 2026-12-17: `from` 24 h, `to` 99999 h, `hours_before_penalty` 24): se pintaba «Con cargo». Sólo
+ * si el tramo entero cae antes del plazo declarado sin penalidad se lee como sin cargo; cualquier
+ * otro tramo sin detalle sigue siendo un cargo desconocido.
+ */
+function freeWindowRule(
+  rule: HotelCancellationRule,
+  hoursBeforePenalty: number | undefined,
+): HotelCancellationRule {
+  if (detailsCharge(rule) || hoursBeforePenalty === undefined || hoursBeforePenalty <= 0) {
+    return rule;
+  }
+  const lower = Math.min(rule.fromHours ?? -1, rule.toHours ?? -1);
+  return lower >= hoursBeforePenalty ? { ...rule, penaltyPercentage: 0 } : rule;
+}
+
 /**
  * Cuándo empieza un tramo: el extremo más lejano de su ventana de anticipación. Sin ese extremo el
  * tramo rige "desde siempre" y no se le pone fecha.
@@ -70,13 +98,19 @@ export function withDespegarCancellationDates(
   if (!cancellation.refundable || cancellation.status === 'non_refundable') return cancellation;
   if (hoursBeforeCheckin(checkinDate, 0) === undefined) return cancellation;
 
-  const rules: HotelCancellationRule[] = cancellation.rules.map((rule) => {
-    if (rule.fromLocalDateTime !== undefined || isNoShow(rule)) return rule;
+  const hours = cancellation.hoursBeforePenalty;
+  const rules: HotelCancellationRule[] = cancellation.rules.map((raw) => {
+    if (raw.fromLocalDateTime !== undefined || isNoShow(raw)) return raw;
+    const rule = freeWindowRule(raw, hours);
+    // La ventana gratis «desde siempre» (to = 99999 h) ponía «Desde el 24 ago 2015».
+    if (!charges(rule) && Math.max(rule.toHours ?? 0, rule.fromHours ?? 0) >= OPEN_WINDOW_HOURS) {
+      const { toHours: _open, ...rest } = rule;
+      return rest;
+    }
     const from = startOf(rule, checkinDate);
     return from === undefined ? rule : { ...rule, fromLocalDateTime: from };
   });
 
-  const hours = cancellation.hoursBeforePenalty;
   const freeUntil =
     hours !== undefined && hours > 0 ? hoursBeforeCheckin(checkinDate, hours) : undefined;
 

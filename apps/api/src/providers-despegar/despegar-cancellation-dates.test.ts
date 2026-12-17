@@ -102,6 +102,45 @@ describe('withDespegarCancellationDates', () => {
     );
   });
 
+  it('la ventana gratis sin cargo detallado y «desde siempre» es sin cargo y sin fecha', () => {
+    // Forma real (ibis Cancún, 2026-12-17): se pintaba «Desde el 24 ago 2015 · Con cargo».
+    const out = withDespegarCancellationDates(
+      {
+        refundable: true,
+        status: 'fully_refundable',
+        hoursBeforePenalty: 24,
+        rules: [
+          { type: 'cancellation', fromHours: 24, toHours: 99999 },
+          { type: 'cancellation', penaltyNights: 1, fromHours: 0, toHours: 24 },
+        ],
+      },
+      '2027-01-20',
+    );
+    expect(out.rules).toEqual([
+      { type: 'cancellation', penaltyPercentage: 0, fromHours: 24 },
+      {
+        type: 'cancellation',
+        penaltyNights: 1,
+        fromHours: 0,
+        toHours: 24,
+        fromLocalDateTime: '2027-01-19T00:00:00',
+      },
+    ]);
+  });
+
+  it('un tramo sin cargo detallado que entra en el plazo de penalidad no se lee como gratis', () => {
+    const out = withDespegarCancellationDates(
+      {
+        refundable: true,
+        status: 'partially_refundable',
+        hoursBeforePenalty: 48,
+        rules: [{ type: 'cancellation', fromHours: 24, toHours: 72 }],
+      },
+      '2027-01-20',
+    );
+    expect(out.rules[0]?.penaltyPercentage).toBeUndefined();
+  });
+
   it('el no-show no es un plazo de cancelación: no se ubica', () => {
     const withNoShow: HotelCancellation = {
       ...FREE_72_THEN_FULL,
