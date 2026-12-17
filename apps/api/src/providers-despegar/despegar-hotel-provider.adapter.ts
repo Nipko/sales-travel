@@ -375,6 +375,12 @@ const MEAL_PLAN_TTL_MS = 24 * 60 * 60_000;
 const MEAL_PLAN_RETRY_MS = 5 * 60_000;
 
 /** Un código del catálogo, apto para una línea de log: sólo caracteres de código y corto. */
+/** Un régimen del catálogo; el subrégimen recuerda a su padre para heredar el régimen. */
+type CatalogMealPlan = MealPlanEntry & { readonly parent?: MealPlanEntry };
+
+const hasText = (d: MealPlanEntry['description']): boolean =>
+  Object.values(d).some((t) => typeof t === 'string' && t.trim() !== '');
+
 const logCode = (code: string): string => code.replace(/[^A-Za-z0-9_-]/g, '?').slice(0, 24);
 
 /** De la descripción oficial (es/en/pt) al régimen canónico; `undefined` si no se reconoce. */
@@ -402,8 +408,8 @@ export function boardFromMealPlan(entry: MealPlanEntry): BoardType | undefined {
  */
 function withMealPlans(
   offer: HotelOffer,
-  catalog: ReadonlyMap<string, MealPlanEntry>,
-  onMissing?: (code: string) => void,
+  catalog: ReadonlyMap<string, CatalogMealPlan>,
+  onIssue?: (code: string, issue: 'sin_catalogo' | 'sin_descripcion') => void,
 ): HotelOffer {
   if (catalog.size === 0) return offer;
   return {
@@ -412,11 +418,13 @@ function withMealPlans(
       const entry =
         pack.mealTypeRaw === undefined ? undefined : catalog.get(pack.mealTypeRaw.toUpperCase());
       if (entry === undefined) {
-        if (pack.mealTypeRaw !== undefined) onMissing?.(pack.mealTypeRaw);
+        if (pack.mealTypeRaw !== undefined) onIssue?.(pack.mealTypeRaw, 'sin_catalogo');
         return pack;
       }
-      const board = boardFromMealPlan(entry);
+      const board = boardFromMealPlan(entry) ?? (entry.parent && boardFromMealPlan(entry.parent));
       const label = entry.description.es ?? entry.description.en ?? entry.description.pt;
+      if (board === undefined && label === undefined && pack.mealTypeRaw !== undefined)
+        onIssue?.(pack.mealTypeRaw, 'sin_descripcion');
       return {
         ...pack,
         ...(board === undefined ? {} : { board }),
@@ -828,25 +836,25 @@ export class DespegarHotelProviderAdapter
     return this.withMealPlans(attributeOffer(offer, 'detail', query.checkinDate), mealPlans);
   }
 
-  readonly #missingMealCodes = new WeakMap<ReadonlyMap<string, MealPlanEntry>, Set<string>>();
+  readonly #missingMealCodes = new WeakMap<ReadonlyMap<string, CatalogMealPlan>, Set<string>>();
 
   /**
-   * Un código de régimen que el catálogo no trae deja la tarifa en «Solo alojamiento» sin decir
-   * nada: se avisa una vez por código y por catálogo, con los códigos que sí trae, para poder
-   * corregir el cruce sin leer la respuesta de Despegar.
+   * Un código de régimen que el catálogo no trae, o que trae sin un texto legible, deja la tarifa
+   * en «Solo alojamiento» sin decir nada: se avisa una vez por código y por catálogo, con los
+   * códigos que sí trae, para poder corregir el cruce sin leer la respuesta de Despegar.
    */
   private withMealPlans(
     offer: HotelOffer,
-    catalog: ReadonlyMap<string, MealPlanEntry>,
+    catalog: ReadonlyMap<string, CatalogMealPlan>,
   ): HotelOffer {
-    return withMealPlans(offer, catalog, (code) => {
-      const key = code.toUpperCase();
+    return withMealPlans(offer, catalog, (code, issue) => {
+      const key = `${issue}:${code.toUpperCase()}`;
       let seen = this.#missingMealCodes.get(catalog);
       if (seen === undefined) this.#missingMealCodes.set(catalog, (seen = new Set()));
       if (seen.has(key)) return;
       seen.add(key);
       this.options.onMealPlanCatalogIssue?.(
-        `despegar.regimen_sin_catalogo codigo=${logCode(code)} entradas=${catalog.size} ids=${[
+        `despegar.regimen_${issue} codigo=${logCode(code)} entradas=${catalog.size} ids=${[
           ...catalog.keys(),
         ]
           .slice(0, 60)
@@ -856,25 +864,32 @@ export class DespegarHotelProviderAdapter
     });
   }
 
-  #mealPlans: { at: number; value: Promise<ReadonlyMap<string, MealPlanEntry>> } | undefined;
+  #mealPlans: { at: number; value: Promise<ReadonlyMap<string, CatalogMealPlan>> } | undefined;
 
   /**
    * El catálogo de regímenes de Despegar (`/content-api/hotels/meal-plans`), una vez al día. Los
    * códigos v3 no son los de la API anterior (docs/despegar/01): el régimen sale de su descripción
    * oficial. Si el catálogo no responde, se sigue con el mapeo por palabra y se reintenta en 5 min.
    */
-  private mealPlans(): Promise<ReadonlyMap<string, MealPlanEntry>> {
+  private mealPlans(): Promise<ReadonlyMap<string, CatalogMealPlan>> {
     const now = Date.now();
     const cached = this.#mealPlans;
     if (cached !== undefined && now - cached.at < MEAL_PLAN_TTL_MS) return cached.value;
     const value = this.acl
       .getMealPlans()
       .then((entries) => {
-        const map = new Map<string, MealPlanEntry>();
+        const map = new Map<string, CatalogMealPlan>();
         for (const e of entries) {
           map.set(e.id.toUpperCase(), e);
           for (const sub of e.subCategories)
-            map.set(sub.id.toUpperCase(), { ...sub, subCategories: [] });
+            map.set(sub.id.toUpperCase(), {
+              ...sub,
+              // Un subrégimen sin texto propio (o con uno que no dice el régimen, «Buffet»)
+              // es una variante del padre: `BRB` es un desayuno porque `B` lo es.
+              description: hasText(sub.description) ? sub.description : e.description,
+              subCategories: [],
+              parent: e,
+            });
         }
         if (map.size === 0) {
           this.options.onMealPlanCatalogIssue?.('despegar.regimenes_vacio entradas=0');
@@ -886,7 +901,7 @@ export class DespegarHotelProviderAdapter
         const reason = err instanceof Error ? err.name : 'desconocido';
         this.options.onMealPlanCatalogIssue?.(`despegar.regimenes_fallo motivo=${reason}`);
         this.#mealPlans = { at: now - MEAL_PLAN_TTL_MS + MEAL_PLAN_RETRY_MS, value };
-        return new Map<string, MealPlanEntry>();
+        return new Map<string, CatalogMealPlan>();
       });
     this.#mealPlans = { at: now, value };
     return value;

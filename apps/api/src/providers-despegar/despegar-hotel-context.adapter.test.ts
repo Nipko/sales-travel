@@ -408,6 +408,50 @@ describe('listado con contexto (CAMP-29)', () => {
     });
   });
 
+  it('un subrégimen sin texto propio hereda el del padre: `BRB` es desayuno porque `B` lo es', async () => {
+    mealPlans = {
+      items: [{ id: 'B', description: { es: 'Desayuno' }, sub_categories: [{ id: 'BRB' }] }],
+    };
+    stubSequence([{ body: detalle(120, { meal_plan: { id: 'BRB' } }) }]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.offer.roompacks[0]).toMatchObject({
+      board: 'BB',
+      boardLabel: 'Desayuno',
+      mealTypeRaw: 'BRB',
+    });
+  });
+
+  it('un subrégimen que no dice el régimen toma el del padre y conserva su etiqueta', async () => {
+    mealPlans = [
+      {
+        id: 'B',
+        description: [{ language: 'es', text: 'Desayuno' }],
+        sub_categories: [{ id: 'BRB', description: [{ language: 'ES', text: 'Buffet' }] }],
+      },
+    ];
+    stubSequence([{ body: detalle(120, { meal_plan: { id: 'BRB' } }) }]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.offer.roompacks[0]).toMatchObject({ board: 'BB', boardLabel: 'Buffet' });
+  });
+
+  it('un código del catálogo sin texto legible se avisa', async () => {
+    mealPlans = [{ id: 'BRB' }];
+    const issues: string[] = [];
+    stubSequence([{ body: detalle(120, { meal_plan: { id: 'BRB' } }) }]);
+
+    await adapter({
+      environment: 'test',
+      invoice: INVOICE,
+      onMealPlanCatalogIssue: (m) => issues.push(m),
+    }).getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(issues).toEqual(['despegar.regimen_sin_descripcion codigo=BRB entradas=1 ids=BRB']);
+  });
+
   it('un catálogo vacío se avisa en los logs y no pasa callado', async () => {
     mealPlans = [];
     const issues: string[] = [];
