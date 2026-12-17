@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HotelOffer, HotelProviderOutcome, HotelRoompack } from '../actions';
 import { encodeHotelKey, hotelRefsOf } from './hotel-key';
 import { testAccountView, type TestAccountView } from './hotel-provider-view';
-import { HotelResultCard, HotelResultRates, hotelTypeLabel } from './hotel-result-card';
+import { HotelResultCard, HotelResultRates, hotelTypeLabel, mealSeal } from './hotel-result-card';
 import { HotelResults } from './hotel-results';
 import { RATE_SELECTION_STORAGE_KEY, parseRateSelections } from './hotel-rate-selection';
 import {
@@ -179,12 +179,39 @@ describe('HotelResultCard', () => {
     expect(html).toMatch(/Comisión .*60\.000.* \(10%\)/);
     expect(html).toContain('Se paga al reservar');
     expect(html).toContain('>Resort<');
+    // El sello sobre la foto, con su disco verde lleno: el desayuno va en el precio.
+    expect(html).toMatch(
+      /bottom-2 left-2[^"]*"><span aria-hidden="true" class="[^"]*bg-\[var\(--color-success\)\] text-white/,
+    );
+    expect(html).toContain('>Desayuno incluido</span></span>');
   });
 
   it('sin promoción no hay marca sobre la foto, y «Solo alojamiento» queda neutro', () => {
     const html = card(SOLO_NR, false);
     expect(html).not.toContain('>Oferta</span>');
     expect(html).not.toContain('Comisión');
+    // El desayuno de la otra tarifa sale con el disco suave: existe, pero no va en el precio.
+    expect(html).toMatch(/bg-\[var\(--color-success\)\]\/15[^"]*"[^>]*>.*>Desayuno disponible</);
+    expect(html).not.toContain('Desayuno incluido');
+  });
+});
+
+describe('mealSeal', () => {
+  it('nombra la comida del precio, o la que hay en otra tarifa, y calla «Solo alojamiento»', () => {
+    expect(mealSeal('BB', undefined)).toEqual({
+      label: 'Desayuno incluido',
+      board: 'BB',
+      included: true,
+    });
+    expect(mealSeal('AI', undefined)?.label).toBe('Todo incluido');
+    expect(mealSeal('HB', undefined)?.label).toBe('Comidas incluidas');
+    expect(mealSeal('RO', 'BB')).toEqual({
+      label: 'Desayuno disponible',
+      board: 'BB',
+      included: false,
+    });
+    expect(mealSeal('RO', undefined)).toBeUndefined();
+    expect(mealSeal(undefined, undefined)).toBeUndefined();
   });
 });
 
