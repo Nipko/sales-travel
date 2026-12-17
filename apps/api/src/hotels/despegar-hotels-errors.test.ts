@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  despegarRejectedFields,
   DESPEGAR_CODE_MESSAGES,
   humanizeCancelNotAllowed,
   humanizeDespegarCode,
@@ -80,5 +81,37 @@ describe('cancelación no permitida', () => {
   it('sin motivo o con uno desconocido, el genérico que sugiere esperar', () => {
     expect(humanizeCancelNotAllowed(undefined)).toContain('espera un minuto');
     expect(humanizeCancelNotAllowed('OTRO')).toContain('espera un minuto');
+  });
+});
+
+describe('campos rechazados por Despegar', () => {
+  it('toma los nombres de `errors[].field` y de las rutas del mensaje, nunca los valores', () => {
+    const body = JSON.stringify({
+      code: 'INVALID_FIELD',
+      message: 'Invalid value for context_information.client_ip',
+      errors: [{ field: 'travelers[0].identification.number', message: 'value 12345 invalid' }],
+    });
+    expect(despegarRejectedFields(body)).toEqual([
+      'context_information.client_ip',
+      'travelers[0].identification.number',
+    ]);
+  });
+
+  it('sin JSON o sin campos, nada', () => {
+    expect(despegarRejectedFields('<html>')).toEqual([]);
+    expect(
+      despegarRejectedFields(JSON.stringify({ code: 'INVALID_FIELD', message: 'bad' })),
+    ).toEqual([]);
+    expect(despegarRejectedFields(undefined)).toEqual([]);
+  });
+
+  it('el mensaje al vendedor nombra el campo rechazado', () => {
+    const body = JSON.stringify({
+      code: 'INVALID_FIELD',
+      errors: [{ field: 'contact_data.phones[0].number' }],
+    });
+    expect(humanizeDespegarError(400, body)).toMatch(
+      /Campo rechazado: contact_data\.phones\[0\]\.number\.$/,
+    );
   });
 });

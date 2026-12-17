@@ -36,6 +36,7 @@ import {
   type CredentialSource,
   type TenantAdapter,
 } from '../providers/provider.types.js';
+import { despegarRejectedFields } from '../hotels/despegar-hotels-errors.js';
 import { DESPEGAR_IMAGE_HOSTS } from './despegar-hotel-content.js';
 import { DespegarContextHotelProviderAdapter } from './despegar-hotel-context.adapter.js';
 import { isEmptyAvailability, payloadShape } from './despegar-payload-shape.js';
@@ -155,6 +156,10 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
    * operación: así se ve dónde manda Despegar el `choice_id` sin abrir la bóveda.
    */
   private logShape(e: DespegarExchange): void {
+    if (e.outcome === 'REJECTED' && REJECTION_LOGGED_OPERATIONS.has(e.operation)) {
+      this.logRejection(e);
+      return;
+    }
     if (e.operation === 'availability') {
       this.logEmptyAvailability(e);
       return;
@@ -167,6 +172,18 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     const shape = payloadShape(e.responseBody);
     this.logger.log(
       `despegar.forma operation=${e.operation} paths=${shape.length} ${shape.join(',')}`,
+    );
+  }
+
+  /**
+   * Un rechazo de la reserva o su post-venta: el código y los NOMBRES de los campos, sin valores.
+   * Un `INVALID_FIELD` del Book no dejaba ninguna línea y no había cómo saber qué corregir sin
+   * abrir la bóveda (2026-12-17).
+   */
+  private logRejection(e: DespegarExchange): void {
+    const fields = despegarRejectedFields(e.responseBody);
+    this.logger.warn(
+      `despegar.rechazo operation=${e.operation} status=${e.status} code=${e.providerCode ?? '-'} campos=${fields.length === 0 ? '-' : fields.join(',')} requestId=${e.requestId}`,
     );
   }
 
@@ -562,6 +579,13 @@ export function despegarEnvironmentOf(baseUrl: string): 'test' | 'live' {
 }
 
 const SHAPE_OPERATIONS: ReadonlySet<string> = new Set(['detail', 'prebook']);
+const REJECTION_LOGGED_OPERATIONS: ReadonlySet<string> = new Set([
+  'prebook',
+  'book',
+  'cancel',
+  'recovery',
+  'specialRequest',
+]);
 const SHAPE_LOG_EVERY_MS = 30 * 60_000;
 const EMPTY_AVAILABILITY_LOG_EVERY_MS = 5 * 60_000;
 

@@ -81,6 +81,48 @@ export function humanizeCancelNotAllowed(reason: string | undefined): string {
   );
 }
 
+const FIELD_KEYS = ['field', 'path', 'param', 'parameter', 'attribute'] as const;
+const FIELD_PATH = /^[A-Za-z_][A-Za-z0-9_]*(\[\d*\])?(\.[A-Za-z_][A-Za-z0-9_]*(\[\d*\])?)*$/;
+const FIELD_IN_TEXT =
+  /\b[A-Za-z_][A-Za-z0-9_]*(?:\[\d*\])?(?:\.[A-Za-z_][A-Za-z0-9_]*(?:\[\d*\])?)+\b/g;
+
+/**
+ * Los NOMBRES de los campos que Despegar rechazó (`errors[].field`, `causes[].field`, o una ruta
+ * con puntos dentro del mensaje), nunca sus valores: un `INVALID_FIELD` sin decir cuál dejaba la
+ * reserva fallando sin rastro de qué corregir.
+ */
+export function despegarRejectedFields(body: string | undefined): string[] {
+  if (body === undefined || body === '') return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return [];
+  }
+  const out = new Set<string>();
+  const visit = (v: unknown, depth: number): void => {
+    if (depth > 4 || out.size >= 8 || v === null || typeof v !== 'object') return;
+    if (Array.isArray(v)) {
+      for (const x of v) visit(x, depth + 1);
+      return;
+    }
+    const o = v as Record<string, unknown>;
+    for (const k of FIELD_KEYS) {
+      const f = o[k];
+      if (typeof f === 'string' && f.length <= 80 && FIELD_PATH.test(f)) out.add(f);
+    }
+    for (const k of ['message', 'description', 'detail'] as const) {
+      const m = o[k];
+      if (typeof m === 'string')
+        for (const hit of m.match(FIELD_IN_TEXT) ?? []) if (hit.length <= 80) out.add(hit);
+    }
+    for (const [k, x] of Object.entries(o))
+      if (k !== 'message' && typeof x === 'object') visit(x, depth + 1);
+  };
+  visit(parsed, 0);
+  return [...out].slice(0, 8);
+}
+
 /** El mensaje de un código o `sub_status` de HotelDO, si lo conocemos. */
 export function humanizeDespegarCode(code: string | undefined): string | undefined {
   return code === undefined ? undefined : DESPEGAR_CODE_MESSAGES[code.toUpperCase()];
@@ -95,8 +137,12 @@ export function humanizeDespegarError(status: number, body: string): string {
     return 'No pudimos conectar con el proveedor de hoteles. Prueba de nuevo en unos segundos.';
   }
   if (status === 429) return DESPEGAR_CODE_MESSAGES['TOO_MANY_REQUESTS']!;
-  const byCode = humanizeDespegarCode(extractCode(body));
-  if (byCode !== undefined) return byCode;
+  const code = extractCode(body);
+  const byCode = humanizeDespegarCode(code);
+  if (byCode !== undefined) {
+    const fields = code?.toUpperCase() === 'INVALID_FIELD' ? despegarRejectedFields(body) : [];
+    return fields.length === 0 ? byCode : `${byCode} Campo rechazado: ${fields.join(', ')}.`;
+  }
   if (status >= 500) {
     return 'El proveedor de hoteles tuvo un problema interno. Prueba de nuevo en unos minutos.';
   }
