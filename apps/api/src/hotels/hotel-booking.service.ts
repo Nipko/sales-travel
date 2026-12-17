@@ -712,6 +712,7 @@ export class HotelBookingService {
                   roompack: snapshot.roompack,
                   signals: snapshot.signals,
                   rateConditionsHash: snapshot.rateConditionsHash,
+                  rateConditions: snapshot.rateConditions,
                 },
               },
               ...(snapshot.providerData === undefined

@@ -397,6 +397,11 @@ export interface HotelAcceptedRate {
   readonly signals: readonly HotelRateSignal[];
   /** Huella del texto saneado de las condiciones de la tarifa. */
   readonly rateConditionsHash: string;
+  /**
+   * Las condiciones aceptadas, por si el proveedor reserva sobre el PreBook ya aceptado en vez de
+   * uno nuevo (Despegar, cuando la revalidación da la tarifa por perdida con el de C1 vigente).
+   */
+  readonly rateConditions?: HotelPrebookResult['rateConditions'];
 }
 
 /** Contra qué se compara lo que devuelve el PreBook. */
