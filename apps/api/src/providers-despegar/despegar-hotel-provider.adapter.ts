@@ -483,6 +483,11 @@ export interface DespegarNeutralOptions {
    * fotos se guardan como llegan.
    */
   pictures?: PictureFilter;
+  /**
+   * El catálogo de regímenes no cargó o llegó vacío. Sin él, los códigos v3 (`B`, `H`, `A`…) no se
+   * reconocen y toda tarifa sale «Solo alojamiento»: que se vea en los logs y no pase callado.
+   */
+  onMealPlanCatalogIssue?: (message: string) => void;
 }
 
 // Lo lee el vendedor, que no puede arreglarlo: dice quién y dónde, sin nombres de campos internos.
@@ -830,9 +835,15 @@ export class DespegarHotelProviderAdapter
           for (const sub of e.subCategories)
             map.set(sub.id.toUpperCase(), { ...sub, subCategories: [] });
         }
+        if (map.size === 0) {
+          this.options.onMealPlanCatalogIssue?.('despegar.regimenes_vacio entradas=0');
+          this.#mealPlans = { at: now - MEAL_PLAN_TTL_MS + MEAL_PLAN_RETRY_MS, value };
+        }
         return map;
       })
-      .catch(() => {
+      .catch((err: unknown) => {
+        const reason = err instanceof Error ? err.name : 'desconocido';
+        this.options.onMealPlanCatalogIssue?.(`despegar.regimenes_fallo motivo=${reason}`);
         this.#mealPlans = { at: now - MEAL_PLAN_TTL_MS + MEAL_PLAN_RETRY_MS, value };
         return new Map<string, MealPlanEntry>();
       });

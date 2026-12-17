@@ -248,7 +248,10 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     const key = `byoc:${resolved.ownerTenantId}:${resolved.id}:${resolved.updatedAt.getTime()}`;
     let adapters = this.cache.get(key);
     if (!adapters) {
-      const options = neutralOptions(cfg, resolved.credentials, resolved.config);
+      const options = {
+        ...neutralOptions(cfg, resolved.credentials, resolved.config),
+        onMealPlanCatalogIssue: (message: string) => this.logger.warn(message),
+      };
       const acl = new DespegarHotelsAdapter(
         cfg,
         this.httpDeps(
@@ -328,7 +331,10 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     if (cfg.apiKey === '') throw this.missingApiKey(tenantId, 'env');
     let adapters = this.cache.get('env');
     if (!adapters) {
-      const options = neutralOptions(cfg, {}, {});
+      const options = {
+        ...neutralOptions(cfg, {}, {}),
+        onMealPlanCatalogIssue: (message: string) => this.logger.warn(message),
+      };
       const acl = new DespegarHotelsAdapter(
         cfg,
         this.httpDeps({ accountId: null, ownerTenantId: tenantId }, options.environment),

@@ -387,6 +387,41 @@ describe('listado con contexto (CAMP-29)', () => {
     ]);
   });
 
+  it('con el catálogo envuelto en `items`, los códigos v3 dan el régimen y su etiqueta', async () => {
+    mealPlans = {
+      items: [
+        {
+          id: 'B',
+          description: { es: 'Desayuno' },
+          sub_categories: [{ id: 'BRB', description: { es: 'Desayuno buffet' } }],
+        },
+      ],
+    };
+    stubSequence([{ body: detalle(120, { meal_plan: { id: 'BRB' } }) }]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.offer.roompacks[0]).toMatchObject({
+      board: 'BB',
+      boardLabel: 'Desayuno buffet',
+      mealTypeRaw: 'BRB',
+    });
+  });
+
+  it('un catálogo vacío se avisa en los logs y no pasa callado', async () => {
+    mealPlans = [];
+    const issues: string[] = [];
+    stubSequence([{ body: detalle() }]);
+
+    await adapter({
+      environment: 'test',
+      invoice: INVOICE,
+      onMealPlanCatalogIssue: (m) => issues.push(m),
+    }).getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(issues).toEqual(['despegar.regimenes_vacio entradas=0']);
+  });
+
   it('el listado lleva lo que C1 compara, como el detalle: reservar desde él no inventa cambios', async () => {
     mealPlans = [{ id: 'BB', description: { es: 'Desayuno incluido' } }];
     stubSequence([{ body: listado() }, { body: detalle() }, { body: PREBOOK }]);
