@@ -422,6 +422,26 @@ describe('listado con contexto (CAMP-29)', () => {
     expect(issues).toEqual(['despegar.regimenes_vacio entradas=0']);
   });
 
+  it('un código que el catálogo no trae se avisa una vez, con los códigos que sí trae', async () => {
+    mealPlans = [{ id: '1', description: { es: 'Desayuno' } }];
+    const issues: string[] = [];
+    const neutral = adapter({
+      environment: 'test',
+      invoice: INVOICE,
+      onMealPlanCatalogIssue: (m) => issues.push(m),
+    });
+    stubSequence([
+      { body: detalle(120, { meal_plan: { id: 'BRB' } }) },
+      { body: detalle(120, { meal_plan: { id: 'BRB' } }) },
+    ]);
+
+    const found = await neutral.getHotelRatesWithContext(RATES_QUERY, CTX);
+    await neutral.getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.offer.roompacks[0]).toMatchObject({ board: 'RO', mealTypeRaw: 'BRB' });
+    expect(issues).toEqual(['despegar.regimen_sin_catalogo codigo=BRB entradas=1 ids=1']);
+  });
+
   it('el listado lleva lo que C1 compara, como el detalle: reservar desde él no inventa cambios', async () => {
     mealPlans = [{ id: 'BB', description: { es: 'Desayuno incluido' } }];
     stubSequence([{ body: listado() }, { body: detalle() }, { body: PREBOOK }]);
