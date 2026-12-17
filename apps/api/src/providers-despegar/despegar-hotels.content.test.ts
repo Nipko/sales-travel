@@ -439,18 +439,29 @@ describe('Book por forma de pago', () => {
     fiscalAddress: { neighborhood: 'Centro', cityId: '9' },
   };
 
-  it('cuenta corriente: sin payment_units (Despegar las rechaza), y el barrio como lo escribe', () => {
+  it('cuenta corriente: sólo la forma de pago, sin payment_units ni facturas', () => {
+    // Con unidades volvía INVALID_FIELD; con facturas, 500 «Could not start checkout» (sandbox,
+    // 2026-12-17). Su hint del prebook sólo pide `option_type`.
     const body = buildBookBody({ ...base, payment: { ...base.payment, invoices: [factura] } });
-    expect(body['payment']).toEqual({
-      option_type: 'CURRENT_ACCOUNT',
-      invoices: [
-        {
-          fiscal_status: 'PERSONA_FISICA',
-          fiscal_identification: { type: 'CPF', number: '1' },
-          fiscal_address: { neighbourhood: 'Centro', city_id: '9' },
-        },
-      ],
+    expect(body['payment']).toEqual({ option_type: 'CURRENT_ACCOUNT' });
+  });
+
+  it('tarjeta: la factura va, con el barrio como lo escribe Despegar', () => {
+    const body = buildBookBody({
+      ...base,
+      payment: {
+        optionType: 'ONE_CARD',
+        units: [{ planId: 'P1', secureToken: 'tok' }],
+        invoices: [factura],
+      },
     });
+    expect((body['payment'] as Record<string, unknown>)['invoices']).toEqual([
+      {
+        fiscal_status: 'PERSONA_FISICA',
+        fiscal_identification: { type: 'CPF', number: '1' },
+        fiscal_address: { neighbourhood: 'Centro', city_id: '9' },
+      },
+    ]);
   });
 
   it('diferido: sólo la forma de pago, como pide su hint, y nunca facturas', () => {

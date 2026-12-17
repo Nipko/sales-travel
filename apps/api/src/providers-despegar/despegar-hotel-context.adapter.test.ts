@@ -859,7 +859,7 @@ describe('Book con contexto', () => {
     });
   });
 
-  it('sale a cuenta corriente con la factura de la cuenta, el prebook y nuestra referencia', async () => {
+  it('sale a cuenta corriente con el prebook y nuestra referencia', async () => {
     const { calls } = stubSequence([
       {
         body: {
@@ -879,16 +879,8 @@ describe('Book con contexto', () => {
       external_booking_reference: 'SDTABCDEFGHJKLMNPQRS',
       contact_data: { email: 'ops@agencia.example' },
       travelers: [{ traveler_reference_id: '0', first_name: 'Ana', last_name: 'Gómez' }],
-      payment: {
-        option_type: 'CURRENT_ACCOUNT',
-        invoices: [
-          {
-            fiscal_status: 'PERSONA_JURIDICA',
-            fiscal_name: 'Agencia Uno SAS',
-            fiscal_identification: { type: 'NIT', number: '900123456' },
-          },
-        ],
-      },
+      // Sin facturas ni unidades: el hint de cuenta corriente sólo pide `option_type`.
+      payment: { option_type: 'CURRENT_ACCOUNT' },
     });
     expect(out).toEqual({
       result: {

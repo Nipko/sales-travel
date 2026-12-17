@@ -63,7 +63,9 @@ function buildPayment(payment: BookPayment): Record<string, unknown> {
       ? undefined
       : units.map((u) => buildUnit(payment.optionType, u)),
     // El diferido no lleva facturas: se emiten cuando se paga.
-    invoices: payment.optionType === 'DEFERRED' ? undefined : payment.invoices?.map(buildInvoice),
+    invoices: WITHOUT_UNITS.has(payment.optionType)
+      ? undefined
+      : payment.invoices?.map(buildInvoice),
   };
 }
 
