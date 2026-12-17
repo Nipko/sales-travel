@@ -49,8 +49,28 @@ export interface DespegarRoomTypeContent {
   pictures: string[];
 }
 
+const LANG_KEYS = ['language', 'lang', 'locale', 'code'] as const;
+const TEXT_KEYS = ['text', 'value', 'description', 'name'] as const;
+
+/** `[{ language: 'es', text: '…' }]` y variantes: el idioma son sus dos primeras letras. */
+function localizedFromList(list: unknown[]): LocalizedText {
+  const out: LocalizedText = {};
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const langRaw = LANG_KEYS.map((k) => o[k]).find((x) => typeof x === 'string');
+    const text = TEXT_KEYS.map((k) => o[k]).find((x) => typeof x === 'string' && x.trim());
+    if (typeof langRaw !== 'string' || typeof text !== 'string') continue;
+    const lang = langRaw.slice(0, 2).toLowerCase();
+    if ((lang === 'es' || lang === 'en' || lang === 'pt') && out[lang] === undefined)
+      out[lang] = text.trim();
+  }
+  return out;
+}
+
 function localized(v: unknown): LocalizedText {
   if (typeof v === 'string') return v.trim() ? { es: v.trim() } : {};
+  if (Array.isArray(v)) return localizedFromList(v);
   const out: LocalizedText = {};
   if (v && typeof v === 'object') {
     const o = v as Record<string, unknown>;
@@ -68,13 +88,19 @@ const idOf = (v: unknown): string | undefined =>
 interface RawCatalogEntry {
   id?: string | number;
   description?: unknown;
+  descriptions?: unknown;
+  name?: unknown;
   sub_categories?: RawCatalogEntry[];
   amenity_category?: { id?: string | number };
 }
 
 function entry(raw: RawCatalogEntry): CatalogEntry | undefined {
   const id = idOf(raw.id);
-  return id === undefined ? undefined : { id, description: localized(raw.description) };
+  if (id === undefined) return undefined;
+  const description = [raw.description, raw.descriptions, raw.name]
+    .map(localized)
+    .find((d) => Object.keys(d).length > 0);
+  return { id, description: description ?? {} };
 }
 
 /**
