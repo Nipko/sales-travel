@@ -431,7 +431,19 @@ export class DespegarContextHotelProviderAdapter
     const pack = offer.roompacks.find((p) => p.id === data.roompackId);
     const raw = pack?.provider.raw;
     const choiceId = typeof raw?.['choiceId'] === 'string' ? raw['choiceId'] : undefined;
-    if (pack === undefined || choiceId === undefined) throw new DespegarOfferGoneError();
+    if (pack === undefined || choiceId === undefined) {
+      const fp = (id: string): string => createHash('sha256').update(id).digest('hex').slice(0, 8);
+      CONTEXT_LOG.warn(
+        `despegar.tarifa_no_encontrada pedida=${fp(data.roompackId)} largo=${data.roompackId.length} recibidas=${offer.roompacks.length} ids=${offer.roompacks
+          .slice(0, 12)
+          .map(
+            (p) =>
+              `${fp(p.id)}:${p.id.length}:${typeof p.provider.raw?.['choiceId'] === 'string' ? 'c' : '-'}`,
+          )
+          .join(',')} misma=${pack === undefined ? 'no' : 'si'}`,
+      );
+      throw new DespegarOfferGoneError();
+    }
 
     const prebook: PrebookResult = await this.#acl.prebook({
       choiceId,
