@@ -17,11 +17,18 @@ interface RawDetailResponse {
 /**
  * Mapea el detalle de un hotel (availability/{hotel_id}). Los rooms traen `choice_id` para
  * reservar; los avisos del hotel (`categorized_notices`) se muestran en el checkout.
+ *
+ * `requireRoomType: false` es para el detalle pedido por `roompack_id` (la revalidación del
+ * prebook): Despegar lo devuelve sin `room_type_id` en algunos hoteles (Royalton CHIC Cancún,
+ * sandbox 2026-12-17), y la tarifa ya pasó ese filtro en la búsqueda. Descartarla la daba por
+ * vencida.
  */
 export function mapHotelDetail(
   input: RawDetailResponse | { items?: RawDetailResponse[] },
   requestedHotelId?: string,
+  options: { readonly requireRoomType?: boolean } = {},
 ): HotelOffer {
+  const requireRoomType = options.requireRoomType ?? true;
   // Hay respuestas envueltas en `items`, como el listado: el detalle es el primero.
   const wrapped = (input as { items?: unknown }).items;
   const raw: RawDetailResponse =
@@ -34,7 +41,7 @@ export function mapHotelDetail(
     type: raw.hotel_info?.type,
     // El código de régimen crudo sólo en el detalle: es lo que compara el PreBook (C1/C2).
     roompacks: (raw.roompacks ?? [])
-      .filter((rp) => isBookableRoompack(rp) && hasPriceCurrency(rp))
+      .filter((rp) => (!requireRoomType || isBookableRoompack(rp)) && hasPriceCurrency(rp))
       .map((rp) => {
         const pack = mapRoompack(rp);
         return rp.meal_plan?.id ? { ...pack, mealPlanId: rp.meal_plan.id } : pack;

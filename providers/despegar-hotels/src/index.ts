@@ -189,7 +189,7 @@ export class DespegarHotelsAdapter {
       }),
       'detail',
     );
-    return mapHotelDetail(raw, q.hotelId);
+    return mapHotelDetail(raw, q.hotelId, { requireRoomType: q.roompackId === undefined });
   }
 
   // ───────────────────────── Reserva ─────────────────────────

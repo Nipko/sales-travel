@@ -300,6 +300,20 @@ describe('mapHotelDetail', () => {
     expect(hotel.roompacks.map((p) => p.id)).toEqual(['rp-9']);
   });
 
+  it('sin room_type_id: el detalle de la búsqueda la descarta; la revalidación por roompack_id no', () => {
+    const [pack] = raw.roompacks;
+    const sinTipo = {
+      ...pack,
+      rooms: pack!.rooms.map(({ room_type_id: _t, ...room }) => room),
+    };
+    expect(mapHotelDetail({ ...raw, roompacks: [sinTipo] }).roompacks).toEqual([]);
+    const revalidada = mapHotelDetail({ ...raw, roompacks: [sinTipo] }, '12345', {
+      requireRoomType: false,
+    });
+    expect(revalidada.roompacks.map((p) => p.id)).toEqual(['rp-9']);
+    expect(revalidada.roompacks[0]?.rooms[0]?.choiceId).toBe('CHOICE-XYZ');
+  });
+
   it('detalle sin roompacks → arreglo vacío', () => {
     expect(mapHotelDetail({ id: 1, hotel_info: { type: 'HOTEL' } }).roompacks).toEqual([]);
   });
