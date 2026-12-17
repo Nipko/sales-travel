@@ -4,6 +4,7 @@ import {
   type HotelRoompack,
 } from '@sales-travel/canonical';
 import { describe, expect, it } from 'vitest';
+import { estimateHotelCancellationPenalty } from '../hotels/hotel-cancellation.js';
 import { effectiveNonRefundable } from '../hotels/hotel-non-refundable.js';
 import {
   DESPEGAR_UNDETAILED_PENALTY_TYPE,
@@ -102,7 +103,7 @@ describe('withDespegarCancellationDates', () => {
     );
   });
 
-  it('la ventana gratis sin cargo detallado y «desde siempre» es sin cargo y sin fecha', () => {
+  it('la ventana gratis sin cargo detallado y «desde siempre» es sin cargo, desde ayer', () => {
     // Forma real (ibis Cancún, 2026-12-17): se pintaba «Desde el 24 ago 2015 · Con cargo».
     const out = withDespegarCancellationDates(
       {
@@ -115,9 +116,16 @@ describe('withDespegarCancellationDates', () => {
         ],
       },
       '2027-01-20',
+      Date.parse('2026-12-17T15:00:00Z'),
     );
     expect(out.rules).toEqual([
-      { type: 'cancellation', penaltyPercentage: 0, fromHours: 24 },
+      {
+        type: 'cancellation',
+        penaltyPercentage: 0,
+        fromHours: 24,
+        toHours: 99999,
+        fromLocalDateTime: '2026-12-16T00:00:00',
+      },
       {
         type: 'cancellation',
         penaltyNights: 1,
@@ -126,6 +134,36 @@ describe('withDespegarCancellationDates', () => {
         fromLocalDateTime: '2027-01-19T00:00:00',
       },
     ]);
+  });
+
+  it('cancelar dentro de la ventana gratis se estima sin cargo (no el tramo más caro)', () => {
+    // Reserva N.º 18 (2026-12-17): la cancelación estimaba ≈ 50 % con la ventana gratis sin fecha.
+    const now = Date.parse('2026-12-17T15:00:00Z');
+    const cancellation = withDespegarCancellationDates(
+      {
+        refundable: true,
+        status: 'fully_refundable',
+        hoursBeforePenalty: 24,
+        policySource: 'prebook-final',
+        rules: [
+          { type: 'cancellation', fromHours: 24, toHours: 99999 },
+          { type: 'cancellation', penaltyNights: 1, fromHours: 0, toHours: 24 },
+        ],
+      },
+      '2027-01-13',
+      now,
+    );
+    const estimate = estimateHotelCancellationPenalty({
+      snapshot: {
+        total: { amountMinor: 50_658_000, currency: 'COP' },
+        roomCount: 1,
+        cancellation,
+        checkinDate: '2027-01-13',
+        nights: 2,
+      },
+      now,
+    });
+    expect(estimate).toMatchObject({ kind: 'estimated', basis: 'free' });
   });
 
   it('un tramo sin cargo detallado que entra en el plazo de penalidad no se lee como gratis', () => {

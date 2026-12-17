@@ -42,6 +42,12 @@ function charges(rule: HotelCancellationRule): boolean {
   );
 }
 
+/** Ayer a las 00:00 (UTC, sin zona): antes de cualquier hora local de hoy en cualquier zona. */
+function startOfYesterday(now: number): string {
+  const day = new Date(now - 24 * HOUR_MS).toISOString().slice(0, 10);
+  return `${day}T00:00:00`;
+}
+
 /** Una anticipación de un año o más es «desde la reserva», no una fecha. */
 const OPEN_WINDOW_HOURS = 24 * 365;
 
@@ -94,6 +100,7 @@ function startOf(rule: HotelCancellationRule, checkinDate: string): string | und
 export function withDespegarCancellationDates(
   cancellation: HotelCancellation,
   checkinDate: string,
+  now: number = Date.now(),
 ): HotelCancellation {
   if (!cancellation.refundable || cancellation.status === 'non_refundable') return cancellation;
   if (hoursBeforeCheckin(checkinDate, 0) === undefined) return cancellation;
@@ -102,13 +109,16 @@ export function withDespegarCancellationDates(
   const rules: HotelCancellationRule[] = cancellation.rules.map((raw) => {
     if (raw.fromLocalDateTime !== undefined || isNoShow(raw)) return raw;
     const rule = freeWindowRule(raw, hours);
-    // La ventana gratis «desde siempre» (to = 99999 h) ponía «Desde el 24 ago 2015».
-    if (!charges(rule) && Math.max(rule.toHours ?? 0, rule.fromHours ?? 0) >= OPEN_WINDOW_HOURS) {
-      const { toHours: _open, ...rest } = rule;
-      return rest;
-    }
     const from = startOf(rule, checkinDate);
-    return from === undefined ? rule : { ...rule, fromLocalDateTime: from };
+    if (from === undefined) return rule;
+    // La ventana gratis «desde siempre» (to = 99999 h) se pintaba «Desde el 24 ago 2015». Se fecha
+    // desde ayer a las 00:00, antes de cualquier cancelación posible: sin fecha, la estimación de
+    // la cancelación no la ubicaba y cobraba el tramo más caro.
+    if (!charges(rule) && Math.max(rule.toHours ?? 0, rule.fromHours ?? 0) >= OPEN_WINDOW_HOURS) {
+      const sinceYesterday = startOfYesterday(now);
+      return { ...rule, fromLocalDateTime: from < sinceYesterday ? sinceYesterday : from };
+    }
+    return { ...rule, fromLocalDateTime: from };
   });
 
   const freeUntil =
