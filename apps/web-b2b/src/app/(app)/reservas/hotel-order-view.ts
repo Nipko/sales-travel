@@ -268,6 +268,13 @@ const PROVIDER_STATUS_LABELS: Readonly<Record<string, string>> = {
   CxlRequestSentToHotel: 'Cancelación enviada al hotel',
   CancelledAndRefundAwaited: 'Cancelada, con reembolso pendiente',
   Cancelled: 'Cancelada',
+  // Despegar: post-venta (`/reservations`) y Book. Sin etiqueta se mostraba el código dos veces.
+  ISSUED: 'Emitida',
+  IN_PROCESS: 'En proceso',
+  CANCELLED: 'Cancelada',
+  DELETED: 'Eliminada',
+  SUCCESS: 'Confirmada',
+  PROCESSING: 'En proceso',
   unknown: 'Estado que no reconocemos',
 };
 

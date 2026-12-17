@@ -248,6 +248,10 @@ describe('seguimiento y HCN, sin PII (RF-26, RF-27)', () => {
     expect(
       providerStatusViewOf(parseHotelTracking({ ...TRACKING, providerStatus: 'unknown' }))?.label,
     ).toBe('Estado que no reconocemos');
+    // Despegar: con etiqueta, no el código repetido («ISSUED ISSUED»).
+    expect(
+      providerStatusViewOf(parseHotelTracking({ ...TRACKING, providerStatus: 'ISSUED' }))?.label,
+    ).toBe('Emitida');
     expect(providerStatusViewOf(null)).toBeUndefined();
   });
 
