@@ -133,3 +133,48 @@ describe('textos del aviso', () => {
     expect(baggageNoticeDetail({ offers: [], hiddenMissing: 0, hiddenUnknown: 0 })).toBe('');
   });
 });
+
+/*
+ * Lo que llega de verdad (Sabre CERT, LA 4050 LET → BOG, 2027-01-22), ya con el bolso
+ * «LAPTOP OR HANDBAG» clasificado como artículo personal. Antes salía como «de mano incluida» y la
+ * BASIC pasaba el filtro de equipaje de mano.
+ */
+describe('LATAM por Sabre: BASIC, LIGHT y FULL', () => {
+  type Inc = { kind: string; status: string; label: string };
+  const marca = (id: string, name: string, includes: Inc[]) =>
+    oferta(id, {
+      fareFamily: { name, cabin: 'economy' },
+      fareComponents: [{ segmentRefs: [0], brand: { name }, includes }],
+    } as Partial<Offer>);
+  const bolso: Inc = { kind: 'personal-item', status: 'included', label: 'LAPTOP OR HANDBAG' };
+  const excesos = (primera: string): Inc[] => [
+    { kind: 'checked-bag', status: primera, label: 'FIRST EXCESS BAG' },
+    { kind: 'checked-bag', status: 'charge', label: 'SECOND EXCESS BAG' },
+  ];
+  const basic = marca('basic', 'BASIC', [
+    bolso,
+    { kind: 'carry-on', status: 'charge', label: 'CARRY ON HAND BAGGAGE' },
+    ...excesos('charge'),
+  ]);
+  const light = marca('light', 'LIGHT', [
+    bolso,
+    { kind: 'carry-on', status: 'included', label: 'CARRY ON HAND BAGGAGE' },
+    ...excesos('charge'),
+  ]);
+  const full = marca('full', 'FULL', [
+    bolso,
+    { kind: 'carry-on', status: 'included', label: 'CARRY ON HAND BAGGAGE' },
+    ...excesos('included'),
+  ]);
+  const ids = (wanted: { carryOn: boolean; checked: boolean }) =>
+    filterOffersByBaggage([basic, light, full], wanted).offers.map((o) => o.id);
+
+  it('con mano: se va la BASIC, que la cobra', () => {
+    expect(ids({ carryOn: true, checked: false })).toEqual(['light', 'full']);
+  });
+
+  it('con bodega: sólo la FULL', () => {
+    expect(ids({ carryOn: false, checked: true })).toEqual(['full']);
+    expect(ids({ carryOn: true, checked: true })).toEqual(['full']);
+  });
+});

@@ -1540,9 +1540,19 @@ export function brandFeatureKind(
   if (/\bSEAT|ASIENTO|ASSENTO/.test(name) || group === 'SA' || group === 'ST') return 'seat';
   if (/REFUND|REEMBOLS/.test(name)) return 'refund';
   if (/CHANGE|CAMBIO|REBOOK|ALTERA|REMARC/.test(name)) return 'change';
-  if (/CARRY|CABIN BAG|HAND ?BAG|CABINA|DE MANO|DE M[AÃ]O/.test(name)) return 'carry-on';
-  // El artículo personal (bolso bajo el asiento) va en `BG` como la maleta y no es una maleta.
-  if (/PERSONAL|ART[IÍ]CULO|PESSOAL/.test(name)) return 'personal-item';
+  // El artículo personal (bolso bajo el asiento) va en `BG` como la maleta y no es una maleta. Va
+  // ANTES que la de mano: LATAM y Avianca lo llaman «LAPTOP OR HANDBAG», y leerlo como equipaje de
+  // mano hacía pasar la BASIC (que cobra la de mano) por «con equipaje de mano incluido».
+  if (
+    /PERSONAL|ART[IÍ]CULO|PESSOAL|LAPTOP|HANDBAG|PURSE|UNDER ?SEAT|BOLSO|MOCHILA|BACKPACK/.test(
+      name,
+    )
+  ) {
+    return 'personal-item';
+  }
+  if (/CARRY|CABIN BAG|HAND ?BAGGAGE|HAND ?LUGGAGE|CABINA|DE MANO|DE M[AÃ]O/.test(name)) {
+    return 'carry-on';
+  }
   if (group === 'BG' || /CHECKED|BAGGAGE|\bBAG|MALETA|EQUIPAJE|BAGAGEM/.test(name)) {
     return 'checked-bag';
   }

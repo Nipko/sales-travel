@@ -350,3 +350,87 @@ export function inclusionsOf(brand: JsonObject | undefined): FareInclusion[] {
   }
   return out;
 }
+
+/** La franquicia facturada de un producto, como la dicen sus términos. */
+export interface CheckedAllowance {
+  /** Piezas incluidas en el precio; 0 = no incluye. */
+  readonly qty: number;
+  readonly weightKg?: number;
+  /** Con `qty: 0`, si la aerolínea la vende aparte (trae tarifa). */
+  readonly sold: boolean;
+}
+
+/**
+ * La maleta facturada de UN producto, de `TermsAndConditions.BaggageAllowance` (`FirstCheckedBag`).
+ *
+ * Los atributos de marca de Travelport (`BrandAttribute`) traen el artículo personal y la de mano,
+ * pero no siempre la facturada (en la red de pruebas, LATAM y Avianca nunca la traen). Los términos
+ * sí: `Text: ["0P"]` = ninguna pieza, `["1P"]` = una, `["23K"]` = por peso. Sólo se lee la facturada:
+ * el `CarryOn` de los términos cuenta también el bolso (AA da «2P»), y la de mano ya la dice la marca.
+ *
+ * `undefined` = los términos no la informan, y así queda: no se inventa un «no incluye».
+ */
+export function checkedAllowanceOf(
+  terms: JsonObject | undefined,
+  productId: string,
+): CheckedAllowance | undefined {
+  const details = objs(terms?.['BaggageAllowance']).filter((detail) => {
+    if (str(detail['baggageType']) !== 'FirstCheckedBag') return false;
+    const products = arr(detail['ProductRef']).map(str);
+    if (products.length > 0 && !products.includes(productId)) return false;
+    const ptcs = arr(detail['passengerTypeCodes']).map(str);
+    return ptcs.length === 0 || ptcs.includes('ADT');
+  });
+  const detail = details[0];
+  if (detail === undefined) return undefined;
+
+  const items = objs(detail['BaggageItem']);
+  const texts = [...arr(detail['Text']).map(str), ...items.map((item) => str(item['Text']))].filter(
+    (t): t is string => t !== undefined,
+  );
+  const pieces = texts.map((t) => /^\s*(\d+)\s*P(?:C|CS)?\s*$/i.exec(t)).find(Boolean);
+  const kilos = texts.map((t) => /^\s*(\d+)\s*K(?:G|GS)?\s*$/i.exec(t)).find(Boolean);
+  const weightText = texts.map((t) => /(\d+)\s*KG/i.exec(t)).find(Boolean);
+  const weightKg = kilos ? Number(kilos[1]) : weightText ? Number(weightText[1]) : undefined;
+  const sold = items.some((item) => obj(item['BaggageFee']) !== undefined);
+
+  let qty: number | undefined;
+  if (pieces) qty = Number(pieces[1]);
+  else if (kilos) qty = Number(kilos[1]) > 0 ? 1 : 0;
+  else {
+    const included = items.map((item) => str(item['includedInOfferPrice'])?.toLowerCase());
+    if (included.includes('yes')) {
+      qty = Math.max(1, ...items.map((item) => num(item['quantity']) ?? 1));
+    } else if (included.includes('no')) qty = 0;
+  }
+  if (qty === undefined) return undefined;
+  return {
+    qty,
+    ...(qty > 0 && weightKg !== undefined && weightKg > 0 ? { weightKg } : {}),
+    sold,
+  };
+}
+
+const ORDINAL = ['1.ª', '2.ª', '3.ª'];
+
+/** La facturada de los términos como inclusiones de la marca: una fila incluida por pieza. */
+export function checkedInclusionsOf(allowance: CheckedAllowance): FareInclusion[] {
+  if (allowance.qty === 0) {
+    return [
+      {
+        kind: 'checked-bag',
+        status: allowance.sold ? 'charge' : 'not-offered',
+        label: INCLUSION_LABEL['checked-bag'],
+      },
+    ];
+  }
+  const peso = allowance.weightKg === undefined ? '' : ` ${String(allowance.weightKg)} kg`;
+  return Array.from({ length: allowance.qty }, (_, i) => ({
+    kind: 'checked-bag' as const,
+    status: 'included' as const,
+    label:
+      allowance.qty === 1
+        ? `${INCLUSION_LABEL['checked-bag']}${peso}`
+        : `${ORDINAL[i] ?? `${String(i + 1)}.ª`} maleta facturada${peso}`,
+  }));
+}
