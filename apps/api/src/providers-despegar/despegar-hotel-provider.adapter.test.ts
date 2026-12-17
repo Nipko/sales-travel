@@ -918,6 +918,36 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
     expect(vista).not.toHaveProperty('providerBookingId');
   });
 
+  it.each([
+    ['SUCCESS', 'CONFIRMED'],
+    ['PROCESSING', 'PENDING'],
+  ])(
+    'post-venta IN_PROCESS recién reservada: manda el Book (%s → %s)',
+    async (bookStatus, esperado) => {
+      const enProceso = {
+        items: [
+          {
+            id: 'it-1',
+            product: {
+              product_id: 'p-1',
+              product_type: 'HOTEL',
+              status: 'IN_PROCESS',
+              reservation_id: 'r-9',
+            },
+          },
+        ],
+      };
+      const { calls } = stubFetchSequence([
+        enProceso,
+        { reservation_id: 'r-9', status: bookStatus },
+      ]);
+      const vista = await pareja().neutral.getBooking('r-9', CTX);
+      expect(calls[1]?.url).toContain('/book/r-9');
+      expect(vista.status).toBe(esperado);
+      expect(vista.providerStatus).toBe('IN_PROCESS');
+    },
+  );
+
   it('la lectura toma el estado de post-venta: cancelada, con el PNR del hotel', async () => {
     stubFetch({
       items: [

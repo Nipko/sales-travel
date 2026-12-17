@@ -1167,8 +1167,14 @@ export class DespegarHotelProviderAdapter
    */
   async getBooking(providerBookingId: string, _ctx: SearchContext): Promise<HotelBookingView> {
     const product = await this.acl.findHotelReservation(providerBookingId);
-    if (product !== undefined) return aftersaleView(product, providerBookingId);
-    return bookView(await this.acl.getReservation(providerBookingId));
+    if (product === undefined) return bookView(await this.acl.getReservation(providerBookingId));
+    const view = aftersaleView(product, providerBookingId);
+    // Recién reservada, post-venta la da `IN_PROCESS` unos minutos aunque el Book dijo `SUCCESS`:
+    // la orden quedaba «pendiente de conciliación» para siempre (sandbox, orden 17, 2026-12-17).
+    // Manda el Book; post-venta sigue mandando en `ISSUED` y `CANCELLED`.
+    if (product.status !== 'IN_PROCESS') return view;
+    const booked = await this.acl.getReservation(providerBookingId);
+    return booked.status === 'SUCCESS' ? { ...view, status: 'CONFIRMED' } : view;
   }
 
   /** `GET /book/{external_booking_reference}`: Despegar documenta que acepta nuestra referencia. */
