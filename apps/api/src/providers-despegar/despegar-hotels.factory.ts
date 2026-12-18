@@ -10,6 +10,7 @@ import {
   type DespegarHttpDeps,
 } from '@sales-travel/despegar-hotels';
 import { z } from '@sales-travel/validation';
+import type { CircuitEffect } from '../search/circuit-breaker.service.js';
 import {
   humanizeCancelNotAllowed,
   humanizeDespegarError,
@@ -251,7 +252,7 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
 
   async resolveForTenant(tenantId: string): Promise<TenantAdapter<HotelProviderAdapter>> {
     const { adapters, credentialSource } = await this.resolve(tenantId);
-    return { adapter: adapters.neutral, credentialSource };
+    return { adapter: adapters.neutral, credentialSource, circuit: DESPEGAR_CIRCUIT };
   }
 
   /**
@@ -271,6 +272,7 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     return {
       adapter: adapters.neutral,
       credentialSource: resolved.inherited ? 'inherited' : 'own',
+      circuit: DESPEGAR_CIRCUIT,
     };
   }
 
@@ -280,7 +282,11 @@ export class DespegarHotelsProviderFactory implements HotelProviderFactory {
     accountId: string,
   ): Promise<TenantAdapter<HotelProviderAdapter>> {
     const resolved = await this.creds.resolveOwnAccount(ownerTenantId, accountId, PROVIDER_CODE);
-    return { adapter: this.adaptersFor(resolved, ownerTenantId).neutral, credentialSource: 'own' };
+    return {
+      adapter: this.adaptersFor(resolved, ownerTenantId).neutral,
+      credentialSource: 'own',
+      circuit: DESPEGAR_CIRCUIT,
+    };
   }
 
   /** El ACL de UNA cuenta resuelta, con su caché por cuenta y versión. */
@@ -691,3 +697,28 @@ export function shouldVaultDespegarPayload(
 ): boolean {
   return ALWAYS_VAULTED.has(e.operation) || e.outcome !== 'SUCCESS';
 }
+
+/**
+ * Qué hace un error de Despegar con el circuito del proveedor, que es UNO por código para toda la
+ * red y apaga también la búsqueda.
+ *
+ * Un 4xx con código de Despegar es Despegar RESPONDIENDO que no: tarifa vencida, reserva que no se
+ * puede cancelar, datos que no acepta, o un servicio suyo que se le cayó por dentro (el sandbox
+ * contesta `408 CANCEL_FAILED` «Timeout while accessing jean» al pedir el permiso de cancelación).
+ * No dice que Despegar esté caído. Antes contaba: el 2026-12-18 los reintentos de UNA cancelación
+ * abrieron el circuito a las 01:48 y la búsqueda de Despegar quedó fuera para toda la red; el
+ * autocompletado cayó al catálogo de TBO y Medellín salió «no vinculado» con Despegar.
+ *
+ * Siguen contando la red, los 5xx y un 408/429 sin código, que son del gateway (lento o con cupo
+ * lleno). Es el criterio de 06 §5.6, el mismo que `isRejection` en las rutas viejas de reserva.
+ */
+export function despegarCircuitEffect(err: unknown): CircuitEffect | undefined {
+  if (!(err instanceof DespegarApiError)) return undefined;
+  if (err.status < 400 || err.status >= 500) return undefined;
+  if ((err.status === 408 || err.status === 429) && err.providerCode === undefined) {
+    return undefined;
+  }
+  return 'IGNORE';
+}
+
+const DESPEGAR_CIRCUIT = { effectOf: despegarCircuitEffect } as const;
