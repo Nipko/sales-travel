@@ -34,7 +34,7 @@ describe('despegarCircuitEffect', () => {
 });
 
 describe('el breaker con el efecto de Despegar', () => {
-  const falla = (err: unknown) => () => Promise.reject(err);
+  const falla = (err: Error) => () => Promise.reject(err);
   const circuit = { effectOf: despegarCircuitEffect };
 
   it('cinco CANCEL_FAILED en post-venta no apagan la búsqueda', async () => {
