@@ -865,6 +865,7 @@ describe('RF-20: la orden existe antes del Book, y el Book sale con lo que reval
             roompack: snap.roompack,
             signals: [],
             rateConditionsHash: 'a'.repeat(64),
+            rateConditions: snap.rateConditions,
           },
         },
       },

@@ -69,6 +69,15 @@ import { HotelOfferUnavailableError } from '../hotels/hotel-search-context.store
 /** Cuánto vive el contexto de un listado o un detalle. Despegar no publica la vida de un `choice_id`. */
 export const DESPEGAR_DETAIL_CONTEXT_TTL_MS = 30 * 60_000;
 
+/** Margen mínimo que le tiene que quedar al prebook de C1 para reservar sobre él (ver C2). */
+const PREBOOK_REUSE_MARGIN_MS = 60_000;
+
+/** El vencimiento es del prebook que lo trajo: uno nuevo sin vencimiento no hereda el viejo. */
+function withoutPrebookExpiry(data: DespegarPackData): Omit<DespegarPackData, 'prebookExpiresAt'> {
+  const { prebookExpiresAt: _expira, ...rest } = data;
+  return rest;
+}
+
 /** `providerData` de una tarifa: lo que hace falta para volver a pedirla y reservarla. */
 const DespegarPackDataSchema = z
   .object({
@@ -84,6 +93,8 @@ const DespegarPackDataSchema = z
     roomReferences: z.array(z.number().int().nonnegative()).min(1).max(8),
     /** Sólo después del PreBook. */
     prebookId: z.string().min(1).max(2048).optional(),
+    /** Vencimiento de ESE prebook (ISO con zona), si Despegar lo dio. */
+    prebookExpiresAt: z.string().datetime({ offset: true }).optional(),
   })
   .strict();
 type DespegarPackData = z.infer<typeof DespegarPackDataSchema>;
@@ -413,6 +424,74 @@ export class DespegarContextHotelProviderAdapter
   ): Promise<HotelPrebookWithContext> {
     if (request.baseline.stage === 'C1') assertAgencyCreditReady(this.#options);
     const data = packDataOf(request.providerData);
+    try {
+      return await this.#revalidate(request, ctx, data);
+    } catch (err) {
+      const reused = this.#reuseAcceptedPrebook(request, data, err);
+      if (reused === undefined) throw err;
+      return reused;
+    }
+  }
+
+  /**
+   * C2 sobre el prebook de C1 cuando Despegar da la tarifa por perdida al revalidar.
+   *
+   * La revalidación del Book abre OTRO prebook con un `choice_id` nuevo, y el sandbox a veces lo
+   * rechaza con `410 PRODUCT_GONE` segundos después de un C1 correcto (orden 24, 2026-12-17: C1 a
+   * las 22:36:06, C2 a las 22:36:57). El prebook de C1 sigue vigente —Despegar lo da por 15
+   * minutos— y es justo sobre el que se reserva: fallar ahí cerraba la orden sin intentar el Book.
+   * Sólo con el `prebook_id` y su vencimiento guardados, y con al menos un minuto de margen; el Book
+   * decide si sigue en pie. El precio y las condiciones son los aceptados: no hay lectura nueva.
+   */
+  #reuseAcceptedPrebook(
+    request: HotelPrebookContextRequest,
+    data: DespegarPackData,
+    err: unknown,
+  ): HotelPrebookWithContext | undefined {
+    const { baseline } = request;
+    if (baseline.stage !== 'C2' || this.offerInvalidatedBy(err) !== 'offer') return undefined;
+    if (data.prebookId === undefined || data.prebookExpiresAt === undefined) return undefined;
+    const expiresAt = Date.parse(data.prebookExpiresAt);
+    if (!(expiresAt - Date.now() > PREBOOK_REUSE_MARGIN_MS)) return undefined;
+
+    const accepted = baseline.accepted;
+    const roompack: HotelRoompack = {
+      ...accepted.roompack,
+      provider: {
+        name: DESPEGAR_HOTELS_PROVIDER_CODE,
+        offerRef: accepted.roompack.provider.offerRef,
+      },
+    };
+    CONTEXT_LOG.warn(
+      `despegar.c2_reusa_prebook_c1 motivo=${err instanceof DespegarApiError ? `${String(err.status)}:${err.providerCode ?? '-'}` : 'tarifa_no_encontrada'} vence_en_s=${String(Math.round((expiresAt - Date.now()) / 1000))}`,
+    );
+    return {
+      result: {
+        total: roompack.price.total,
+        roompack,
+        rateConditions: (accepted.rateConditions ?? []).map((c) => ({ ...c })),
+        signals: [...accepted.signals],
+        warnings: ['prebook-reused-after-gone'],
+        prebookRef: data.prebookId,
+        expiresAt: data.prebookExpiresAt,
+      },
+      pack: {
+        hotelId: data.hotelId,
+        offerRef: roompack.provider.offerRef,
+        totalText: accepted.totalText,
+        currency: roompack.price.total.currency,
+        providerData: { ...data },
+      },
+      rateConditionsHash: accepted.rateConditionsHash,
+      comparison: compareDespegarRates(baseline, roompack, accepted.rateConditionsHash),
+    };
+  }
+
+  async #revalidate(
+    request: HotelPrebookContextRequest,
+    ctx: SearchContext,
+    data: DespegarPackData,
+  ): Promise<HotelPrebookWithContext> {
     const offer = await this.getHotelRates(
       {
         hotelId: data.hotelId,
@@ -496,9 +575,12 @@ export class DespegarContextHotelProviderAdapter
         totalText: moneyText(total),
         currency: total.currency,
         providerData: {
-          ...data,
+          ...withoutPrebookExpiry(data),
           roomReferences: [...references],
           ...(prebook.prebookId ? { prebookId: prebook.prebookId } : {}),
+          ...(prebook.prebookId && result.expiresAt !== undefined
+            ? { prebookExpiresAt: result.expiresAt }
+            : {}),
         },
       },
       rateConditionsHash: hash,

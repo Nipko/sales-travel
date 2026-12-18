@@ -566,7 +566,11 @@ describe('PreBook con contexto', () => {
       offerRef: 'r1',
       totalText: '120.00',
       currency: 'USD',
-      providerData: { ...PROVIDER_DATA, prebookId: 'PB-9' },
+      providerData: {
+        ...PROVIDER_DATA,
+        prebookId: 'PB-9',
+        prebookExpiresAt: '2026-11-18T10:15:00Z',
+      },
     });
   });
 
@@ -654,6 +658,88 @@ describe('PreBook con contexto', () => {
       )
       .catch(() => undefined);
     expect(calls[0]?.url).toContain(`roompack_id=${largo}`);
+  });
+});
+
+describe('C2 sobre el prebook de C1 (orden 24, 2026-12-17)', () => {
+  const pack = {
+    id: 'r1',
+    provider: { name: 'despegar-hotels', offerRef: 'r1' },
+    board: 'BB' as const,
+    rooms: [{ name: 'Doble', reference: 0, bedOptions: [] }],
+    cancellation: { refundable: true, status: 'fully_refundable' as const, rules: [] },
+    price: { total: { amountMinor: 12_000, currency: 'USD' }, taxesDetail: [] },
+  };
+  const condiciones = [{ text: 'Check-in desde las 15:00' }];
+  const c2 = (prebookExpiresAt: string | undefined) =>
+    prebookRequest({
+      baseline: {
+        stage: 'C2',
+        accepted: {
+          totalText: '120.00',
+          roompack: pack,
+          signals: [],
+          rateConditionsHash: 'hash-c1',
+          rateConditions: condiciones,
+        } as never,
+      },
+      providerData: {
+        ...PROVIDER_DATA,
+        prebookId: 'PB-C1',
+        ...(prebookExpiresAt === undefined ? {} : { prebookExpiresAt }),
+      },
+    });
+  const enMinutos = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+  const gone = { status: 410, body: { code: 'PRODUCT_GONE', message: 'Product not available.' } };
+
+  it('C1 guarda el vencimiento de su prebook junto al prebook_id', async () => {
+    stubSequence([{ body: detalle() }, { body: PREBOOK }]);
+    const found = await adapter().prebookWithContext(prebookRequest(), CTX);
+    expect(found.pack.providerData).toMatchObject({
+      prebookId: 'PB-9',
+      prebookExpiresAt: '2026-11-18T10:15:00Z',
+    });
+  });
+
+  it('410 PRODUCT_GONE en C2 con el de C1 vigente: reserva sobre el de C1, con lo aceptado', async () => {
+    const { calls } = stubSequence([{ body: detalle() }, gone]);
+    const found = await adapter().prebookWithContext(c2(enMinutos(14)), CTX);
+    expect(calls).toHaveLength(2);
+    expect(found.result.prebookRef).toBe('PB-C1');
+    expect(found.result.total).toEqual({ amountMinor: 12_000, currency: 'USD' });
+    expect(found.result.rateConditions).toEqual(condiciones);
+    expect(found.result.warnings).toEqual(['prebook-reused-after-gone']);
+    expect(found.pack.providerData).toMatchObject({ prebookId: 'PB-C1' });
+    expect(found.pack.totalText).toBe('120.00');
+    expect(found.rateConditionsHash).toBe('hash-c1');
+    expect(found.comparison).toMatchObject({ stage: 'C2', outcome: 'UNCHANGED', price: 'SAME' });
+  });
+
+  it('también si el detalle ya no trae la tarifa', async () => {
+    stubSequence([{ body: { id: 7, roompacks: [] } }]);
+    const found = await adapter().prebookWithContext(c2(enMinutos(10)), CTX);
+    expect(found.result.prebookRef).toBe('PB-C1');
+  });
+
+  it('con el de C1 vencido, a menos de un minuto o sin vencimiento: falla como antes', async () => {
+    for (const vence of [enMinutos(-1), enMinutos(0.5), undefined]) {
+      stubSequence([{ body: detalle() }, gone]);
+      const err = await adapter()
+        .prebookWithContext(c2(vence), CTX)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(DespegarApiError);
+    }
+  });
+
+  it('en C1, o con un error que no dice que la tarifa se fue, no se reusa nada', async () => {
+    stubSequence([{ body: detalle() }, gone]);
+    await expect(adapter().prebookWithContext(prebookRequest(), CTX)).rejects.toBeInstanceOf(
+      DespegarApiError,
+    );
+    stubSequence([{ body: detalle() }, { status: 500, body: {} }]);
+    await expect(adapter().prebookWithContext(c2(enMinutos(14)), CTX)).rejects.toBeInstanceOf(
+      DespegarApiError,
+    );
   });
 });
 
