@@ -2,6 +2,7 @@ import type { DespegarHotelContent } from '@sales-travel/despegar-hotels';
 import { describe, expect, it, vi } from 'vitest';
 import {
   despegarContentRecord,
+  despegarProviderContent,
   despegarRoomContent,
   hhmm,
   roomNameKey,
@@ -192,5 +193,53 @@ describe('fotos que el CDN ya no tiene', () => {
   it('las habitaciones también', async () => {
     const rooms = await filtered([hotel()]).fetchHotelRoomContent('101', 'es', CTX, OPTS);
     expect(rooms.rooms[0]?.images).toEqual([]);
+  });
+});
+
+describe('servicios y avisos de la ficha', () => {
+  const amenities = new Map([
+    ['1', { id: '1', description: { es: 'Piscina', en: 'Pool' } }],
+    ['2', { id: '2', description: { es: 'Wi-Fi gratis' } }],
+    ['3', { id: '3', description: { es: 'piscina' } }],
+    ['4', { id: '4', description: {} }],
+  ]);
+
+  it('los servicios salen del catálogo por id, sin repetidos ni ids sin texto, en orden', () => {
+    const c = despegarProviderContent(
+      hotel({ amenityIds: ['2', '1', '3', '4', '99'] }),
+      'es',
+      amenities,
+    );
+    expect(c.facilities).toEqual(['Piscina', 'Wi-Fi gratis']);
+    expect(despegarProviderContent(hotel({ amenityIds: ['1'] }), 'es').facilities).toEqual([]);
+  });
+
+  it('los avisos del hotel van como «Información importante», en texto plano', () => {
+    const c = despegarProviderContent(
+      hotel({ notices: { es: '<p>La piscina cierra por&nbsp;mantenimiento</p>' } }),
+      'es',
+    );
+    expect(c.sections).toEqual([
+      { label: 'Información importante', text: 'La piscina cierra por mantenimiento' },
+    ]);
+    expect(despegarProviderContent(hotel(), 'es').sections).toEqual([]);
+  });
+
+  it('la huella cambia con los servicios: la fila se reescribe', () => {
+    const h = hotel({ amenityIds: ['1'] });
+    expect(despegarContentRecord(h, 'es', amenities).contentHash).not.toBe(
+      despegarContentRecord(h, 'es').contentHash,
+    );
+  });
+
+  it('el adaptador pide el catálogo de servicios una vez y lo usa en la ficha', async () => {
+    const getHotelsContent = vi.fn(() => Promise.resolve([hotel({ amenityIds: ['2'] })]));
+    const getAmenities = vi.fn(() => Promise.resolve([...amenities.values()]));
+    const acl = { getHotelsContent, getAmenities } as unknown as DespegarHotelsAcl;
+    const adapter = new DespegarHotelProviderAdapter(acl);
+    const first = await adapter.fetchHotelContent('101', 'es', CTX, OPTS);
+    await adapter.fetchHotelContents(['101'], 'es', CTX, OPTS);
+    expect(first?.facilities).toEqual(['Wi-Fi gratis']);
+    expect(getAmenities).toHaveBeenCalledTimes(1);
   });
 });

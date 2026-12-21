@@ -40,6 +40,12 @@ type Reply = { status?: number; body: unknown };
 
 /** El catálogo de regímenes que responde `/meal-plans` (fuera de la secuencia). */
 let mealPlans: unknown = [];
+/**
+ * El catálogo de tipos de cargo que responde `/fee-types` (fuera de la secuencia). Por defecto con
+ * un código que ninguna tarifa usa: vacío, el adaptador lo avisa en los logs.
+ */
+const FEE_TYPES_DEFAULT = [{ id: 'XX', description: { es: 'Otro cargo' } }];
+let feeTypes: unknown = FEE_TYPES_DEFAULT;
 
 function stubSequence(replies: Reply[]): { calls: FetchCall[] } {
   const calls: FetchCall[] = [];
@@ -52,6 +58,13 @@ function stubSequence(replies: Reply[]): { calls: FetchCall[] } {
           ok: true,
           status: 200,
           text: () => Promise.resolve(JSON.stringify(mealPlans)),
+        } as Response);
+      }
+      if (url.includes('/content-api/hotels/fee-types')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          text: () => Promise.resolve(JSON.stringify(feeTypes)),
         } as Response);
       }
       calls.push({
@@ -74,6 +87,7 @@ function stubSequence(replies: Reply[]): { calls: FetchCall[] } {
 afterEach(() => {
   vi.unstubAllGlobals();
   mealPlans = [];
+  feeTypes = FEE_TYPES_DEFAULT;
 });
 
 const CTX: SearchContext = { tenantId: '11111111-1111-4111-8111-111111111111' };
@@ -484,6 +498,21 @@ describe('listado con contexto (CAMP-29)', () => {
 
     expect(found.offer.roompacks[0]).toMatchObject({ board: 'RO', mealTypeRaw: 'BRB' });
     expect(issues).toEqual(['despegar.regimen_sin_catalogo codigo=BRB entradas=1 ids=1']);
+  });
+
+  it('el cargo en el hotel se nombra con el catálogo fee-types; el código sigue para C1', async () => {
+    feeTypes = [{ id: 'TT', description: { es: 'Tasa turística', en: 'Tourist tax' } }];
+    stubSequence([{ body: detalle() }]);
+
+    const found = await adapter().getHotelRatesWithContext(RATES_QUERY, CTX);
+
+    expect(found.offer.roompacks[0]?.atPropertyCharges).toEqual([
+      {
+        description: 'Tasa turística',
+        descriptionRaw: 'TT',
+        amount: { amountMinor: 500, currency: 'USD' },
+      },
+    ]);
   });
 
   it('el listado lleva lo que C1 compara, como el detalle: reservar desde él no inventa cambios', async () => {

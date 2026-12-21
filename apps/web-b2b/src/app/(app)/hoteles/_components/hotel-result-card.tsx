@@ -183,7 +183,7 @@ export function HotelResultCard({
             {offer.address ? (
               <p className="flex items-start gap-1 text-xs text-[var(--color-fg-muted)]">
                 <MapPin aria-hidden="true" className="mt-0.5 size-3 shrink-0" />
-                <span className="line-clamp-2">{offer.address}</span>
+                <span className="line-clamp-2">{cleanAddress(offer.address)}</span>
               </p>
             ) : offer.location ? (
               <a
@@ -208,7 +208,10 @@ export function HotelResultCard({
                     <RefundTag badge={summary.refund} />
                   </li>
                 ) : null}
-                <BoardChip code={headline.row.pack.board} label={headline.row.board} />
+                {/* Con comida, el sello de la foto ya lo dice: aquí sólo «Solo alojamiento». */}
+                {headline.row.pack.board === 'RO' ? (
+                  <li className={CHIP}>{headline.row.board}</li>
+                ) : null}
                 {summary.mealFrom && summary.mealFromPrice ? (
                   <li className={cn(CHIP_GOOD, 'min-w-0')}>
                     <Coffee
@@ -231,15 +234,19 @@ export function HotelResultCard({
                     <span className="truncate">{summary.promotion}</span>
                   </li>
                 ) : null}
-                {summary.atHotelCharges ? (
+                {summary.atHotelText ? (
                   <li
                     className={cn(
                       CHIP,
-                      'border-[var(--color-warning)]/60 bg-[var(--color-warning)]/10',
+                      'min-w-0 border-[var(--color-warning)]/60 bg-[var(--color-warning)]/10',
                     )}
+                    title={`Se paga en el hotel, aparte del total: ${summary.atHotelText}`}
                   >
                     <Receipt aria-hidden="true" className="size-3.5 shrink-0" />
-                    Cargos a pagar en el hotel
+                    <span className="truncate">
+                      En el hotel, aparte:{' '}
+                      <span className="tabular-nums">{summary.atHotelText}</span>
+                    </span>
                   </li>
                 ) : null}
               </ul>
@@ -522,21 +529,6 @@ export function HotelResultRates({
   );
 }
 
-/**
- * El régimen de la tarifa del precio. Con comida incluida va en verde y con su ícono: desayuno es
- * lo primero que pregunta el cliente; «Solo alojamiento» queda neutro.
- */
-function BoardChip({ code, label }: { code: string; label: string }) {
-  if (code === 'RO') return <li className={CHIP}>{label}</li>;
-  const Icon = code === 'BB' ? Coffee : UtensilsCrossed;
-  return (
-    <li className={cn(CHIP_GOOD, 'min-w-0')}>
-      <Icon aria-hidden="true" className="size-3.5 shrink-0 text-[var(--color-success)]" />
-      <span className="truncate">{label}</span>
-    </li>
-  );
-}
-
 export interface MealSealInfo {
   readonly label: string;
   readonly board: string;
@@ -550,27 +542,37 @@ export interface MealSealInfo {
  * pregunta el cliente y lo que se ve sin leer la tarjeta. Sólo si hay comida: «Solo alojamiento»
  * no se anuncia.
  */
+/** El régimen en el sello, por su nombre: «Media pensión» dice más que «Comidas incluidas». */
+const INCLUDED_LABEL: Readonly<Record<string, string>> = {
+  BB: 'Desayuno incluido',
+  HB: 'Media pensión',
+  FB: 'Pensión completa',
+  AI: 'Todo incluido',
+};
+const AVAILABLE_LABEL: Readonly<Record<string, string>> = {
+  BB: 'Desayuno disponible',
+  HB: 'Media pensión disponible',
+  FB: 'Pensión completa disponible',
+  AI: 'Todo incluido disponible',
+};
+
 export function mealSeal(
   headlineBoard: string | undefined,
   mealFromBoard: string | undefined,
 ): MealSealInfo | undefined {
   if (headlineBoard !== undefined && headlineBoard !== 'RO') {
-    const label =
-      headlineBoard === 'AI'
-        ? 'Todo incluido'
-        : headlineBoard === 'BB'
-          ? 'Desayuno incluido'
-          : 'Comidas incluidas';
-    return { label, board: headlineBoard, included: true };
+    return {
+      label: INCLUDED_LABEL[headlineBoard] ?? 'Comidas incluidas',
+      board: headlineBoard,
+      included: true,
+    };
   }
   if (mealFromBoard !== undefined && mealFromBoard !== 'RO') {
-    const label =
-      mealFromBoard === 'AI'
-        ? 'Todo incluido disponible'
-        : mealFromBoard === 'BB'
-          ? 'Desayuno disponible'
-          : 'Comidas disponibles';
-    return { label, board: mealFromBoard, included: false };
+    return {
+      label: AVAILABLE_LABEL[mealFromBoard] ?? 'Comidas disponibles',
+      board: mealFromBoard,
+      included: false,
+    };
   }
   return undefined;
 }
@@ -603,6 +605,13 @@ export function mealFromLabel(board: string): string {
   if (board === 'AI') return 'Todo incluido';
   if (board === 'BB') return 'Con desayuno';
   return 'Con comidas';
+}
+
+/** La dirección sin el rótulo que algunos proveedores le anteponen («Dir:», «Dirección:»). */
+export function cleanAddress(address: string): string {
+  return (
+    address.replace(/^\s*(dir(ecci[oó]n)?|address|endere[cç]o)\s*[.:]\s*/i, '').trim() || address
+  );
 }
 
 /** El tipo de alojamiento si dice algo más que «hotel» (resort, apartamento, hostal…). */

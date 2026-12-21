@@ -30,6 +30,8 @@ export interface HotelCardSummary {
   readonly promotion?: string;
   /** La tarifa del precio tiene cargos que se pagan en el hotel, aparte del total. */
   readonly atHotelCharges: boolean;
+  /** Esos cargos en una línea, con su nombre y su importe: «Tasa turística: $ 45.000». */
+  readonly atHotelText?: string;
   /**
    * Con el precio de una tarifa sin comidas arriba, la más barata del hotel que sí las incluye (y
    * cumple los filtros): «¿tiene desayuno?» es lo primero que pregunta el cliente, y sin esto la
@@ -85,6 +87,9 @@ export function hotelCardSummary(
     noRefundableAtAll,
     ...(promotion === undefined ? {} : { promotion }),
     atHotelCharges: headline.row.atHotel.length > 0,
+    ...(headline.row.atHotel.length > 0
+      ? { atHotelText: atHotelChipText(headline.row.atHotel) }
+      : {}),
     ...(mealFrom === undefined ? {} : { mealFrom }),
     ...(mealFromPrice === undefined ? {} : { mealFromPrice }),
   };
@@ -96,4 +101,29 @@ export function stayShortLabel(nights: number | undefined, rooms: number | undef
   if (nights !== undefined && nights >= 1) parts.push(`${nights} noche${nights === 1 ? '' : 's'}`);
   if (rooms !== undefined && rooms > 1) parts.push(`${rooms} habitaciones`);
   return parts.join(' · ');
+}
+
+/**
+ * Los cargos en el hotel en una línea, como los muestran las OTAs («Tasa turística: $ 45.000»):
+ * el nombre que da el proveedor y el importe, sin sumarlos (pueden venir en monedas distintas o
+ * por habitación). Un mismo cargo en varias habitaciones se dice una vez, con «por habitación».
+ */
+export function atHotelChipText(
+  charges: readonly {
+    readonly amount: string;
+    readonly description: string;
+    readonly room?: number;
+  }[],
+): string {
+  const seen = new Map<string, { text: string; rooms: number }>();
+  for (const c of charges) {
+    const key = `${c.description}|${c.amount}`;
+    const prev = seen.get(key);
+    if (prev === undefined)
+      seen.set(key, { text: `${c.description}: ${c.amount}`, rooms: c.room === undefined ? 0 : 1 });
+    else prev.rooms += 1;
+  }
+  return [...seen.values()]
+    .map((v) => (v.rooms > 1 ? `${v.text} por habitación` : v.text))
+    .join(' · ');
 }
