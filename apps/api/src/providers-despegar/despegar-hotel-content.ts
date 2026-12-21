@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type {
+  AmenityEntry,
   DespegarHotelContent,
   DespegarRoomTypeContent,
   LocalizedText,
@@ -31,7 +32,14 @@ export const DESPEGAR_CONTENT_BATCH_SIZE = 50;
 
 const ROOM_KEY = /^[A-Za-z0-9_-]{1,64}$/;
 const MAX_ROOM_NAME = 300;
-const CONTENT_HASH_VERSION = 'despegar-content-v1';
+// v2: servicios (amenities del catálogo) y avisos del hotel; cambia la huella para que se reescriban.
+const CONTENT_HASH_VERSION = 'despegar-content-v2';
+const MAX_FACILITIES = 500;
+const MAX_FACILITY_LEN = 300;
+const MAX_SECTION_TEXT = 20000;
+
+/** El catálogo de servicios de Despegar (`/content-api/hotels/amenities`) por id. */
+export type DespegarAmenityCatalog = ReadonlyMap<string, AmenityEntry>;
 
 export const toDespegarLanguage = (lang: HotelContentLanguage): 'EN' | 'ES' | 'PT' =>
   lang === 'en' ? 'EN' : lang === 'pt' ? 'PT' : 'ES';
@@ -117,9 +125,48 @@ function descriptionOf(c: DespegarHotelContent, lang: HotelContentLanguage): str
   return htmlText(textIn(c.information, lang));
 }
 
+/**
+ * Los servicios del hotel con su nombre del catálogo, sin repetidos y en orden alfabético. Un id
+ * que el catálogo no trae no se muestra: el número solo no le dice nada al vendedor.
+ */
+export function facilitiesOf(
+  c: Pick<DespegarHotelContent, 'amenityIds'>,
+  lang: HotelContentLanguage,
+  amenities: DespegarAmenityCatalog | undefined,
+): string[] {
+  if (amenities === undefined || amenities.size === 0) return [];
+  const names = new Map<string, string>();
+  for (const id of c.amenityIds) {
+    const entry = amenities.get(id);
+    const name = entry === undefined ? null : plain(textIn(entry.description, lang));
+    if (name === null) continue;
+    const clipped = decodeEntities(name).slice(0, MAX_FACILITY_LEN).trim();
+    const key = clipped.toLocaleLowerCase('es');
+    if (clipped !== '' && !names.has(key)) names.set(key, clipped);
+  }
+  return [...names.values()].sort((a, b) => a.localeCompare(b, lang)).slice(0, MAX_FACILITIES);
+}
+
+/** Los avisos del hotel (`notices`) como sección: obras, cobros, requisitos de llegada. */
+export function sectionsOf(
+  c: Pick<DespegarHotelContent, 'notices'>,
+  lang: HotelContentLanguage,
+): { label: string; text: string }[] {
+  const text = plain(textIn(c.notices, lang));
+  if (text === null) return [];
+  const label =
+    lang === 'en'
+      ? 'Important information'
+      : lang === 'pt'
+        ? 'Informações importantes'
+        : 'Información importante';
+  return [{ label, text: decodeEntities(text).slice(0, MAX_SECTION_TEXT) }];
+}
+
 export function despegarProviderContent(
   c: DespegarHotelContent,
   lang: HotelContentLanguage,
+  amenities?: DespegarAmenityCatalog,
 ): HotelProviderContent {
   return {
     hotelId: c.id,
@@ -131,8 +178,8 @@ export function despegarProviderContent(
     countryCode: null,
     location: c.location ?? null,
     descriptionHtml: descriptionOf(c, lang),
-    sections: [],
-    facilities: [],
+    sections: sectionsOf(c, lang),
+    facilities: facilitiesOf(c, lang, amenities),
     attractionsHtml: null,
     images: [...c.pictures],
     phone: c.phones[0] ?? null,
@@ -145,8 +192,9 @@ export function despegarProviderContent(
 export function despegarContentRecord(
   c: DespegarHotelContent,
   lang: HotelContentLanguage,
+  amenities?: DespegarAmenityCatalog,
 ): HotelContentRecord {
-  const view = despegarProviderContent(c, lang);
+  const view = despegarProviderContent(c, lang, amenities);
   const hashed = {
     name: view.name,
     descriptionHtml: view.descriptionHtml,

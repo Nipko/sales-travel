@@ -20,6 +20,8 @@ import type {
   BookResult,
   BookStatus,
   CancelQuote,
+  AmenityEntry,
+  CatalogEntry,
   MealPlanEntry,
   BookTraveler,
   DespegarHotelContent,
@@ -430,6 +432,41 @@ function withMealPlans(
         ...pack,
         ...(board === undefined ? {} : { board }),
         ...(label === undefined ? {} : { boardLabel: label.slice(0, 120) }),
+      };
+    }),
+  };
+}
+
+/**
+ * El nombre de cada cargo en el hotel según el catálogo `fee-types` («Tasa turística» en vez de
+ * «Cargo en destino (TT)»). El código queda en `descriptionRaw`: es lo que compara el PreBook, así
+ * que traducirlo no cambia la comparación. Un código que el catálogo no trae queda como estaba.
+ */
+export function withFeeTypes(
+  offer: HotelOffer,
+  catalog: ReadonlyMap<string, CatalogEntry>,
+): HotelOffer {
+  if (catalog.size === 0) return offer;
+  return {
+    ...offer,
+    roompacks: offer.roompacks.map((pack) => {
+      const charges = pack.atPropertyCharges;
+      if (charges === undefined) return pack;
+      return {
+        ...pack,
+        atPropertyCharges: charges.map((fee) => {
+          const entry =
+            fee.descriptionRaw === undefined
+              ? undefined
+              : catalog.get(fee.descriptionRaw.toUpperCase());
+          const text =
+            entry && (entry.description.es ?? entry.description.en ?? entry.description.pt);
+          const clean = text
+            ?.replace(/<[^>]*>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+          return clean ? { ...fee, description: clean.slice(0, 200) } : fee;
+        }),
       };
     }),
   };
@@ -853,31 +890,39 @@ export class DespegarHotelProviderAdapter
    * catálogo y los cargos en el hotel, igual que el detalle con el que el PreBook lo compara.
    */
   protected async searchBookableAvailability(criteria: HotelSearchCriteria): Promise<HotelOffer[]> {
-    const [offers, mealPlans] = await Promise.all([
+    const [offers, mealPlans, feeTypes] = await Promise.all([
       this.acl.searchAvailability({
         ...stayQuery(criteria),
         hotelIds: [...criteria.hotelIds],
       }),
       this.mealPlans(),
+      this.feeTypes(),
     ]);
     return offers.map((offer) =>
-      this.withMealPlans(
-        attributeOffer(offer, 'bookable-listing', criteria.checkinDate),
-        mealPlans,
+      withFeeTypes(
+        this.withMealPlans(
+          attributeOffer(offer, 'bookable-listing', criteria.checkinDate),
+          mealPlans,
+        ),
+        feeTypes,
       ),
     );
   }
 
   async getHotelRates(query: HotelRatesQuery, _ctx: SearchContext): Promise<HotelOffer> {
-    const [offer, mealPlans] = await Promise.all([
+    const [offer, mealPlans, feeTypes] = await Promise.all([
       this.acl.getHotelDetail({
         ...stayQuery(query),
         hotelId: query.hotelId,
         roompackId: query.roompackId,
       }),
       this.mealPlans(),
+      this.feeTypes(),
     ]);
-    return this.withMealPlans(attributeOffer(offer, 'detail', query.checkinDate), mealPlans);
+    return withFeeTypes(
+      this.withMealPlans(attributeOffer(offer, 'detail', query.checkinDate), mealPlans),
+      feeTypes,
+    );
   }
 
   readonly #missingMealCodes = new WeakMap<ReadonlyMap<string, CatalogMealPlan>, Set<string>>();
@@ -951,6 +996,54 @@ export class DespegarHotelProviderAdapter
     return value;
   }
 
+  #catalogs = new Map<string, { at: number; value: Promise<ReadonlyMap<string, never>> }>();
+
+  /**
+   * Un catálogo de contenido de Despegar por id, una vez al día como el de regímenes. Si no
+   * responde se sigue sin él (se muestra el código o nada) y se reintenta en 5 minutos.
+   */
+  private catalog<T extends CatalogEntry>(
+    name: 'tipos_cargo' | 'servicios',
+    load: () => Promise<T[]>,
+  ): Promise<ReadonlyMap<string, T>> {
+    const now = Date.now();
+    const cached = this.#catalogs.get(name) as
+      | { at: number; value: Promise<ReadonlyMap<string, T>> }
+      | undefined;
+    if (cached !== undefined && now - cached.at < MEAL_PLAN_TTL_MS) return cached.value;
+    const retryLater = (value: Promise<ReadonlyMap<string, T>>) =>
+      this.#catalogs.set(name, {
+        at: now - MEAL_PLAN_TTL_MS + MEAL_PLAN_RETRY_MS,
+        value: value as Promise<ReadonlyMap<string, never>>,
+      });
+    const value: Promise<ReadonlyMap<string, T>> = Promise.resolve()
+      .then(load)
+      .then((entries) => {
+        const map = new Map(entries.map((e) => [e.id.toUpperCase(), e] as const));
+        if (map.size === 0) {
+          this.options.onMealPlanCatalogIssue?.(`despegar.${name}_vacio entradas=0`);
+          retryLater(value);
+        }
+        return map;
+      })
+      .catch((err: unknown) => {
+        const reason = err instanceof Error ? err.name : 'desconocido';
+        this.options.onMealPlanCatalogIssue?.(`despegar.${name}_fallo motivo=${reason}`);
+        retryLater(value);
+        return new Map<string, T>();
+      });
+    this.#catalogs.set(name, { at: now, value: value as Promise<ReadonlyMap<string, never>> });
+    return value;
+  }
+
+  private feeTypes(): Promise<ReadonlyMap<string, CatalogEntry>> {
+    return this.catalog('tipos_cargo', () => this.acl.getFeeTypes());
+  }
+
+  private amenities(): Promise<ReadonlyMap<string, AmenityEntry>> {
+    return this.catalog('servicios', () => this.acl.getAmenities());
+  }
+
   suggestDestinations(
     query: string,
     _ctx: SearchContext,
@@ -977,14 +1070,16 @@ export class DespegarHotelProviderAdapter
     _ctx: SearchContext,
     _options: HotelContentFetchOptions,
   ): Promise<HotelContentBatch> {
-    const found = await this.livePictures(
-      await this.acl.getHotelsContent(hotelIds, toDespegarLanguage(lang)),
-    );
+    const [raw, amenities] = await Promise.all([
+      this.acl.getHotelsContent(hotelIds, toDespegarLanguage(lang)),
+      this.amenities(),
+    ]);
+    const found = await this.livePictures(raw);
     const byId = new Map(found.map((c) => [c.id, c]));
     return {
       contents: hotelIds.flatMap((id) => {
         const c = byId.get(id);
-        return c === undefined ? [] : [despegarContentRecord(c, lang)];
+        return c === undefined ? [] : [despegarContentRecord(c, lang, amenities)];
       }),
       missingHotelIds: hotelIds.filter((id) => !byId.has(id)),
       calls: { total: 1, fallback: 0, isolation: 0 },
@@ -997,10 +1092,12 @@ export class DespegarHotelProviderAdapter
     _ctx: SearchContext,
     _options: HotelContentFetchOptions,
   ): Promise<HotelProviderContent | null> {
-    const [c] = await this.livePictures(
-      await this.acl.getHotelsContent([hotelId], toDespegarLanguage(lang)),
-    );
-    return c === undefined || c.id !== hotelId ? null : despegarProviderContent(c, lang);
+    const [raw, amenities] = await Promise.all([
+      this.acl.getHotelsContent([hotelId], toDespegarLanguage(lang)),
+      this.amenities(),
+    ]);
+    const [c] = await this.livePictures(raw);
+    return c === undefined || c.id !== hotelId ? null : despegarProviderContent(c, lang, amenities);
   }
 
   /** Las fotos de hoteles y habitaciones sin las que el CDN ya no tiene. */

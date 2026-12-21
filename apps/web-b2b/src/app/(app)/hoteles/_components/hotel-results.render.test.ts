@@ -5,7 +5,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HotelOffer, HotelProviderOutcome, HotelRoompack } from '../actions';
 import { encodeHotelKey, hotelRefsOf } from './hotel-key';
 import { testAccountView, type TestAccountView } from './hotel-provider-view';
-import { HotelResultCard, HotelResultRates, hotelTypeLabel, mealSeal } from './hotel-result-card';
+import {
+  HotelResultCard,
+  HotelResultRates,
+  cleanAddress,
+  hotelTypeLabel,
+  mealSeal,
+} from './hotel-result-card';
 import { HotelResults } from './hotel-results';
 import { RATE_SELECTION_STORAGE_KEY, parseRateSelections } from './hotel-rate-selection';
 import {
@@ -173,7 +179,8 @@ describe('HotelResultCard', () => {
       },
       false,
     );
-    expect(html).toMatch(/color-success\)\]\/10[^>]*>.*Desayuno incluido/);
+    // El desayuno se dice una vez, en el sello de la foto: el recuadro de texto no lo repite.
+    expect(html.match(/Desayuno incluido/g)).toHaveLength(1);
     expect(html).toContain('>Oferta</span>');
     expect(html).toContain('Oferta de temporada -15 %');
     expect(html).toMatch(/Comisión .*60\.000.* \(10%\)/);
@@ -204,7 +211,9 @@ describe('mealSeal', () => {
       included: true,
     });
     expect(mealSeal('AI', undefined)?.label).toBe('Todo incluido');
-    expect(mealSeal('HB', undefined)?.label).toBe('Comidas incluidas');
+    expect(mealSeal('HB', undefined)?.label).toBe('Media pensión');
+    expect(mealSeal('FB', undefined)?.label).toBe('Pensión completa');
+    expect(mealSeal('RO', 'HB')?.label).toBe('Media pensión disponible');
     expect(mealSeal('RO', 'BB')).toEqual({
       label: 'Desayuno disponible',
       board: 'BB',
@@ -947,5 +956,13 @@ describe('filtros rápidos', () => {
     expect(desayuno?.active).toBe(true);
     expect(desayuno?.next.boards).toEqual([]);
     expect(desayuno?.count).toBe(1);
+  });
+});
+
+describe('cleanAddress', () => {
+  it('quita el rótulo que antepone el proveedor y deja la dirección', () => {
+    expect(cleanAddress('Dir: Cra 11 No. 6-11')).toBe('Cra 11 No. 6-11');
+    expect(cleanAddress('Dirección. Calle 5')).toBe('Calle 5');
+    expect(cleanAddress('Av. Dirección 12')).toBe('Av. Dirección 12');
   });
 });

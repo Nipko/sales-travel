@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { HotelOffer, HotelRoompack } from '../actions';
-import { hotelCardSummary, perNightOf, stayShortLabel } from './hotel-card-summary';
+import {
+  atHotelChipText,
+  hotelCardSummary,
+  perNightOf,
+  stayShortLabel,
+} from './hotel-card-summary';
 import {
   DEFAULT_RESULTS_STATE,
   NO_FILTERS,
@@ -358,6 +363,7 @@ describe('hotelCardSummary', () => {
     const s = hotelCardSummary(p!, 1);
     expect(s.promotion).toBe('20 % off');
     expect(s.atHotelCharges).toBe(true);
+    expect(s.atHotelText).toMatch(/^Tasa: /);
   });
 });
 
@@ -379,5 +385,17 @@ describe('perNightOf y stayShortLabel', () => {
     expect(stayShortLabel(3, 1)).toBe('3 noches');
     expect(stayShortLabel(1, 2)).toBe('1 noche · 2 habitaciones');
     expect(stayShortLabel(undefined, undefined)).toBe('');
+  });
+});
+
+describe('atHotelChipText', () => {
+  it('nombre e importe de cada cargo; el mismo en varias habitaciones, una vez', () => {
+    expect(
+      atHotelChipText([
+        { description: 'Tasa turística', amount: '$ 20.000', room: 1 },
+        { description: 'Tasa turística', amount: '$ 20.000', room: 2 },
+        { description: 'Resort fee', amount: 'USD 15,00' },
+      ]),
+    ).toBe('Tasa turística: $ 20.000 por habitación · Resort fee: USD 15,00');
   });
 });
