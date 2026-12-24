@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { Compass, Globe, MailOpen, Sparkles } from 'lucide-react';
 import { isInvitationReturn } from '../invitacion/invitation-view';
+import { SiteFooter } from '../../components/layout/site-footer';
 import { cn } from '../../lib/cn';
+import { PLATFORM_OPERATOR } from '../../lib/legal/company';
 import { safeNextPath } from '../../lib/safe-next';
 import { parseIdleMinutes, parseMotivo } from '../../lib/session-reasons';
 import { LoginFlow } from './_components/login-flow';
@@ -34,71 +36,75 @@ export default async function LoginPage({
   const idleMinutes = motivo === 'inactividad' ? parseIdleMinutes(params['minutos']) : undefined;
 
   return (
-    <main className={cn('flex min-h-dvh bg-[var(--color-bg)]', ACCESSIBLE_LIGHT_TOKENS)}>
-      {/* Panel de marca: sólo en pantallas grandes, en el teléfono el formulario va primero. */}
-      <section className="relative hidden w-[55%] flex-col justify-between overflow-hidden bg-[var(--color-navy-dark)] p-12 text-white lg:flex">
-        <div className="absolute -left-40 -top-40 size-[500px] rounded-full bg-[var(--color-primary)]/15 mix-blend-screen animate-orbit-glow motion-reduce:animate-none" />
-        <div className="absolute -bottom-20 right-0 size-[450px] rounded-full bg-[var(--color-navy-light)]/20 mix-blend-screen" />
+    <div className="flex min-h-dvh flex-col">
+      <main className={cn('flex flex-1 bg-[var(--color-bg)]', ACCESSIBLE_LIGHT_TOKENS)}>
+        {/* Panel de marca: sólo en pantallas grandes, en el teléfono el formulario va primero. */}
+        <section className="relative hidden w-[55%] flex-col justify-between overflow-hidden bg-[var(--color-navy-dark)] p-12 text-white lg:flex">
+          <div className="absolute -left-40 -top-40 size-[500px] rounded-full bg-[var(--color-primary)]/15 mix-blend-screen animate-orbit-glow motion-reduce:animate-none" />
+          <div className="absolute -bottom-20 right-0 size-[450px] rounded-full bg-[var(--color-navy-light)]/20 mix-blend-screen" />
 
-        <div className="relative z-10 flex items-center gap-3">
-          <div className="flex size-9 items-center justify-center rounded-lg bg-[var(--color-primary)] shadow-[var(--shadow-md)]">
-            <Compass className="size-5 text-[var(--color-primary-fg)]" aria-hidden="true" />
+          <div className="relative z-10 flex items-center gap-3">
+            <div className="flex size-9 items-center justify-center rounded-lg bg-[var(--color-primary)] shadow-[var(--shadow-md)]">
+              <Compass className="size-5 text-[var(--color-primary-fg)]" aria-hidden="true" />
+            </div>
+            <span className="text-lg font-bold tracking-tight text-white">
+              Sales-Travel{' '}
+              <span className="text-xs font-normal text-[var(--color-accent)]">B2B</span>
+            </span>
           </div>
-          <span className="text-lg font-bold tracking-tight text-white">
-            Sales-Travel <span className="text-xs font-normal text-[var(--color-accent)]">B2B</span>
-          </span>
-        </div>
 
-        <div className="relative z-10 my-auto max-w-lg space-y-6">
-          <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-[var(--color-accent)] backdrop-blur-sm">
-            <Sparkles className="size-3" aria-hidden="true" />
-            Consolidador conversacional de turismo
+          <div className="relative z-10 my-auto max-w-lg space-y-6">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-[var(--color-accent)] backdrop-blur-sm">
+              <Sparkles className="size-3" aria-hidden="true" />
+              Consolidador conversacional de turismo
+            </div>
+            <p className="text-4xl font-extrabold leading-tight tracking-tight text-white drop-shadow-sm">
+              La plataforma de turismo más moderna y potente de LATAM.
+            </p>
+            <p className="text-sm leading-relaxed text-slate-300">
+              Gestiona reservas, cotizaciones y vuelos en tiempo récord. Conéctate con múltiples GDS
+              y herramientas de inteligencia artificial para impulsar las ventas de tu agencia.
+            </p>
           </div>
-          <p className="text-4xl font-extrabold leading-tight tracking-tight text-white drop-shadow-sm">
-            La plataforma de turismo más moderna y potente de LATAM.
-          </p>
-          <p className="text-sm leading-relaxed text-slate-300">
-            Gestiona reservas, cotizaciones y vuelos en tiempo récord. Conéctate con múltiples GDS y
-            herramientas de inteligencia artificial para impulsar las ventas de tu agencia.
-          </p>
-        </div>
 
-        <div className="relative z-10 flex items-center gap-3 text-xs text-slate-300">
-          <Globe className="size-4 text-[var(--color-accent)]" aria-hidden="true" />
-          <span>Para agencias de Colombia, Perú y Brasil.</span>
-        </div>
-      </section>
+          <div className="relative z-10 flex items-center gap-3 text-xs text-slate-300">
+            <Globe className="size-4 text-[var(--color-accent)]" aria-hidden="true" />
+            <span>Para agencias de Colombia, Perú y Brasil.</span>
+          </div>
+        </section>
 
-      <section className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-12 sm:py-12 lg:px-20">
-        {/* Sólo opacidad: un `transform` que queda aplicado al terminar la animación convierte al
+        <section className="flex flex-1 flex-col justify-center px-4 py-8 sm:px-12 sm:py-12 lg:px-20">
+          {/* Sólo opacidad: un `transform` que queda aplicado al terminar la animación convierte al
             contenedor en el marco de los `position: fixed`, y el diálogo de confirmación de
             "Desconectar y entrar" quedaba atrapado adentro de la columna en vez de cubrir la
             pantalla. */}
-        <div className="mx-auto w-full max-w-sm space-y-6 animate-fade-in motion-reduce:animate-none">
-          <div className="flex items-center gap-3 lg:hidden">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--color-primary)] shadow-[var(--shadow-md)]">
-              <Compass className="size-5 text-[var(--color-primary-fg)]" aria-hidden="true" />
+          <div className="mx-auto w-full max-w-sm space-y-6 animate-fade-in motion-reduce:animate-none">
+            <div className="flex items-center gap-3 lg:hidden">
+              <div className="flex size-10 items-center justify-center rounded-xl bg-[var(--color-primary)] shadow-[var(--shadow-md)]">
+                <Compass className="size-5 text-[var(--color-primary-fg)]" aria-hidden="true" />
+              </div>
+              <div>
+                <p className="text-base font-bold leading-tight tracking-tight text-[var(--color-fg)]">
+                  Sales-Travel
+                </p>
+                <p className="text-xs font-medium text-[var(--color-fg-muted)]">
+                  Portal de agencias · Planetour
+                </p>
+              </div>
             </div>
-            <div>
-              <p className="text-base font-bold leading-tight tracking-tight text-[var(--color-fg)]">
-                Sales-Travel
-              </p>
-              <p className="text-xs font-medium text-[var(--color-fg-muted)]">
-                Portal de agencias · Planetour
-              </p>
-            </div>
+
+            {isInvitationReturn(next) ? <InvitationReturnNotice /> : null}
+
+            <LoginFlow next={next} motivo={motivo} idleMinutes={idleMinutes} />
+
+            <p className="text-sm text-[var(--color-fg-muted)]">
+              ¿No puedes ingresar? Pídele ayuda al administrador de tu agencia.
+            </p>
           </div>
-
-          {isInvitationReturn(next) ? <InvitationReturnNotice /> : null}
-
-          <LoginFlow next={next} motivo={motivo} idleMinutes={idleMinutes} />
-
-          <p className="text-sm text-[var(--color-fg-muted)]">
-            ¿No puedes ingresar? Pídele ayuda al administrador de tu agencia.
-          </p>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+      <SiteFooter company={PLATFORM_OPERATOR} />
+    </div>
   );
 }
 

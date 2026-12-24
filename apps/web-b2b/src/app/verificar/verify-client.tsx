@@ -35,7 +35,7 @@ export function VerifyClient({ token }: { token: string }) {
   }, [token]);
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--color-surface-muted)] p-4">
+    <main className="flex flex-1 items-center justify-center bg-[var(--color-surface-muted)] p-4">
       <div className="w-full max-w-md rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-8 text-center shadow-sm">
         {status === 'verifying' && (
           <>

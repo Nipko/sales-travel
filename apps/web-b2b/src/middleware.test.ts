@@ -55,6 +55,8 @@ describe('middleware: sin sesión', () => {
       '/login?next=/hoteles',
       '/olvide-password',
       '/verificar?token=x',
+      '/legal',
+      '/legal/privacidad',
     ]) {
       expect(location(middleware(request(path)))).toBeNull();
     }
@@ -62,11 +64,16 @@ describe('middleware: sin sesión', () => {
 
   it('/login-algo no es el login: sigue protegida', () => {
     expect(location(middleware(request('/login-ayuda')))?.pathname).toBe('/login');
+    expect(location(middleware(request('/legales')))?.pathname).toBe('/login');
   });
 });
 
 describe('middleware: con sesión', () => {
   const live = jwtExpiringIn(3600);
+
+  it('los textos legales también se leen desde el panel', () => {
+    expect(location(middleware(request('/legal/terminos', live)))).toBeNull();
+  });
 
   it('deja pasar al panel', () => {
     expect(location(middleware(request('/reservas', live)))).toBeNull();

@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { Compass } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { PLATFORM_OPERATOR } from '../../lib/legal/company';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
+import { SiteFooter } from './site-footer';
 
 /**
  * Layout de las pantallas públicas de autenticación (reset de contraseña, invitación).
@@ -19,36 +21,42 @@ export function AuthShell({
   footer?: ReactNode;
 }) {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[var(--color-bg)] px-4 py-12">
-      <div className="w-full max-w-sm space-y-6">
-        <div className="flex items-center justify-center gap-2.5">
-          <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--color-primary)] shadow-[var(--shadow-sm)]">
-            <Compass className="size-4 text-[var(--color-primary-fg)]" />
+    <div className="flex min-h-dvh flex-col bg-[var(--color-bg)]">
+      <main className="flex flex-1 items-center justify-center px-4 py-12">
+        <div className="w-full max-w-sm space-y-6">
+          <div className="flex items-center justify-center gap-2.5">
+            <div className="flex size-8 items-center justify-center rounded-lg bg-[var(--color-primary)] shadow-[var(--shadow-sm)]">
+              <Compass className="size-4 text-[var(--color-primary-fg)]" />
+            </div>
+            <span className="text-base font-bold tracking-tight text-[var(--color-fg)]">
+              Sales-Travel
+            </span>
           </div>
-          <span className="text-base font-bold tracking-tight text-[var(--color-fg)]">
-            Sales-Travel
-          </span>
+
+          <Card className="border border-[var(--color-border)]/50 bg-[var(--color-surface)] shadow-[var(--shadow-md)] rounded-xl">
+            <CardHeader className="space-y-1.5 pb-4">
+              <CardTitle className="text-lg font-bold text-[var(--color-fg)]">{title}</CardTitle>
+              <CardDescription className="text-xs text-[var(--color-fg-muted)]">
+                {description}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>{children}</CardContent>
+          </Card>
+
+          {footer ?? (
+            <p className="text-center text-xs text-[var(--color-fg-subtle)]">
+              <Link
+                href="/login"
+                className="font-medium text-[var(--color-primary)] hover:underline"
+              >
+                Volver al inicio de sesión
+              </Link>
+            </p>
+          )}
         </div>
-
-        <Card className="border border-[var(--color-border)]/50 bg-[var(--color-surface)] shadow-[var(--shadow-md)] rounded-xl">
-          <CardHeader className="space-y-1.5 pb-4">
-            <CardTitle className="text-lg font-bold text-[var(--color-fg)]">{title}</CardTitle>
-            <CardDescription className="text-xs text-[var(--color-fg-muted)]">
-              {description}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>{children}</CardContent>
-        </Card>
-
-        {footer ?? (
-          <p className="text-center text-xs text-[var(--color-fg-subtle)]">
-            <Link href="/login" className="font-medium text-[var(--color-primary)] hover:underline">
-              Volver al inicio de sesión
-            </Link>
-          </p>
-        )}
-      </div>
-    </main>
+      </main>
+      <SiteFooter company={PLATFORM_OPERATOR} />
+    </div>
   );
 }
 

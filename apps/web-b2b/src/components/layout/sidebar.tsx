@@ -5,6 +5,8 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { navSections, type NavItem } from '../../lib/nav';
 import { cn } from '../../lib/cn';
+import { PLATFORM_OPERATOR } from '../../lib/legal/company';
+import { LEGAL_PUBLICATION, type LegalPublication } from '../../lib/legal/publication';
 import { BrandMark } from './brand-mark';
 import { badgeLabel, badgeText, useNavBadges } from './nav-badges';
 import { useViewer } from './viewer-context';
@@ -54,6 +56,42 @@ function NavLink({ item, active, count }: { item: NavItem; active: boolean; coun
         </span>
       ) : null}
     </Link>
+  );
+}
+
+/**
+ * El pie del panel, en su versión discreta: quién opera la plataforma y dónde están los documentos
+ * legales. Va en el menú y no debajo de cada pantalla para no quitarle alto al área de trabajo; el
+ * drawer móvil lo comparte. Arriba del menú sigue la marca de la agencia: acá Planetour aparece sólo
+ * como operador, que es con quien la agencia tiene los términos.
+ */
+export function PanelFooter({
+  publication = LEGAL_PUBLICATION,
+}: {
+  publication?: LegalPublication;
+}) {
+  return (
+    <footer className="space-y-1 border-t border-slate-800/60 px-5 py-3 text-[11px] text-slate-400">
+      <p>
+        Operado por {PLATFORM_OPERATOR.name}{' '}
+        <span className="whitespace-nowrap">
+          {PLATFORM_OPERATOR.tourismRegistryLabel} {PLATFORM_OPERATOR.tourismRegistry}
+        </span>
+      </p>
+      <div className="flex items-center justify-between gap-3">
+        {publication.visible ? (
+          <Link
+            href="/legal"
+            className="-mx-1 rounded px-1 py-1.5 font-medium text-slate-300 underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+          >
+            Información legal
+          </Link>
+        ) : (
+          <span>Planetour Cloud</span>
+        )}
+        <span className="font-mono text-[10px]">v0.2.0</span>
+      </div>
+    </footer>
   );
 }
 
@@ -131,11 +169,7 @@ export function SidebarContent({
         ))}
       </nav>
 
-      {/* Footer info */}
-      <div className="border-t border-slate-800/60 px-5 py-3.5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
-        <span>Planetour Cloud</span>
-        <span className="font-mono text-[9px] text-slate-400">v0.2.0</span>
-      </div>
+      <PanelFooter />
     </>
   );
 }
