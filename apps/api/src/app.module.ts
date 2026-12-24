@@ -43,6 +43,7 @@ import { CarsModule } from './cars/cars.module.js';
 import { ActivitiesModule } from './activities/activities.module.js';
 import { CrmModule } from './crm/crm.module.js';
 import { PackagesModule } from './packages/packages.module.js';
+import { PqrModule } from './pqr/pqr.module.js';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { PackagesModule } from './packages/packages.module.js';
     PostSaleModule,
     CarsModule,
     ActivitiesModule,
+    PqrModule,
   ],
   controllers: [HealthController],
   providers: [

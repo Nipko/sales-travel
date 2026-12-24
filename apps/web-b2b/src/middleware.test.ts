@@ -57,6 +57,8 @@ describe('middleware: sin sesión', () => {
       '/verificar?token=x',
       '/legal',
       '/legal/privacidad',
+      '/pqr',
+      '/pqr/consulta',
     ]) {
       expect(location(middleware(request(path)))).toBeNull();
     }

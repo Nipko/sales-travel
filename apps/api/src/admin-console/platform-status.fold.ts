@@ -1,5 +1,6 @@
 import type { AttentionView, CatalogView, ProviderSignalsView } from './admin-overview.fold.js';
 import type { PostSaleSweepView, SystemReconciliationView } from './admin-system.service.js';
+import type { PqrCounts } from '../pqr/pqr.service.js';
 import type { PendingView } from './project-pendings.js';
 import type { ProviderHealth } from './provider-health.fold.js';
 
@@ -17,7 +18,8 @@ export type StatusAreaId =
   | 'post-sale-sweep'
   | 'catalogs'
   | 'orders'
-  | 'deposits';
+  | 'deposits'
+  | 'pqr';
 
 export interface StatusArea {
   id: StatusAreaId;
@@ -38,6 +40,7 @@ export interface PlatformStatusInputs {
   reconciliation: SystemReconciliationView;
   catalogs: readonly CatalogView[];
   attention: AttentionView;
+  pqr: PqrCounts;
 }
 
 export interface PlatformStatusView {
@@ -292,6 +295,23 @@ export function foldDepositsArea(attention: AttentionView): StatusArea {
   };
 }
 
+/** Una vencida es un incumplimiento legal (Ley 1480 de 2011, art. 58): crítica. */
+export function foldPqrArea({ open, overdue, dueSoon }: PqrCounts): StatusArea {
+  return {
+    id: 'pqr',
+    label: 'PQR por responder',
+    level: overdue > 0 ? 'critical' : dueSoon > 0 ? 'warn' : 'ok',
+    summary:
+      open === 0
+        ? 'Ninguna espera respuesta.'
+        : overdue > 0
+          ? `${plural(overdue, 'solicitud pasó', 'solicitudes pasaron')} su plazo legal sin respuesta.`
+          : `${plural(open, 'solicitud espera', 'solicitudes esperan')} respuesta, dentro del plazo.`,
+    details: dueSoon > 0 ? [`${plural(dueSoon, 'vence', 'vencen')} en los próximos 3 días.`] : [],
+    href: '/admin/plataforma/pqr',
+  };
+}
+
 export function foldPlatformStatus(
   inputs: PlatformStatusInputs,
   extra: { now: Date; version: string; startedAt: Date; pendings: PendingView[] },
@@ -303,6 +323,7 @@ export function foldPlatformStatus(
     foldSweepArea(inputs.sweep),
     foldCatalogsArea(inputs.catalogs),
     foldDepositsArea(inputs.attention),
+    foldPqrArea(inputs.pqr),
   ];
   return {
     generatedAt: extra.now.toISOString(),

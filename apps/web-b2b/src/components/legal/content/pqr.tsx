@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { AUTHORITIES, PLATFORM_OPERATOR as op, telHref } from '../../../lib/legal/company';
 import { External, LegalLink, List, P, Table } from '../prose';
 import { source } from './sources';
@@ -18,7 +19,11 @@ export const PQR: LegalContent = {
         <List
           items={[
             <>
-              Peticiones, quejas y reclamos: <a href={`mailto:${op.email}`}>{op.email}</a>
+              <Link href="/pqr">Formulario de peticiones, quejas y reclamos</Link>: al enviarlo
+              recibes tu número de radicado.
+            </>,
+            <>
+              Correo: <a href={`mailto:${op.email}`}>{op.email}</a>
             </>,
             <>
               Orientación por teléfono: <a href={telHref(op.phone)}>{op.phone}</a>
@@ -53,7 +58,7 @@ export const PQR: LegalContent = {
           caption="Plazos de respuesta por tipo de solicitud"
           head={['Solicitud', 'Plazo']}
           rows={[
-            ['Reclamación de un consumidor', '15 días hábiles desde que se recibe.'],
+            ['Petición, queja o reclamo', '15 días hábiles desde que se recibe.'],
             [
               'Consulta sobre datos personales',
               '10 días hábiles, prorrogables hasta por 5 días hábiles más.',
@@ -71,10 +76,18 @@ export const PQR: LegalContent = {
       id: 'constancia',
       title: 'Constancia',
       body: (
-        <P>
-          Al escribir por correo te queda la prueba de tu solicitud y de su fecha. Si reclamas de
-          forma verbal, puedes exigir una constancia escrita con la fecha y el objeto del reclamo.
-        </P>
+        <>
+          <P>
+            El formulario te entrega un número de radicado con la fecha y la hora. Con él y tu
+            correo puedes <Link href="/pqr/consulta">consultar en qué va tu solicitud</Link> y leer
+            la respuesta.
+          </P>
+          <P>
+            Si escribes por correo, tu mensaje es la prueba de la solicitud y de su fecha. Si
+            reclamas de forma verbal, puedes exigir una constancia escrita con la fecha y el objeto
+            del reclamo.
+          </P>
+        </>
       ),
     },
     {
@@ -103,5 +116,8 @@ export const PQR: LegalContent = {
       ),
     },
   ],
-  sources: [source('ley1480', 'art. 58, numeral 5'), source('ley1581', 'arts. 14, 15 y 16')],
+  sources: [
+    source('ley1480', 'arts. 50, literal g, y 58, numeral 5'),
+    source('ley1581', 'arts. 14, 15 y 16'),
+  ],
 };

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module.js';
 import { NetworkModule } from '../network/network.module.js';
+import { PqrModule } from '../pqr/pqr.module.js';
 import { ProviderEnablementAdminModule } from '../provider-enablement/provider-enablement-admin.module.js';
 import { SearchModule } from '../search/search.module.js';
 import { AdminOverviewController } from './admin-overview.controller.js';
@@ -25,7 +26,7 @@ import { AdminTenantsService } from './admin-tenants.service.js';
  * catálogos están corriendo.
  */
 @Module({
-  imports: [DatabaseModule, NetworkModule, SearchModule, ProviderEnablementAdminModule],
+  imports: [DatabaseModule, NetworkModule, SearchModule, ProviderEnablementAdminModule, PqrModule],
   controllers: [
     AdminOverviewController,
     AdminTenantsController,
