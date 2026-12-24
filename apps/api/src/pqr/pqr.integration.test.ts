@@ -86,6 +86,7 @@ d('PQR (0115) contra Postgres', () => {
   }
 
   beforeAll(async () => {
+    database.onModuleInit();
     const platform = await platformRootId(pool);
     const { rows } = await pool.query<{ id: string }>(
       `INSERT INTO tenants (slug, name, country_code, default_currency, tenant_type, parent_tenant_id)
