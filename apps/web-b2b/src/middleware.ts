@@ -28,7 +28,14 @@ const AUTH_ENTRY_PATHS = ['/login', '/register'];
  * cuenta o en la misma. Antes `/verificar` no estaba acá y el enlace del correo mandaba a
  * /login a cualquiera sin sesión, dejando la verificación de email inalcanzable.
  */
-const ALWAYS_PUBLIC_PATHS = ['/olvide-password', '/restablecer', '/invitacion', '/verificar'];
+const ALWAYS_PUBLIC_PATHS = [
+  '/olvide-password',
+  '/restablecer',
+  '/invitacion',
+  '/verificar',
+  // Los textos legales se leen antes de tener cuenta y también desde el panel.
+  '/legal',
+];
 
 /** `/login` y `/login/...`, pero no `/login-ayuda`. */
 function isUnder(pathname: string, prefixes: readonly string[]): boolean {
