@@ -48,16 +48,12 @@ export function stayDatesProblem(
  */
 export function searchingEcho(data: {
   destinationLabel?: string;
-  hotelIdsCount?: number;
   checkinDate: string;
   checkoutDate: string;
 }): string {
   const parts: string[] = [];
   const destination = data.destinationLabel?.trim();
   if (destination) parts.push(destination);
-  else if (data.hotelIdsCount) {
-    parts.push(`${data.hotelIdsCount} hotel${data.hotelIdsCount === 1 ? '' : 'es'} por ID`);
-  }
   if (ISO_DATE.test(data.checkinDate) && ISO_DATE.test(data.checkoutDate)) {
     const nights = daysBetween(data.checkinDate, data.checkoutDate);
     parts.push(stayDatesLabel(data.checkinDate, data.checkoutDate));

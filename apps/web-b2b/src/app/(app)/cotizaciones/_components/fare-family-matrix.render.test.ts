@@ -73,3 +73,54 @@ describe('FareFamilyMatrix por trayecto — lo que incluye la tarifa de ese tray
     expect(out).toContain('data-baggage="carryOn" data-state="unknown"');
   });
 });
+
+describe('FareFamilyMatrix — los códigos de tarifa no van al elegir la vuelta', () => {
+  const conCodigos: Offer = {
+    ...oferta,
+    fareComponents: [
+      {
+        segmentRefs: [0],
+        brand: { code: 'XS', name: 'BASIC' },
+        fareBasisCode: 'IDA0N',
+        bookingClasses: ['X'],
+      },
+      {
+        segmentRefs: [1],
+        brand: { code: 'FL', name: 'FLEX' },
+        fareBasisCode: 'VTA0N',
+        bookingClasses: ['Y'],
+      },
+    ],
+  };
+  const pintar = (fare: Offer, leg?: 0 | 1) =>
+    renderToStaticMarkup(
+      createElement(FareFamilyMatrix, {
+        fares: [fare],
+        formatMoney: (m: number, c: string) => `${c} ${m / 100}`,
+        ...(leg === undefined
+          ? {}
+          : { mode: { leg, actionLabel: 'Elegir', priceLabel: 'Total', confirmsSave: false } }),
+      }),
+    );
+
+  it('en la vuelta quedan el nombre y el precio, sin fare basis ni clase', () => {
+    const out = pintar(conCodigos, 1);
+    expect(out).toContain('FLEX');
+    expect(out).toContain('USD 100');
+    expect(out).not.toContain('VTA0N');
+    expect(out).not.toContain('Clase Y');
+  });
+
+  it('en la ida y en el viaje completo siguen', () => {
+    expect(pintar(conCodigos, 0)).toContain('Base IDA0N · Clase X');
+    expect(pintar(conCodigos)).toContain('Base VTA0N · Clase Y');
+  });
+
+  it('una vuelta sin marca tampoco usa el código como nombre', () => {
+    const sinMarca: Offer = {
+      ...conCodigos,
+      fareComponents: [{ segmentRefs: [1], fareBasisCode: 'VTA0N' }],
+    };
+    expect(pintar(sinMarca, 1)).not.toContain('VTA0N');
+  });
+});

@@ -53,6 +53,8 @@ export interface GeoSuggestion {
   country?: string;
   /** Ciudad del catálogo sin hoteles cargados todavía: se traen al buscarla (unos segundos más). */
   loadsOnSearch?: boolean;
+  /** El código IATA escrito, si esta ciudad es la suya: la lista lo muestra. */
+  iata?: string;
 }
 
 export interface HotelTax {
@@ -266,8 +268,6 @@ export interface HotelSearchCriteriaView {
   currency?: string;
   /** El destino como lo mostró el autocompletado, para la barra de la búsqueda. */
   destinationLabel?: string;
-  /** Cuántos hoteles puntuales se pidieron por su ID. */
-  hotelIdsCount?: number;
 }
 
 export interface HotelSearchResult {
@@ -441,14 +441,6 @@ function parseDestinationLabel(raw: string): string | undefined {
   return label === '' ? undefined : label.slice(0, DESTINATION_LABEL_MAX);
 }
 
-function parseHotelIds(raw: string): string[] {
-  return raw
-    .split(/[\s,;]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .slice(0, 100);
-}
-
 export async function searchHotelsAction(
   _prev: HotelSearchResult,
   formData: FormData,
@@ -456,12 +448,8 @@ export async function searchHotelsAction(
   const checkinDate = asString(formData.get('checkinDate'));
   const checkoutDate = asString(formData.get('checkoutDate'));
   const rooms = parseRooms(asString(formData.get('rooms')));
-  const hotelIds = parseHotelIds(asString(formData.get('hotelIds')));
   const destinationId = parseDestinationId(asString(formData.get('destinationId')));
-  const destinationLabel =
-    destinationId === undefined
-      ? undefined
-      : parseDestinationLabel(asString(formData.get('destinationLabel')));
+  const destinationLabel = parseDestinationLabel(asString(formData.get('destinationLabel')));
   const refundableOnly = asString(formData.get('refundableOnly')) === 'on';
   const nationalityRaw = asString(formData.get('guestNationality'));
   const guestNationality = toCountryAlpha2(nationalityRaw);
@@ -477,8 +465,8 @@ export async function searchHotelsAction(
   }
   if (checkoutDate <= checkinDate) return fallo('La salida debe ser posterior a la entrada.');
   if (rooms.length === 0) return fallo('Indica al menos una habitación con un adulto.');
-  if (hotelIds.length === 0 && destinationId === undefined) {
-    return fallo('Elige un destino del autocompletado o indica IDs de hotel.');
+  if (destinationId === undefined) {
+    return fallo('Elige un destino de la lista: escribe la ciudad o su código de aeropuerto.');
   }
   // Opcional, pero nunca un valor por defecto: hay proveedores que tarifan según la nacionalidad
   // (RF-06) y, sin ella, quedan fuera de la búsqueda con su motivo. Uno que no es un país, se pide.
@@ -489,10 +477,8 @@ export async function searchHotelsAction(
   if (!currencyField.ok) return fallo('Elige la moneda de la búsqueda de la lista.');
   const { currency } = currencyField;
 
-  const body: Record<string, unknown> = { checkinDate, checkoutDate, rooms };
+  const body: Record<string, unknown> = { checkinDate, checkoutDate, rooms, destinationId };
   if (withNationality && guestNationality !== undefined) body.guestNationality = guestNationality;
-  if (hotelIds.length > 0) body.hotelIds = hotelIds;
-  if (destinationId !== undefined) body.destinationId = destinationId;
   if (refundableOnly) body.refundableOnly = true;
   if (currency !== undefined) body.currency = currency;
 
@@ -532,7 +518,6 @@ export async function searchHotelsAction(
       refundableOnly,
       ...(currency === undefined ? {} : { currency }),
       ...(destinationLabel === undefined ? {} : { destinationLabel }),
-      ...(hotelIds.length === 0 ? {} : { hotelIdsCount: hotelIds.length }),
     },
     receivedAt: Date.now(),
   };

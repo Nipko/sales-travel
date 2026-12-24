@@ -26,6 +26,7 @@ test.describe('búsquedas', { tag: '@desktop' }, () => {
   test('HOT-04 hoteles sin destino: lo pide', async ({ page }) => {
     await page.goto('/hoteles');
     await page.getByRole('button', { name: 'Buscar hoteles' }).click();
-    await expect(page.getByText(/Elige un destino|indica IDs de hotel/).first()).toBeVisible();
+    await expect(page.getByText(/Elige un destino/).first()).toBeVisible();
+    await expect(page.getByLabel(/IDs de hotel/)).toHaveCount(0);
   });
 });

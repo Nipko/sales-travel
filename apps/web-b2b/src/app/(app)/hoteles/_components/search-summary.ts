@@ -48,12 +48,8 @@ export function stayDatesLabel(checkin: string, checkout: string): string {
 }
 
 export function searchSummaryView(criteria: HotelSearchCriteriaView): SearchSummaryView {
-  const ids = criteria.hotelIdsCount ?? 0;
-  const destination =
-    criteria.destinationLabel ??
-    (ids > 0 ? `${ids} hotel${ids === 1 ? '' : 'es'} por ID` : 'Destino elegido');
   return {
-    destination,
+    destination: criteria.destinationLabel ?? 'Destino elegido',
     dates: stayDatesLabel(criteria.checkinDate, criteria.checkoutDate),
     nights: `${criteria.nights} noche${criteria.nights === 1 ? '' : 's'}`,
     guests: `${criteria.guests} huésped${criteria.guests === 1 ? '' : 'es'} · ${criteria.rooms} habitaci${criteria.rooms === 1 ? 'ón' : 'ones'}`,

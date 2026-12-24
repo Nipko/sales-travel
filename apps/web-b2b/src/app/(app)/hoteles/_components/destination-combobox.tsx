@@ -137,7 +137,7 @@ export function DestinationCombobox() {
           type="text"
           value={query}
           autoComplete="off"
-          placeholder="Ciudad o destino"
+          placeholder="Ciudad o código (BOG)"
           aria-expanded={open && items.length > 0}
           aria-controls={listId}
           aria-describedby={
@@ -208,6 +208,11 @@ export function DestinationCombobox() {
                     </p>
                   ) : null}
                 </div>
+                {s.iata ? (
+                  <span className="shrink-0 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-muted)] px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--color-fg)]">
+                    {s.iata}
+                  </span>
+                ) : null}
               </li>
             );
           })}

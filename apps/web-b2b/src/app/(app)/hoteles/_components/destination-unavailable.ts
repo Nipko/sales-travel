@@ -50,7 +50,6 @@ export function destinationUnavailableView(
         body: 'Los hoteles de este destino aún no llegaron a nuestro catálogo. Los catálogos se actualizan cada noche: puede aparecer mañana.',
         tips: [
           'Busca en la ciudad grande más cercana: los hoteles de la zona suelen estar ahí.',
-          'Si ya conoces el hotel, búscalo por su ID.',
           'Si lo necesitas hoy, avísale al administrador de tu agencia.',
         ],
         primary: 'change-destination',
@@ -61,7 +60,7 @@ export function destinationUnavailableView(
           ? `${place} no tiene hoteles disponibles por ahora`
           : 'Este destino no tiene hoteles disponibles por ahora',
         body: 'Tus proveedores no tienen hoteles cargados en esta ciudad.',
-        tips: ['Busca en una ciudad cercana.', 'Si ya conoces el hotel, búscalo por su ID.'],
+        tips: ['Busca en una ciudad cercana.'],
         primary: 'change-destination',
       };
     case 'CITY_LOAD_FAILED':

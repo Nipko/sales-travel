@@ -175,12 +175,17 @@ export interface CabinOption {
   readonly hint: string;
 }
 
+/** Las cabinas que ofrece el buscador (pedido del founder, 2026-12-24): sólo estas dos. */
 export const CABINS: readonly CabinOption[] = [
   { value: 'economy', label: 'Económica', hint: 'La tarifa que se cotiza casi siempre' },
-  { value: 'premium_economy', label: 'Premium', hint: 'Económica premium' },
   { value: 'business', label: 'Ejecutiva', hint: 'Business' },
-  { value: 'first', label: 'Primera', hint: 'Primera clase' },
 ];
+
+/** Ya no se ofrecen, pero hay cotizaciones guardadas con ellas y tienen que seguir leyéndose. */
+const RETIRED_CABIN_LABELS: Readonly<Record<string, string>> = {
+  premium_economy: 'Premium',
+  first: 'Primera',
+};
 
 export const DEFAULT_CABIN = 'economy';
 
@@ -191,7 +196,7 @@ export const DEFAULT_CABIN = 'economy';
  * una cabina nueva, mentir sobre cuál está elegida es peor que mostrar un código feo.
  */
 export function cabinLabel(value: string): string {
-  return CABINS.find((c) => c.value === value)?.label ?? value;
+  return CABINS.find((c) => c.value === value)?.label ?? RETIRED_CABIN_LABELS[value] ?? value;
 }
 
 /* ---------------------------------------------------------------------------------------------
