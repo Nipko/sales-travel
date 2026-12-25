@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.1.8](https://github.com/Nipko/sales-travel/compare/v0.1.7...v0.1.8) (2026-12-25)
+
+
+### Features
+
+* **buscadores:** hoteles por código IATA, dos cabinas e iconos de equipaje más claros ([#156](https://github.com/Nipko/sales-travel/issues/156)) ([87c97b3](https://github.com/Nipko/sales-travel/commit/87c97b36a61cece4b0e651010e82ac07d34b07b9))
+* **hoteles:** «Con desayuno desde» en la tarjeta y filtros rápidos sobre la lista ([#143](https://github.com/Nipko/sales-travel/issues/143)) ([395a40e](https://github.com/Nipko/sales-travel/commit/395a40e0a80db69b68edf483470143c094d48b6c))
+* **hoteles:** régimen una vez en la tarjeta, cargos en el hotel con nombre e importe y ficha de Despegar con servicios y avisos ([#153](https://github.com/Nipko/sales-travel/issues/153)) ([f0128d1](https://github.com/Nipko/sales-travel/commit/f0128d1b9907339dcb551075e2b3e97d7f1aaad0))
+* **hoteles:** sello de desayuno sobre la foto de la tarjeta ([#147](https://github.com/Nipko/sales-travel/issues/147)) ([5e81664](https://github.com/Nipko/sales-travel/commit/5e81664e0dd997a70d24148a059c99ffda59c6ac))
+* **hoteles:** tarjeta de resultados con más visibilidad y página más ancha ([#138](https://github.com/Nipko/sales-travel/issues/138)) ([56461f3](https://github.com/Nipko/sales-travel/commit/56461f3074e53d0afd05ccf9a986294df73d2aad))
+* **hoteles:** un destino sin catálogo se muestra como estado vacío con salidas, no como error ([df0e119](https://github.com/Nipko/sales-travel/commit/df0e119b2b8fdfad22155e307d209ec8b39c0ed5))
+* **legal:** sección legal pública y pie de página estándar ([#154](https://github.com/Nipko/sales-travel/issues/154)) ([5c77f49](https://github.com/Nipko/sales-travel/commit/5c77f4952cd4a50c1aea1ffdd8ef0438a23abf4e))
+* **vuelos:** buscar solo tarifas con equipaje de mano y/o de bodega ([#149](https://github.com/Nipko/sales-travel/issues/149)) ([7afde6e](https://github.com/Nipko/sales-travel/commit/7afde6e04c7e6563b8bd0f7f5253b1a6dc98a1cc))
+
+
+### Bug Fixes
+
+* **cancelaciones:** un 424 del proveedor antes del write se reintenta, no es rechazo definitivo ([df3d2c5](https://github.com/Nipko/sales-travel/commit/df3d2c5eb10e018d7e57d0e752ffeb78bc255566))
+* **cancelaciones:** una cancelación de hotel en cola de reintento dice que no se envió ([2d0f748](https://github.com/Nipko/sales-travel/commit/2d0f748cc554a45fe87518f1f1a60209fb8f044b))
+* **despegar:** avisar en el log los regímenes que el catálogo no reconoce ([#145](https://github.com/Nipko/sales-travel/issues/145)) ([4e5e20d](https://github.com/Nipko/sales-travel/commit/4e5e20dd4ecae4f98d4587e26acf6a8e6dfc1cf8))
+* **despegar:** decir qué campo rechazó el Book (INVALID_FIELD) ([#148](https://github.com/Nipko/sales-travel/issues/148)) ([983f32a](https://github.com/Nipko/sales-travel/commit/983f32aeb25553bd00332153ef092faf9cf4d5e7))
+* **despegar:** el Book a cuenta corriente va sin facturas ([2fb541b](https://github.com/Nipko/sales-travel/commit/2fb541b23d0143a8513f26f62e4f5562ba332bd8))
+* **despegar:** el Book a cuenta corriente va sin payment_units ([95ad445](https://github.com/Nipko/sales-travel/commit/95ad445d3f06811e2daf49309a549318e6da2ef6))
+* **despegar:** el Book lleva context_information con la IP y el navegador del vendedor ([6d13e47](https://github.com/Nipko/sales-travel/commit/6d13e47db60f21abe26edd4bdff9906cb52ae328))
+* **despegar:** el log de hints muestra también viajeros y contexto ([3d37066](https://github.com/Nipko/sales-travel/commit/3d37066f8d6b24ecd35213dc5c6b065a98354f64))
+* **despegar:** el log de rechazos cubre también la cotización y el permiso de cancelación ([1edca7b](https://github.com/Nipko/sales-travel/commit/1edca7b3461f1fe0b1efcadd15684be25b1ee08f))
+* **despegar:** el log de rechazos también cubre los 500 del Book, con un mensaje sin datos personales ([7c16d2f](https://github.com/Nipko/sales-travel/commit/7c16d2f1d4cf27b2d0b9d6c65468324846b6d819))
+* **despegar:** el subrégimen sin texto toma el régimen del padre (BRB → desayuno) ([#146](https://github.com/Nipko/sales-travel/issues/146)) ([3153d4c](https://github.com/Nipko/sales-travel/commit/3153d4c475caa0bee9f1da1a79d30fdcadd95d89))
+* **despegar:** la revalidación del prebook no descarta la tarifa elegida por venir sin room_type_id ([10edfff](https://github.com/Nipko/sales-travel/commit/10edfff8c0344baf855a3ef2277ffb0e3aea0692))
+* **despegar:** la ventana gratis abierta se fecha desde ayer y la cancelación se estima sin cargo ([286e0c7](https://github.com/Nipko/sales-travel/commit/286e0c7c89137b6302ae615088ab7e519867459c))
+* **despegar:** la ventana gratis de la política sale «Sin cargo», no «Desde 2015 · Con cargo» ([c9c1ea0](https://github.com/Nipko/sales-travel/commit/c9c1ea0b3f2bf8a3f641a615d18bb70c0af47823))
+* **despegar:** leer el catálogo de regímenes aunque llegue envuelto en `items` ([#144](https://github.com/Nipko/sales-travel/issues/144)) ([71c4b95](https://github.com/Nipko/sales-travel/commit/71c4b956bd794ada3733d4c08c0054ce2ec6a4c3))
+* **despegar:** log de la respuesta del Book (estado, reserva y productos, sin valores) ([f69e930](https://github.com/Nipko/sales-travel/commit/f69e93014326d4f37c1a5fe36538e6673527d22e))
+* **despegar:** reservar aunque la numeración de la habitación llegue como texto ([#142](https://github.com/Nipko/sales-travel/issues/142)) ([9bc1cc6](https://github.com/Nipko/sales-travel/commit/9bc1cc6b0bbf8ee38040195c6f54a9cd8e8a80af))
+* **despegar:** resumen sin datos personales de lo que mandó un Book fallido ([bb68b5a](https://github.com/Nipko/sales-travel/commit/bb68b5a4ed4ce2d2f37329f70bd330c2354fb8da))
+* **despegar:** si C2 da la tarifa por perdida, reservar sobre el prebook vigente de C1 ([#151](https://github.com/Nipko/sales-travel/issues/151)) ([cddb655](https://github.com/Nipko/sales-travel/commit/cddb655272df8558e04e836effd4b9341a8dd20d))
+* **despegar:** teléfono completo en el Book y tarifa vencida como 409 ([4cd52cd](https://github.com/Nipko/sales-travel/commit/4cd52cd205bfa7f367bd7fccda13f3582d61064d))
+* **despegar:** un rechazo de Despegar en post-venta no apaga su búsqueda para toda la red ([#152](https://github.com/Nipko/sales-travel/issues/152)) ([71974bf](https://github.com/Nipko/sales-travel/commit/71974bffddacdfb429eb00cfd7e9c1cc474b81dd))
+* **despegar:** una reserva IN_PROCESS en post-venta se confirma con el estado del Book ([52cf779](https://github.com/Nipko/sales-travel/commit/52cf779b867c786bc5249127aed5f1fca694dbd4))
+* **hoteles:** una reserva en proceso en el proveedor se vuelve a verificar, no espera la conciliación ([8a2b661](https://github.com/Nipko/sales-travel/commit/8a2b66108dcc470606b21e74b3c293f8bdd71976))
+* **reservas:** etiquetas de los estados de Despegar en el detalle (no «ISSUED ISSUED») ([b44897f](https://github.com/Nipko/sales-travel/commit/b44897ff1478ffd3807ab494c98ffa18f87d6101))
+* **vuelos:** el filtro de equipaje deja fuera la BASIC y lee la bodega de Travelport ([#150](https://github.com/Nipko/sales-travel/issues/150)) ([4dede5a](https://github.com/Nipko/sales-travel/commit/4dede5ae341377c79aaad183fb7bcaef93ab0c9e))
+
+
+### Documentation
+
+* **despegar:** lo que el sandbox exige en el Book y cómo responde la post-venta ([a475f74](https://github.com/Nipko/sales-travel/commit/a475f74b974b90642146cfa4055b51b3ac5f0b17))
+
 ## [0.1.7](https://github.com/Nipko/sales-travel/compare/v0.1.6...v0.1.7) (2026-12-16)
 
 
