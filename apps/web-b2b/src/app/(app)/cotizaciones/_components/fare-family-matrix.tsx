@@ -250,6 +250,9 @@ function FareCard({ fare, solo, formatMoney, onQuote, mode }: FareCardProps) {
     mode === undefined
       ? (fareFamilySummary(fare) ?? 'STANDARD')
       : legFare(fare, mode.leg).name.toUpperCase();
+  // En la vuelta no van los códigos de tarifa (fare basis, clase): el founder los pidió fuera de ese
+  // paso (2026-12-24). El nombre de la tarifa y lo que incluye sí quedan.
+  const showCodes = mode?.leg !== 1;
   const bgClass = FARE_COLORS[name] ?? 'bg-[var(--color-surface)] border-[var(--color-border)]/70';
   const badge = FARE_BADGES[name];
   const attrs = fareAttributes(fare, mode?.leg, formatMoney);
@@ -282,8 +285,10 @@ function FareCard({ fare, solo, formatMoney, onQuote, mode }: FareCardProps) {
             <p className="font-medium text-[var(--color-fg-muted)]">
               {component.legLabel} · {component.route}
             </p>
-            <p className="font-semibold text-[var(--color-fg)]">{component.name}</p>
-            {component.details.length > 0 && (
+            <p className="font-semibold text-[var(--color-fg)]">
+              {showCodes ? component.name : (component.brandName ?? 'Tarifa')}
+            </p>
+            {showCodes && component.details.length > 0 && (
               // Códigos de tarifa (fare basis, clase): el vendedor los usa, el ojo no los necesita
               // para decidir. Van presentes pero en el tono más bajo de la tarjeta.
               <p className="mt-0.5 font-mono text-[10px] text-[var(--color-fg-subtle)]">

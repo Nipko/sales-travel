@@ -1,6 +1,6 @@
 'use client';
 
-import { Hash, MapPinOff, MapPin, RefreshCw } from 'lucide-react';
+import { MapPinOff, MapPin, RefreshCw } from 'lucide-react';
 import type { DestinationUnavailableView } from './destination-unavailable';
 
 const SECONDARY =
@@ -16,13 +16,11 @@ export function DestinationUnavailableNotice({
   view,
   searching,
   onChangeDestination,
-  onSearchById,
   onRetry,
 }: {
   view: DestinationUnavailableView;
   searching: boolean;
   onChangeDestination: () => void;
-  onSearchById: () => void;
   onRetry: () => void;
 }) {
   const retry = view.primary === 'retry';
@@ -65,12 +63,6 @@ export function DestinationUnavailableNotice({
             <MapPin aria-hidden="true" className="size-3.5" />
             Cambiar destino
           </button>
-          {retry ? null : (
-            <button type="button" onClick={onSearchById} className={SECONDARY}>
-              <Hash aria-hidden="true" className="size-3.5" />
-              Buscar por ID de hotel
-            </button>
-          )}
         </div>
       </div>
     </div>

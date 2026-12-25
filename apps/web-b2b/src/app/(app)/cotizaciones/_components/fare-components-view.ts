@@ -7,6 +7,8 @@ export interface FareComponentView {
   readonly legLabel: string;
   readonly route: string;
   readonly name: string;
+  /** El nombre comercial de la tarifa; sin él, `name` cae al código (fare basis). */
+  readonly brandName?: string;
   readonly details: readonly string[];
 }
 
@@ -43,11 +45,9 @@ export function fareComponentsForDisplay(
     const last = referenced[referenced.length - 1];
     const origin = component.origin ?? first?.origin;
     const destination = component.destination ?? last?.destination;
+    const brandName = clean(component.brand?.name);
     const name =
-      clean(component.brand?.name) ??
-      clean(component.brand?.code) ??
-      clean(component.fareBasisCode) ??
-      'Tarifa';
+      brandName ?? clean(component.brand?.code) ?? clean(component.fareBasisCode) ?? 'Tarifa';
 
     const details = [
       component.brand?.name === undefined ? undefined : distinctCode(component.brand.code, name),
@@ -68,6 +68,7 @@ export function fareComponentsForDisplay(
       legLabel: componentLegLabel(itineraryIndexes, offer.itineraries ?? []),
       route: origin && destination ? `${origin} → ${destination}` : 'Trayecto sin ruta informada',
       name,
+      ...(brandName === undefined ? {} : { brandName }),
       details,
     };
   });

@@ -119,7 +119,9 @@ describe('searchHotelsAction — destino del autocompletado (docs/tbo/05 §8.5)'
     '%s no es un destino: no se busca',
     async (destinationId) => {
       const res = await searchHotelsAction(INITIAL, form({ destinationId }));
-      expect(res.error).toBe('Elige un destino del autocompletado o indica IDs de hotel.');
+      expect(res.error).toBe(
+        'Elige un destino de la lista: escribe la ciudad o su código de aeropuerto.',
+      );
       expect(apiMock).not.toHaveBeenCalled();
     },
   );
@@ -171,20 +173,19 @@ describe('searchHotelsAction — el sobre de la respuesta', () => {
       form({ destinationLabel: '  Bogotá,\n Colombia\u0007 ' }),
     );
     expect(res.criteria?.destinationLabel).toBe('Bogotá, Colombia');
-    expect(res.criteria?.hotelIdsCount).toBeUndefined();
     // No viaja al API: es sólo para la pantalla.
     expect(JSON.parse(String(apiMock.mock.calls[0]?.[1]?.body))).not.toHaveProperty(
       'destinationLabel',
     );
   });
 
-  it('sin destino elegido no hay etiqueta; por IDs, cuántos se pidieron', async () => {
+  it('los IDs de hotel ya no son una forma de buscar: sin destino no sale nada', async () => {
     const res = await searchHotelsAction(
       INITIAL,
       form({ destinationId: '', destinationLabel: 'Bogotá', hotelIds: '123, 456' }),
     );
-    expect(res.criteria?.destinationLabel).toBeUndefined();
-    expect(res.criteria?.hotelIdsCount).toBe(2);
+    expect(res.ok).toBe(false);
+    expect(apiMock).not.toHaveBeenCalled();
   });
 
   it('un error del API se muestra con su mensaje', async () => {

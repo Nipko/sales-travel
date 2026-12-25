@@ -16,9 +16,9 @@ function estado(state: AttrState): string {
 }
 
 /**
- * Las tres piezas de equipaje de un vistazo, como las muestran las OTAs: oscura = incluida,
- * ámbar = con cargo, tenue = no incluida. «No informado» va tenue y con borde punteado, el mismo
- * idioma que la fila de atributo: no se puede parecer a «no incluye».
+ * Las tres piezas de equipaje de un vistazo. El color salta a la vista y nunca va solo: verde lleno =
+ * incluida, ámbar lleno con «$» = con cargo, gris tachada = no incluida, borde punteado sin tachar =
+ * no informado (no se puede parecer a «no incluye»).
  */
 export function BaggageIcons({
   attributes,
@@ -35,7 +35,7 @@ export function BaggageIcons({
       role="img"
       aria-label={resumen}
       title={resumen}
-      className={cn('flex items-end gap-1', className)}
+      className={cn('flex items-end gap-1.5', className)}
     >
       {PIEZAS.map(({ key, Icon }, index) => {
         const state = attributes[key];
@@ -47,12 +47,13 @@ export function BaggageIcons({
             className={cn(
               'relative flex items-center justify-center rounded-md',
               size === 'sm' ? 'size-6' : 'size-8',
-              state.value === 'yes' && 'bg-[var(--color-fg)]/[0.06] text-[var(--color-fg)]',
+              state.value === 'yes' && 'bg-[var(--color-success)] text-[var(--color-surface)]',
               state.value === 'partial' &&
-                'bg-[var(--color-warning)]/12 text-[var(--color-warning)]',
-              state.value === 'no' && 'text-[var(--color-fg-subtle)]/35',
+                'bg-[var(--color-warning)] text-[var(--color-accent-fg)]',
+              state.value === 'no' &&
+                'bg-[var(--color-surface-muted)] text-[var(--color-fg-subtle)]',
               state.value === 'unknown' &&
-                'border border-dashed border-[var(--color-border-strong)] text-[var(--color-fg-subtle)]/45',
+                'border border-dashed border-[var(--color-border-strong)] text-[var(--color-fg-subtle)]',
             )}
           >
             <Icon
@@ -65,6 +66,22 @@ export function BaggageIcons({
               }
               strokeWidth={state.value === 'yes' ? 2.25 : 1.75}
             />
+            {state.value === 'no' ? (
+              <span
+                aria-hidden="true"
+                data-baggage-mark="no"
+                className="absolute left-1/2 top-1/2 h-0.5 w-[85%] -translate-x-1/2 -translate-y-1/2 -rotate-45 rounded-full bg-current"
+              />
+            ) : null}
+            {state.value === 'partial' ? (
+              <span
+                aria-hidden="true"
+                data-baggage-mark="partial"
+                className="absolute -right-1 -top-1 flex size-3.5 items-center justify-center rounded-full bg-[var(--color-fg)] text-[9px] font-bold leading-none text-[var(--color-bg)]"
+              >
+                $
+              </span>
+            ) : null}
             {/* Dos maletas no son una: el número va sobre la de bodega (Business: «2»). */}
             {key === 'checked' && state.value === 'yes' && (attributes.checkedPieces ?? 0) > 1 ? (
               <span

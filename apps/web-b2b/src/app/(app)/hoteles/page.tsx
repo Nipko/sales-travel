@@ -70,12 +70,6 @@ const INITIAL: HotelSearchResult = {
   showProviderInResults: false,
 };
 
-const inputClass = cn(
-  'flex h-10 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-fg)] shadow-[var(--shadow-xs)]',
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]/30 focus-visible:border-[var(--color-primary)]',
-  'transition-all duration-150',
-);
-
 /**
  * Resultados incompletos: un proveedor no respondió, se omitió en esta búsqueda o respondió con
  * tarifas que no se pueden mostrar. Sin este aviso, una lista corta —o vacía— se lee como "no hay
@@ -305,9 +299,6 @@ export default function HotelesPage() {
     setEcho(
       searchingEcho({
         destinationLabel: field('destinationLabel'),
-        hotelIdsCount: field('hotelIds')
-          .split(/[\s,;]+/)
-          .filter(Boolean).length,
         checkinDate: field('checkinDate'),
         checkoutDate: field('checkoutDate'),
       }),
@@ -334,14 +325,6 @@ export default function HotelesPage() {
       input?.focus();
       input?.select();
     });
-  }
-
-  /** "Buscar por ID de hotel": el foco en el campo de IDs. */
-  function searchById() {
-    setEditing(true);
-    window.requestAnimationFrame(() =>
-      formRef.current?.querySelector<HTMLInputElement>('#hotelIds')?.focus(),
-    );
   }
 
   /** "Buscar en USD" del aviso: la misma búsqueda, con la otra moneda. */
@@ -530,7 +513,7 @@ export default function HotelesPage() {
           <RoomsPicker />
         </div>
 
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,13rem)_minmax(0,1fr)] xl:items-start">
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           <NationalityField />
 
           <CurrencyField
@@ -539,19 +522,6 @@ export default function HotelesPage() {
             onChange={chooseCurrency}
             walletNotice={walletNotice}
           />
-
-          <div className="space-y-1.5">
-            <label htmlFor="hotelIds" className="block text-xs font-medium text-[var(--color-fg)]">
-              IDs de hotel (opcional)
-            </label>
-            <input
-              id="hotelIds"
-              name="hotelIds"
-              type="text"
-              placeholder="Ej: 123456, 789012"
-              className={inputClass}
-            />
-          </div>
         </div>
 
         <div className="mt-3 flex items-start gap-2 rounded-lg bg-[var(--color-surface-muted)] px-3 py-2 text-[11px] text-[var(--color-fg-muted)]">
@@ -560,11 +530,11 @@ export default function HotelesPage() {
             className="mt-0.5 size-3.5 shrink-0 text-[var(--color-fg-subtle)]"
           />
           <span>
-            Elige un destino del autocompletado y buscamos en el catálogo de hoteles de cada
-            proveedor habilitado. Si necesitas hoteles puntuales, puedes escribir sus IDs. Los
-            catálogos se actualizan todas las noches: un destino o un hotel nuevo puede tardar un
-            día en aparecer. Precio, estrellas, régimen y &quot;Solo reembolsables&quot; se filtran
-            en los resultados, sin volver a buscar.
+            Escribe la ciudad o su código de aeropuerto (BOG, CTG), elígela de la lista y buscamos
+            en el catálogo de hoteles de cada proveedor habilitado. Los catálogos se actualizan
+            todas las noches: un destino o un hotel nuevo puede tardar un día en aparecer. Precio,
+            estrellas, régimen y &quot;Solo reembolsables&quot; se filtran en los resultados, sin
+            volver a buscar.
           </span>
         </div>
 
@@ -605,7 +575,6 @@ export default function HotelesPage() {
           )}
           searching={isPending}
           onChangeDestination={changeDestination}
-          onSearchById={searchById}
           onRetry={searchAgain}
         />
       ) : null}

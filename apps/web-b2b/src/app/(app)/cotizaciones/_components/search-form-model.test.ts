@@ -3,6 +3,7 @@ import {
   addLeg,
   adjustInfantsWithSeat,
   adjustPax,
+  CABINS,
   cabinLabel,
   completeChildAges,
   DEFAULT_PAX,
@@ -242,7 +243,18 @@ describe('paxComposition', () => {
   });
 });
 
+describe('CABINS', () => {
+  it('el buscador sólo ofrece Económica y Ejecutiva', () => {
+    expect(CABINS.map((c) => c.value)).toEqual(['economy', 'business']);
+  });
+});
+
 describe('cabinLabel', () => {
+  it('una cotización guardada con una cabina que ya no se ofrece se sigue leyendo', () => {
+    expect(cabinLabel('premium_economy')).toBe('Premium');
+    expect(cabinLabel('first')).toBe('Primera');
+  });
+
   it('traduce los valores del contrato', () => {
     expect(cabinLabel('economy')).toBe('Económica');
     expect(cabinLabel('business')).toBe('Ejecutiva');

@@ -14,6 +14,11 @@ test.describe('vuelos con el falso', { tag: '@desktop' }, () => {
     await elegirLugar(page, 'Destino', 'MDE', /\(MDE\)/);
     await page.getByRole('button', { name: /^Ida / }).click();
     await elegirDias(page, fechaEn(60), fechaEn(64));
+    // El buscador ofrece sólo dos cabinas (pedido del founder, 2026-12-24).
+    await page.getByRole('button', { name: /^Cabina/ }).click();
+    const cabinas = page.getByRole('dialog', { name: 'Cabina' }).getByRole('button');
+    await expect(cabinas).toHaveText([/^Económica/, /^Ejecutiva/]);
+    await cabinas.first().click();
     await page.getByRole('button', { name: 'Buscar', exact: true }).click();
     await expect(page.getByText('2 vuelos encontrados')).toBeVisible({ timeout: 45_000 });
     await page

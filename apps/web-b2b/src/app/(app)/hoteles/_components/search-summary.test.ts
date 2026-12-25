@@ -44,9 +44,8 @@ describe('searchSummaryView — lo que se buscó, en una línea', () => {
     expect(view.guests).toBe('1 huésped · 2 habitaciones');
   });
 
-  it('una búsqueda por IDs de hotel lo dice', () => {
+  it('sin el nombre del destino, lo dice igual', () => {
     const { destinationLabel: _omit, ...rest } = CRITERIA;
-    expect(searchSummaryView({ ...rest, hotelIdsCount: 3 }).destination).toBe('3 hoteles por ID');
     expect(searchSummaryView(rest).destination).toBe('Destino elegido');
   });
 });

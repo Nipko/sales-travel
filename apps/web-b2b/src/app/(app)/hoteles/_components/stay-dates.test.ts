@@ -59,12 +59,6 @@ describe('searchingEcho: qué se está buscando, mientras se busca', () => {
     ).toBe('Cartagena, Colombia · 12 – 15 oct 2026 · 3 noches');
   });
 
-  it('sin destino, los hoteles pedidos por ID', () => {
-    expect(
-      searchingEcho({ hotelIdsCount: 2, checkinDate: '2026-10-12', checkoutDate: '2026-10-13' }),
-    ).toBe('2 hoteles por ID · 12 – 13 oct 2026 · 1 noche');
-  });
-
   it('con fechas ilegibles no inventa nada', () => {
     expect(searchingEcho({ destinationLabel: 'Lima', checkinDate: '', checkoutDate: '' })).toBe(
       'Lima',

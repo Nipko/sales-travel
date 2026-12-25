@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { storageStateFile } from '../support/auth';
+import { elegirDias, fechaEn } from '../support/venta';
 
 /**
  * Ola 3 del plan de QA (docs/qa/01 §5 VUE, HOT), en el navegador: los formularios de búsqueda dicen
@@ -25,7 +26,11 @@ test.describe('búsquedas', { tag: '@desktop' }, () => {
 
   test('HOT-04 hoteles sin destino: lo pide', async ({ page }) => {
     await page.goto('/hoteles');
+    // Con fechas: sin ellas lo primero que se pide son las fechas.
+    await page.getByRole('button', { name: /^Entrada/ }).click();
+    await elegirDias(page, fechaEn(30), fechaEn(32));
     await page.getByRole('button', { name: 'Buscar hoteles' }).click();
-    await expect(page.getByText(/Elige un destino|indica IDs de hotel/).first()).toBeVisible();
+    await expect(page.getByText(/^Elige un destino de la lista/)).toBeVisible();
+    await expect(page.getByLabel(/IDs de hotel/)).toHaveCount(0);
   });
 });

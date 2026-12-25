@@ -31,6 +31,16 @@ async function buscarMedellin(page: Page, dias: number): Promise<void> {
   });
 }
 
+test('HOT-01 el destino se encuentra por su código IATA', async ({ page }) => {
+  await page.goto('/hoteles');
+  const destino = page.getByRole('combobox', { name: 'Destino' });
+  await destino.fill('ctg');
+  const cartagena = page.getByRole('option', { name: /^Cartagena.*CTG/ });
+  await expect(cartagena).toBeVisible();
+  await cartagena.click();
+  await expect(destino).toHaveValue('Cartagena');
+});
+
 async function reservarTarifa(page: Page, hotel: string, habitacion: string): Promise<void> {
   const tarjeta = page.locator('article').filter({ hasText: hotel });
   const ver = tarjeta.getByRole('button', { name: /^Ver habitaciones de/ });
