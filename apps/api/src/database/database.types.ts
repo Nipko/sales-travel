@@ -1230,6 +1230,35 @@ export interface SystemAnnouncementsTable {
   archived_at: Timestamp | null;
 }
 
+/** Peticiones, quejas y reclamos (0115). Sólo las lee el superadmin; se radican con file_pqr(). */
+export interface PqrRequestsTable {
+  id: Generated<string>;
+  radicado: string;
+  kind: 'petition' | 'complaint' | 'claim' | 'data_query' | 'data_claim';
+  status: Generated<'received' | 'in_progress' | 'answered'>;
+  person_name: string;
+  person_email: string;
+  person_phone: string | null;
+  agency_name: string | null;
+  booking_ref: string | null;
+  description: string;
+  consent_version: string;
+  received_at: Timestamp;
+  due_on: string;
+  /** La primera respuesta. */
+  answered_at: Timestamp | null;
+}
+
+/** La historia de una PQR (0115): sólo se agrega. */
+export interface PqrEventsTable {
+  id: Generated<string>;
+  pqr_id: string;
+  kind: 'received' | 'in_progress' | 'answer' | 'email_sent' | 'email_failed';
+  body: string | null;
+  actor_user_id: string | null;
+  created_at: Timestamp;
+}
+
 /**
  * El audit log, append-only (0015), con RLS por subárbol (0029). Toda la plataforma, eventos sin
  * nodo incluidos, sólo se lee por funciones del superadmin: platform_user_audit_trail (0065) y
@@ -1325,6 +1354,8 @@ export interface DB {
   provider_enablement: ProviderEnablementTable;
   provider_kill_switches: ProviderKillSwitchesTable;
   system_announcements: SystemAnnouncementsTable;
+  pqr_requests: PqrRequestsTable;
+  pqr_events: PqrEventsTable;
   customers: CustomersTable;
   customer_passengers: CustomerPassengersTable;
   customer_documents_vault: CustomerDocumentsVaultTable;

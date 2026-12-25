@@ -63,6 +63,7 @@ const EXPECTED: Readonly<Record<string, PlatformAuditCategory>> = {
   'platform.announcement.published': 'system',
   'platform.audit.exported': 'system',
   'platform.orders.exported': 'system',
+  'platform.pqr.filed': 'system',
   'platform.superadmin.granted': 'superadmins',
   'platform.superadmin.revoked': 'superadmins',
   'platform.change_request.created': 'superadmins',
@@ -118,6 +119,7 @@ describe('las categorías de Plataforma → Actividad', () => {
       'platform.announcement',
       'platform.audit',
       'platform.orders',
+      'platform.pqr',
     ]);
     expect(PLATFORM_AUDIT_CATEGORY_PREFIXES.network.exclude).toEqual([
       'tenant.provider_disclosure',
@@ -190,7 +192,13 @@ describe('auditTypeFilter', () => {
 
   it('una categoría pasa sus prefijos (y los que excluye)', () => {
     expect(auditTypeFilter('system', undefined)).toEqual({
-      include: ['system.', 'platform.announcement', 'platform.audit', 'platform.orders'],
+      include: [
+        'system.',
+        'platform.announcement',
+        'platform.audit',
+        'platform.orders',
+        'platform.pqr',
+      ],
       exclude: null,
     });
     expect(auditTypeFilter('network', undefined)).toEqual({

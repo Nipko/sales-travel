@@ -4,6 +4,7 @@ import { ROLES_KEY } from '../auth/decorators/roles.decorator.js';
 import { PLATFORM_ROLES } from '../auth/roles.js';
 import { SuperadminGuard } from '../network/superadmin.guard.js';
 import { AdminStatusController } from './admin-status.controller.js';
+import type { PqrService } from '../pqr/pqr.service.js';
 import type { AdminStatusService } from './admin-status.service.js';
 import { AdminStatusService as Service } from './admin-status.service.js';
 import type { AdminOverviewService } from './admin-overview.service.js';
@@ -80,15 +81,19 @@ describe('AdminStatusService', () => {
         }),
       ),
     };
+    const pqr = { counts: vi.fn(() => Promise.resolve({ open: 1, overdue: 1, dueSoon: 0 })) };
     const service = new Service(
       system as unknown as AdminSystemService,
       overview as unknown as AdminOverviewService,
+      pqr as unknown as PqrService,
     );
     const view = await service.status(USUARIO, now);
     expect(system.providerHealth).toHaveBeenCalledWith(USUARIO, now);
     expect(system.jobs).toHaveBeenCalledWith(USUARIO, now);
     expect(overview.overview).toHaveBeenCalledWith(USUARIO, {}, now);
+    expect(pqr.counts).toHaveBeenCalledWith(USUARIO);
     expect(view.overall).toBe('critical');
+    expect(view.areas.find((a) => a.id === 'pqr')?.level).toBe('critical');
     expect(view.areas.find((a) => a.id === 'post-sale-sweep')?.level).toBe('critical');
     expect(view.pendings.length).toBeGreaterThan(0);
   });

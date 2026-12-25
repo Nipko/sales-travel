@@ -176,6 +176,8 @@ services:
       # Notificaciones por email: URL del panel (link de verificación) + SMTP por defecto del
       # sistema (fallback cuando una agencia no configura su propio correo / BYO-email).
       APP_WEB_URL: ${APP_WEB_URL:-https://app.planetour.cloud}
+      # Buzón de PQR: recibe el aviso de cada una y los soportes que envíe la persona.
+      PQR_CONTACT_EMAIL: ${PQR_CONTACT_EMAIL:-info@planetour.com.co}
       MAIL_HOST: ${MAIL_HOST:-}
       MAIL_PORT: ${MAIL_PORT:-587}
       MAIL_SECURE: ${MAIL_SECURE:-false}

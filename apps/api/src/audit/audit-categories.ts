@@ -67,11 +67,17 @@ export const PLATFORM_AUDIT_CATEGORY_PREFIXES: Readonly<
     ],
   },
   /**
-   * Lo que corre solo (el barrido de post-venta) y lo de la consola sobre la consola: anuncios y
-   * exportaciones.
+   * Lo que corre solo (el barrido de post-venta) y lo de la consola sobre la consola: anuncios,
+   * exportaciones y las PQR que atiende.
    */
   system: {
-    include: [SYSTEM_EVENT_PREFIX, 'platform.announcement', 'platform.audit', 'platform.orders'],
+    include: [
+      SYSTEM_EVENT_PREFIX,
+      'platform.announcement',
+      'platform.audit',
+      'platform.orders',
+      'platform.pqr',
+    ],
   },
   /**
    * El gobierno de la propia plataforma (docs/platform/16): quién es superadmin (pleno o

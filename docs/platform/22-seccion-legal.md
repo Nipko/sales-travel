@@ -41,10 +41,14 @@ pueden llevar su RNT.
 
 ### Decisiones
 
-7. **Aceptación de términos y autorización de datos.** No hay casillas ni registro. La ley exige poder
+7. **Aceptación de términos y autorización de datos.** Sólo la hay en el formulario de PQR. La ley exige poder
    probar la autorización (Ley 1581, arts. 8 y 9). El borrador trae dos textos; no se implementaron.
-8. **PQR con radicado.** El borrador promete número, fecha y hora; no existe. En comercio electrónico con
-   consumidores es obligatorio (Ley 1480, art. 50, lit. g).
+8. **PQR con radicado: construido.** `/pqr` entrega número, fecha y hora, y `/pqr/consulta` el seguimiento
+   (Ley 1480, art. 50, lit. g). Es público **aunque los textos legales no estén publicados**. Se atiende en
+   Plataforma → PQR (superadmin); cada una avisa a `PQR_CONTACT_EMAIL`, y una vencida pone en crítico
+   Plataforma → Estado. Falta decidir quién las responde. Plazos: 15 días hábiles; 10 en la consulta de datos
+   personales (Ley 1581, art. 14). No maneja las prórrogas de la Ley 1581 ni adjuntos: los documentos van por
+   correo con el radicado en el asunto. El abogado debe validar los plazos y el texto de la autorización.
 9. **Teléfono para reclamos.** Quien los recibe por teléfono debe grabarlos (Ley 1480, art. 58, num. 5, lit. b).
    Por eso el texto lo ofrece sólo para orientación.
 10. **Código de conducta contra la ESCNNA**: ¿está adoptado? (Ley 1336, art. 1; Resolución 3840 de 2009).
@@ -55,14 +59,13 @@ pueden llevar su RNT.
 
 ## Lo que el borrador decía y la plataforma no cumple
 
-| Borrador                                  | Realidad                                | Qué dice ahora el texto                        |
-| ----------------------------------------- | --------------------------------------- | ---------------------------------------------- |
-| Guarda evidencia de la autorización       | No se registra                          | Sólo que la autorización es necesaria          |
-| Constancia de PQR con radicado            | No existe                               | El correo como prueba; constancia si es verbal |
-| Autorizaciones para publicidad y análisis | No hay correos comerciales ni analítica | Que no se usan                                 |
-| Cookies "podrá utilizar"                  | Tres, propias y necesarias              | Las lista; nombre y plazo salen del código     |
-| Reglas de conservación y supresión        | No hay supresión automática             | Se suprime a solicitud                         |
-| Planetour no es plataforma digital        | Es una conclusión jurídica              | Se quitó                                       |
+| Borrador                                  | Realidad                                | Qué dice ahora el texto                    |
+| ----------------------------------------- | --------------------------------------- | ------------------------------------------ |
+| Guarda evidencia de la autorización       | Sólo en el formulario de PQR            | Sólo que la autorización es necesaria      |
+| Autorizaciones para publicidad y análisis | No hay correos comerciales ni analítica | Que no se usan                             |
+| Cookies "podrá utilizar"                  | Tres, propias y necesarias              | Las lista; nombre y plazo salen del código |
+| Reglas de conservación y supresión        | No hay supresión automática             | Se suprime a solicitud                     |
+| Planetour no es plataforma digital        | Es una conclusión jurídica              | Se quitó                                   |
 
 Otros hechos del código a tener en cuenta:
 
