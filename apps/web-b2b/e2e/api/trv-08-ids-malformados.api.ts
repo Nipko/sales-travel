@@ -25,7 +25,9 @@ const CON_PARAMS = (rutasJson as Ruta[]).filter(
 );
 /** Las reservas de hotel usan el id DEL PROVEEDOR (Despegar), no un UUID nuestro: van en su propio caso. */
 const ES_RESERVA_HOTEL = (r: Ruta) => r.path.startsWith('/api/hotels/reservations/');
-const RUTAS = CON_PARAMS.filter((r) => !ES_RESERVA_HOTEL(r));
+/** El id de una actividad también es del proveedor, y sin actividades habilitadas responde 503 a propósito. */
+const ES_ACTIVIDAD = (r: Ruta) => r.path === '/api/activities/:id/modalities';
+const RUTAS = CON_PARAMS.filter((r) => !ES_RESERVA_HOTEL(r) && !ES_ACTIVIDAD(r));
 
 function quien(r: Ruta): PersonaKey {
   if (r.superadmin || r.roles === 'PLATFORM_ROLES') return 'superadmin';
@@ -47,6 +49,20 @@ test('TRV-08 un id que no es UUID nunca da 500 (QA-H-01)', async () => {
     malas,
     `${malas.length} de ${RUTAS.length} rutas respondieron 5xx:\n${malas.join('\n')}`,
   ).toEqual([]);
+});
+
+test('TRV-08 una actividad con id cualquiera: 4xx, o 503 si no están habilitadas', async () => {
+  const api = await como('adminA');
+  const rutas = CON_PARAMS.filter(ES_ACTIVIDAD);
+  expect(rutas).toHaveLength(1);
+  for (const r of rutas) {
+    const res = await api.get(r.path.replace(/:[A-Za-z]+/g, 'no-es-un-id'));
+    expect(res.status, res.text.slice(0, 120)).toBeGreaterThanOrEqual(400);
+    if (res.status >= 500) {
+      expect(res.status, res.text.slice(0, 120)).toBe(503);
+      expect(res.text).toContain('no están habilitadas');
+    }
+  }
 });
 
 test('TRV-08 reserva de hotel inexistente → 404, no 502 (QA-H-30)', async () => {

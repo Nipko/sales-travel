@@ -75,7 +75,15 @@ export const ACTIVITY_CATEGORY_PREFIXES: Readonly<
       'crm.',
     ],
   },
-  system: { include: ['system.', 'platform.announcement', 'platform.audit', 'platform.orders'] },
+  system: {
+    include: [
+      'system.',
+      'platform.announcement',
+      'platform.audit',
+      'platform.orders',
+      'platform.pqr',
+    ],
+  },
   superadmins: { include: ['platform.superadmin', 'platform.change_request', 'db.'] },
 };
 

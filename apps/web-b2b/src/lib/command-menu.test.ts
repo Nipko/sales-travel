@@ -156,6 +156,7 @@ describe('navSections: la misma lista para el sidebar y la paleta', () => {
       ['Agencias', '/admin/tenants'],
       ['Reservas', '/admin/plataforma/reservas'],
       ['Carteras', '/admin/plataforma/carteras'],
+      ['PQR', '/admin/plataforma/pqr'],
     ]);
     expect(group('Proveedores')).toEqual([
       ['Activación', '/admin/plataforma/proveedores'],

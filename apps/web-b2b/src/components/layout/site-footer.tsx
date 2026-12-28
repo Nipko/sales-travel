@@ -56,6 +56,13 @@ export function SiteFooter({
                 {company.phone}
               </a>
             </p>
+            {company.pqrPath ? (
+              <p className="print:hidden">
+                <Link href={company.pqrPath} className={LINK}>
+                  Radicar una petición, queja o reclamo
+                </Link>
+              </p>
+            ) : null}
           </address>
 
           {publication.visible ? (

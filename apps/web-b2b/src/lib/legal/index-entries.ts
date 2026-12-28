@@ -69,7 +69,7 @@ export const LEGAL_ENTRIES: Record<LegalSlug, LegalEntry> = {
     slug: 'pqr',
     title: 'Peticiones, quejas y reclamos',
     shortTitle: 'PQR',
-    summary: 'Dónde escribir, qué incluir, en cuánto tiempo se responde y a qué autoridad acudir.',
+    summary: 'Cómo radicarlas, en cuánto tiempo se responden y a qué autoridad acudir.',
     version: '1.0',
   },
   'turismo-responsable': {

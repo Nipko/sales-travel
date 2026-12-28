@@ -6,6 +6,7 @@ import {
   foldDepositsArea,
   foldOrdersArea,
   foldPlatformStatus,
+  foldPqrArea,
   foldProvidersArea,
   foldReconciliationArea,
   foldSweepArea,
@@ -120,6 +121,7 @@ const ALL_OK: PlatformStatusInputs = {
     },
   ],
   attention: attention(),
+  pqr: { open: 0, overdue: 0, dueSoon: 0 },
 };
 
 describe('Plataforma → Estado: el semáforo', () => {
@@ -144,8 +146,20 @@ describe('Plataforma → Estado: el semáforo', () => {
       ['post-sale-sweep', 'ok'],
       ['catalogs', 'ok'],
       ['deposits', 'ok'],
+      ['pqr', 'ok'],
     ]);
     expect(view.runtime).toEqual({ version: 'abc123', startedAt: '2026-11-19T14:00:00.000Z' });
+  });
+
+  it('PQR: vencida es crítica, por vencer es aviso, abierta con plazo no alarma', () => {
+    const vencida = foldPqrArea({ open: 3, overdue: 1, dueSoon: 1 });
+    expect(vencida.level).toBe('critical');
+    expect(vencida.summary).toBe('1 solicitud pasó su plazo legal sin respuesta.');
+    expect(foldPqrArea({ open: 2, overdue: 0, dueSoon: 1 }).level).toBe('warn');
+    expect(foldPqrArea({ open: 2, overdue: 0, dueSoon: 0 })).toMatchObject({
+      level: 'ok',
+      summary: '2 solicitudes esperan respuesta, dentro del plazo.',
+    });
   });
 
   it('un proveedor caído es crítico y se nombra', () => {

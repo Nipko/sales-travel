@@ -14,6 +14,7 @@ import {
   LayoutDashboard,
   Lock,
   MapPin,
+  MessageSquareWarning,
   Network,
   Package,
   Plane,
@@ -112,6 +113,8 @@ export const platformGroups: readonly NavSection[] = [
         icon: Wallet,
         badge: 'pendingDeposits',
       },
+      // Las peticiones, quejas y reclamos del formulario público, con su plazo legal.
+      { label: 'PQR', href: '/admin/plataforma/pqr', icon: MessageSquareWarning },
     ],
   },
   {

@@ -19,6 +19,8 @@ export interface LegalEntity {
   city: string;
   email: string;
   phone: string;
+  /** Su formulario de PQR. Sin él, el pie no enlaza el de otra empresa. */
+  pqrPath?: '/pqr';
 }
 
 export const PLATFORM_OPERATOR: LegalEntity = {
@@ -32,6 +34,7 @@ export const PLATFORM_OPERATOR: LegalEntity = {
   city: 'Leticia, Amazonas, Colombia',
   email: 'info@planetour.com.co',
   phone: '+57 317 855 6909',
+  pqrPath: '/pqr',
 };
 
 /** `tel:` sin espacios: algunos marcadores cortan el número en el primero. */

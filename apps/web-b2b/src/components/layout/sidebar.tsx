@@ -89,6 +89,12 @@ export function PanelFooter({
         ) : (
           <span>Planetour Cloud</span>
         )}
+        <Link
+          href="/pqr"
+          className="rounded px-1 py-1.5 font-medium text-slate-300 underline-offset-4 hover:text-white hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+        >
+          PQR
+        </Link>
         <span className="font-mono text-[10px]">v0.2.0</span>
       </div>
     </footer>

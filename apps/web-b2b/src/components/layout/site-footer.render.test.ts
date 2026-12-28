@@ -39,6 +39,8 @@ describe('SiteFooter', () => {
   it('sin publicar, no enlaza páginas que darían 404 y conserva lo obligatorio', () => {
     const html = footer(PLATFORM_OPERATOR, HIDDEN);
     expect(html).not.toContain('/legal');
+    // Radicar una PQR no espera a que se publiquen los textos.
+    expect(html).toContain('href="/pqr"');
     expect(html).toContain('30633');
     expect(html).toContain('https://www.sic.gov.co');
   });
@@ -57,7 +59,7 @@ describe('SiteFooter', () => {
       phone: '+57 1',
     });
     expect(html).toContain('Viajes Andes Ltda.');
-    expect(html).not.toMatch(/planetour|900\.616|30633|Leticia/i);
+    expect(html).not.toMatch(/planetour|900\.616|30633|Leticia|href="\/pqr"/i);
   });
 });
 
@@ -66,6 +68,7 @@ describe('PanelFooter', () => {
     const html = renderToStaticMarkup(createElement(PanelFooter, { publication: VISIBLE }));
     expect(html).toContain('Operado por Planetour S.A.S.');
     expect(html).toContain('href="/legal"');
+    expect(html).toContain('href="/pqr"');
     expect(renderToStaticMarkup(createElement(PanelFooter, { publication: HIDDEN }))).not.toContain(
       '/legal',
     );

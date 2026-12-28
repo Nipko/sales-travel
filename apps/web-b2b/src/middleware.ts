@@ -35,6 +35,8 @@ const ALWAYS_PUBLIC_PATHS = [
   '/verificar',
   // Los textos legales se leen antes de tener cuenta y también desde el panel.
   '/legal',
+  // Quien radica una PQR suele ser un viajero sin cuenta.
+  '/pqr',
 ];
 
 /** `/login` y `/login/...`, pero no `/login-ayuda`. */

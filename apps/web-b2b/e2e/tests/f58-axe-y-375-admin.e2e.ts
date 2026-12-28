@@ -40,6 +40,7 @@ const PLATFORM_ROUTES = [
   '/admin/plataforma/proveedores',
   '/admin/plataforma/reservas',
   '/admin/plataforma/carteras',
+  '/admin/plataforma/pqr',
   '/admin/plataforma/usuarios',
   '/admin/plataforma/superadmins',
   '/admin/tenants',

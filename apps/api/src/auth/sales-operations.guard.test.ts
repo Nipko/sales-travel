@@ -448,6 +448,15 @@ const ENTRADAS: [string, Clase][] = [
     'POST /admin/announcements/:id/archive',
   ),
   ...noVenta(
+    'PQR: el formulario público, su consulta con radicado y correo, y la bandeja donde se responden',
+    'POST /pqr',
+    'POST /pqr/status',
+    'GET /admin/pqr',
+    'GET /admin/pqr/:id',
+    'POST /admin/pqr/:id/start',
+    'POST /admin/pqr/:id/answer',
+  ),
+  ...noVenta(
     'Agencias en números: puestos, ventas y pendientes de cada nodo, el impacto de suspender uno y la pestaña Resumen de cada nodo (sólo lectura)',
     'GET /admin/tenants/stats',
     'GET /admin/tenants/:id/impact',
