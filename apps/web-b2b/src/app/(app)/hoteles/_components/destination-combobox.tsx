@@ -11,6 +11,7 @@ import {
   fetchDestinationSuggestions,
   loadsOnSearchNotice,
   loadsOnSearchOptionHint,
+  suggestionPlace,
 } from './destination-suggestions';
 
 /**
@@ -176,6 +177,7 @@ export function DestinationCombobox() {
         >
           {items.map((s, i) => {
             const hint = loadsOnSearchOptionHint(s);
+            const place = suggestionPlace(s);
             return (
               <li
                 key={s.gid}
@@ -196,10 +198,8 @@ export function DestinationCombobox() {
                 <MapPin className="size-4 shrink-0 text-[var(--color-fg-subtle)]" />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{s.display}</p>
-                  {s.city || s.country ? (
-                    <p className="truncate text-[11px] text-[var(--color-fg-muted)]">
-                      {[s.city, s.country].filter(Boolean).join(', ')}
-                    </p>
+                  {place ? (
+                    <p className="truncate text-[11px] text-[var(--color-fg-muted)]">{place}</p>
                   ) : null}
                   {hint ? (
                     <p className="mt-0.5 flex items-start gap-1 text-[11px] text-[var(--color-fg-muted)]">

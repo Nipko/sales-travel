@@ -109,6 +109,20 @@ export function loadsOnSearchNotice(
   return `Los hoteles de ${s.display} se traen al buscar: la primera búsqueda puede tardar unos segundos más.`;
 }
 
+/** Los identificadores de Despegar: `CIT_6585` (ciudad), `COU_CO` (país). */
+const PROVIDER_CODE = /^[A-Z]{3}_[A-Z0-9]+$/i;
+
+/**
+ * La línea debajo del nombre: ciudad y país. Despegar los manda como identificadores suyos, que al
+ * vendedor no le dicen nada: ésos no se muestran, y su nombre ya viene en `display`.
+ */
+export function suggestionPlace(s: Pick<GeoSuggestion, 'city' | 'country'>): string | undefined {
+  const parts = [s.city, s.country].filter(
+    (part): part is string => Boolean(part) && !PROVIDER_CODE.test(part ?? ''),
+  );
+  return parts.length === 0 ? undefined : parts.join(', ');
+}
+
 export interface DestinationNoticeInput {
   readonly query: string;
   /** El destino ya elegido: con él escrito no se sugiere nada. */
