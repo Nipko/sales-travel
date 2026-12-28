@@ -8,6 +8,7 @@ import {
   loadsOnSearchNotice,
   loadsOnSearchOptionHint,
   parseSuggestionItems,
+  suggestionPlace,
   suggestionsErrorMessage,
   suggestionsQuery,
 } from './destination-suggestions';
@@ -187,5 +188,19 @@ describe('fetchDestinationSuggestions: la ruta del autocompletado, cancelable', 
     await expect(fetchDestinationSuggestions('x', undefined, abortada)).rejects.toMatchObject({
       name: 'AbortError',
     });
+  });
+});
+
+describe('suggestionPlace — la línea debajo del nombre de la ciudad', () => {
+  it('no muestra los identificadores de Despegar', () => {
+    expect(suggestionPlace({ city: 'CIT_6585', country: 'COU_CO' })).toBeUndefined();
+    expect(suggestionPlace({ country: 'COU_CO' })).toBeUndefined();
+  });
+
+  it('muestra los nombres, aunque el otro dato sea un identificador', () => {
+    expect(suggestionPlace({ city: 'Bogotá', country: 'Colombia' })).toBe('Bogotá, Colombia');
+    expect(suggestionPlace({ city: 'CIT_6585', country: 'Colombia' })).toBe('Colombia');
+    expect(suggestionPlace({ country: 'Brasil' })).toBe('Brasil');
+    expect(suggestionPlace({})).toBeUndefined();
   });
 });
