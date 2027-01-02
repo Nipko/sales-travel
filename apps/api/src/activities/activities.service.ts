@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
@@ -22,6 +23,7 @@ import type { CancelQuote, CancelReservationResult } from '@sales-travel/despega
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
 import { DatabaseService } from '../database/database.service.js';
+import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { OrdersService, type OrderRow } from '../orders/orders.service.js';
 import {
   PricingService,
@@ -63,7 +65,8 @@ export type PricedActivityOffer = ActivityOffer & {
 
 export interface ActivitiesStatus {
   enabled: boolean;
-  reason?: 'flag-off' | 'kill-switch';
+  /** `not-enabled`: el superadmin no lo encendió para este nodo (Plataforma → Gobierno). */
+  reason?: 'flag-off' | 'kill-switch' | 'not-enabled';
   provider: string;
   capabilities: ActivityProviderCapabilities;
 }
@@ -103,6 +106,9 @@ export interface ActivityCancelPreviewOutcome {
 
 export const ACTIVITY_RESERVATION_UNRECORDED_EVENT = 'ActivityReservationUnrecorded';
 
+/** `settled: false` = Despegar recibió la cancelación y todavía no la muestra hecha. */
+export type ActivityCancelOutcome = CancelReservationResult & { settled: boolean };
+
 /**
  * Actividades de Despegar/HotelDO: búsqueda, disponibilidad con la cascada de markup de la vertical
  * `activities`, reserva a cuenta corriente y post-venta. Todo detrás de {@link activitiesGate}.
@@ -118,6 +124,8 @@ export class ActivitiesService {
     private readonly audit: AuditService,
     private readonly db: DatabaseService,
     @Optional() private readonly killSwitches?: KillSwitchStore,
+    /** Gobierno de proveedores y formas de pago (0089). En la app siempre está. */
+    @Optional() private readonly governance?: GovernancePaymentsService,
   ) {}
 
   status(): ActivitiesStatus {
@@ -128,6 +136,31 @@ export class ActivitiesService {
       provider: ACTIVITIES_PROVIDER,
       capabilities: DESPEGAR_ACTIVITIES_CAPABILITIES,
     };
+  }
+
+  /** El estado para un nodo: el de la plataforma y, si está encendido, lo que diga el gobierno. */
+  async statusFor(tenantId: string): Promise<ActivitiesStatus> {
+    const platform = this.status();
+    if (!platform.enabled || (await this.governed(tenantId))) return platform;
+    return { ...platform, enabled: false, reason: 'not-enabled' };
+  }
+
+  private async governed(tenantId: string): Promise<boolean> {
+    return (await this.governance?.isEnabled(tenantId, ACTIVITIES_PROVIDER, '')) ?? true;
+  }
+
+  /** Venta nueva: además del gate, el proveedor tiene que estar encendido para el nodo. */
+  private async assertSaleEnabled(tenantId: string): Promise<void> {
+    this.assertEnabled('sale');
+    if (await this.governed(tenantId)) return;
+    throw new ForbiddenException(
+      'Las actividades de Despegar no están habilitadas para tu agencia. Pide al administrador de la plataforma que las habilite.',
+    );
+  }
+
+  /** Se reserva siempre a cuenta corriente: esa forma de pago tiene que estar encendida. */
+  private async assertPaymentEnabled(tenantId: string): Promise<void> {
+    await this.governance?.assertEnabled(tenantId, ACTIVITIES_PROVIDER, 'current_account');
   }
 
   private assertEnabled(op: ActivitiesOperation): void {
@@ -143,7 +176,7 @@ export class ActivitiesService {
   // ───────────────────────── Búsqueda ─────────────────────────
 
   async search(tenantId: string, q: ActivitySearchQuery): Promise<ActivitySummary[]> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
     const { adapter, site } = await this.resolve(tenantId);
     return adapter.discover({
       destination: q.destination,
@@ -153,7 +186,7 @@ export class ActivitiesService {
   }
 
   async modalities(tenantId: string, id: string, q: ModalitiesQueryInput): Promise<ActivityDetail> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
     const { adapter, site } = await this.resolve(tenantId);
     return adapter.getModalities({
       id,
@@ -164,7 +197,7 @@ export class ActivitiesService {
   }
 
   async availability(tenantId: string, b: AvailabilityBody): Promise<PricedActivityOffer> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
     const { adapter, site } = await this.resolve(tenantId);
     const offer = await adapter.getAvailability({
       id: b.activityId,
@@ -189,7 +222,7 @@ export class ActivitiesService {
     tenantId: string,
     b: ShoppingBody,
   ): Promise<{ id: string; name: string; images: string[]; offers: PricedActivityOffer[] }[]> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
     const { adapter, site } = await this.resolve(tenantId);
     const parks = await adapter.shopping({
       park: b.park,
@@ -215,7 +248,8 @@ export class ActivitiesService {
   // ───────────────────────── Reserva ─────────────────────────
 
   async prebook(tenantId: string, b: PrebookBody): Promise<ActivityPrebookOutcome> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
+    await this.assertPaymentEnabled(tenantId);
     const { adapter } = await this.resolve(tenantId);
     const prebook = await adapter.prebook(b.choiceId, b.language);
     const options = await adapter.getPaymentOptions(prebook.prebookId);
@@ -237,7 +271,8 @@ export class ActivitiesService {
    * neto que vio el vendedor); a Despegar no se le manda ningún precio: cobra el del prebook.
    */
   async book(tenantId: string, userId: string, b: BookBody): Promise<ActivityBookOutcome> {
-    this.assertEnabled('sale');
+    await this.assertSaleEnabled(tenantId);
+    await this.assertPaymentEnabled(tenantId);
     const { adapter, accountId } = await this.resolve(tenantId);
     const options = await adapter.getPaymentOptions(b.prebookId);
     if (!options.some((m) => m.options.some((o) => o.optionType === 'CURRENT_ACCOUNT'))) {
@@ -369,13 +404,17 @@ export class ActivitiesService {
 
   async reservation(tenantId: string, reservationId: string): Promise<ActivityReservation> {
     this.assertEnabled('read');
-    await this.ownedOrder(tenantId, reservationId);
+    const order = await this.ownedOrder(tenantId, reservationId);
     const { adapter } = await this.resolve(tenantId);
     const found = await adapter.findReservation(reservationId);
     if (!found) {
       throw new NotFoundException(
         'Despegar todavía no muestra esta reserva. La post-venta está disponible un minuto después de confirmar.',
       );
+    }
+    // Una cancelación se cierra cuando Despegar la muestra hecha, y esta lectura es la que lo ve.
+    if (found.status === 'CANCELLED' && order.status !== 'cancelled') {
+      await this.markCancelled(tenantId, order.id, reservationId);
     }
     return found;
   }
@@ -399,42 +438,148 @@ export class ActivitiesService {
     };
   }
 
-  /** Cancela TODOS los participantes (Despegar no admite parciales). Irreversible. */
+  /**
+   * Cancela TODOS los participantes (Despegar no admite parciales). Irreversible.
+   *
+   * El 2xx de Despegar sólo confirma que recibió la solicitud: la orden se marca cancelada si la
+   * relectura ya lo muestra; si no, queda `pending` con su operación y la cierra la próxima
+   * lectura de la reserva. La operación impide mandar la cancelación dos veces.
+   */
   async cancel(
     tenantId: string,
     userId: string,
     reservationId: string,
     b: CancelBody,
-  ): Promise<CancelReservationResult> {
+  ): Promise<ActivityCancelOutcome> {
     this.assertEnabled('read');
     const order = await this.ownedOrder(tenantId, reservationId);
     if (order.status === 'cancelled') {
       throw new HttpException('Esta reserva ya está cancelada.', HttpStatus.CONFLICT);
     }
     const { adapter } = await this.resolve(tenantId);
-    const result = await adapter.cancelReservation(reservationId, b.reason);
+    const operationId = await this.claimCancellation(tenantId, order.id, userId);
+    let result: CancelReservationResult;
+    try {
+      result = await adapter.cancelReservation(reservationId, b.reason);
+    } catch (err) {
+      await this.closeCancellation(tenantId, operationId, 'failed', {
+        error: err instanceof Error ? err.name : 'error',
+      });
+      throw err;
+    }
     await this.db.withTenant(tenantId, (trx) =>
       trx
         .updateTable('orders')
-        .set({ status: 'cancelled' })
+        .set({ status: 'pending' })
         .where('id', '=', order.id)
         .where('tenant_id', '=', tenantId)
         .execute(),
     );
+    const flow = result.flowId ? { flowId: result.flowId } : {};
+    await this.closeCancellation(tenantId, operationId, 'success', {
+      bookingStatus: 'CANCELLATION_IN_PROGRESS',
+      ...flow,
+    });
     await this.audit.emit({
-      eventType: 'ActivityReservationCancelled',
+      eventType: 'ActivityReservationCancelRequested',
       tenantId,
       actorUserId: userId,
       aggregateType: 'order',
       aggregateId: order.id,
-      payload: {
-        provider: ACTIVITIES_PROVIDER,
-        reservationId,
-        reason: b.reason,
-        ...(result.flowId ? { flowId: result.flowId } : {}),
-      },
+      payload: { provider: ACTIVITIES_PROVIDER, reservationId, reason: b.reason, ...flow },
     });
-    return result;
+    // La cancelación ya salió: si la relectura falla, sigue en curso y nunca es un error.
+    const read = await adapter.findReservation(reservationId).catch(() => undefined);
+    const settled = read?.status === 'CANCELLED';
+    if (settled) await this.markCancelled(tenantId, order.id, reservationId, userId);
+    return { ...result, settled };
+  }
+
+  /** El índice único de 0037 deja una sola cancelación en curso por orden. */
+  private async claimCancellation(
+    tenantId: string,
+    orderId: string,
+    userId: string,
+  ): Promise<string> {
+    const claimed = await this.db.withTenant(tenantId, async (trx) => {
+      const requested = await trx
+        .selectFrom('order_operations')
+        .select('id')
+        .where('tenant_id', '=', tenantId)
+        .where('order_id', '=', orderId)
+        .where('type', '=', 'cancel')
+        .where('status', '=', 'success')
+        .executeTakeFirst();
+      if (requested) return undefined;
+      return trx
+        .insertInto('order_operations')
+        .values({
+          tenant_id: tenantId,
+          order_id: orderId,
+          type: 'cancel',
+          status: 'pending',
+          last_error: null,
+          actor_user_id: userId,
+        })
+        .onConflict((oc) => oc.doNothing())
+        .returning('id')
+        .executeTakeFirst();
+    });
+    if (!claimed) {
+      throw new HttpException(
+        'La cancelación de esta reserva ya se pidió y Despegar la está procesando. Consulta la reserva para ver si terminó; si mañana sigue activa, escríbele a soporte.',
+        HttpStatus.CONFLICT,
+      );
+    }
+    return claimed.id;
+  }
+
+  private async closeCancellation(
+    tenantId: string,
+    operationId: string,
+    status: 'success' | 'failed',
+    result: { error?: string; bookingStatus?: string; flowId?: string },
+  ): Promise<void> {
+    await this.db.withTenant(tenantId, (trx) =>
+      trx
+        .updateTable('order_operations')
+        .set({
+          status,
+          last_error: result.error ?? null,
+          result: JSON.stringify({ status, ...result }),
+        })
+        .where('id', '=', operationId)
+        .where('tenant_id', '=', tenantId)
+        .execute(),
+    );
+  }
+
+  /** Dos lecturas a la vez no cuentan la misma cancelación dos veces: sólo avisa quien la cerró. */
+  private async markCancelled(
+    tenantId: string,
+    orderId: string,
+    reservationId: string,
+    actorUserId?: string,
+  ): Promise<void> {
+    const closed = await this.db.withTenant(tenantId, (trx) =>
+      trx
+        .updateTable('orders')
+        .set({ status: 'cancelled' })
+        .where('id', '=', orderId)
+        .where('tenant_id', '=', tenantId)
+        .where('status', '!=', 'cancelled')
+        .returning('id')
+        .executeTakeFirst(),
+    );
+    if (!closed) return;
+    await this.audit.emit({
+      eventType: 'ActivityReservationCancelled',
+      tenantId,
+      ...(actorUserId === undefined ? {} : { actorUserId }),
+      aggregateType: 'order',
+      aggregateId: orderId,
+      payload: { provider: ACTIVITIES_PROVIDER, reservationId },
+    });
   }
 
   // ───────────────────────── Helpers ─────────────────────────

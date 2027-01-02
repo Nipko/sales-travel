@@ -41,7 +41,7 @@
 - Dos categorías: **Ticket** (entradas a parques de Orlando) y **Tour** (todo lo demás).
 - No se buscan fechas pasadas: 400 `INVALID_FIELD` «It's a past date».
 - **Una llamada a `/availability` por fecha.** Para ver varias fechas, se repite.
-- Parques de Orlando (`DY_ORL` Disney, `UN_ORL` Universal, `SW_ORL` SeaWorld, `BG_ORL` Busch Gardens): `/shopping` da en una sola llamada todas las modalidades × días, con `choice_id` por día, en una ventana de 7 días contando el inicial. Sin `to` toma `from + 6`. Si `to` supera los 7 días, la guía dice que devuelve sólo los 7 primeros; la referencia no lo dice **(sin verificar)**.
+- Parques de Orlando (`DY_ORL` Disney, `UN_ORL` Universal, `SW_ORL` SeaWorld, `BG_ORL` Busch Gardens): `/shopping` da en una sola llamada todas las modalidades × días, con `choice_id` por día, en una ventana de 7 días contando el inicial. Sin `to` toma `from + 6`. Si `to` supera los 7 días, la guía dice que devuelve sólo los 7 primeros (confirmado en la guía el 2027-01-02).
 - Distribución: `adultos-edad-edad…`. El primer número es la cantidad de adultos; cada número siguiente es la edad de un menor. Ej. `2-5-9`. No hay marca de bebé: un bebé va como edad (`1`).
 - Categorías de edad según la certificación: adultos 10+, niños 3–9, bebés 0–23 meses; los menores son 0–17. Se superponen y dejan un hueco a los 2 años **(sin verificar)**. Mandan los rangos que devuelve el proveedor por modalidad (`adult_age_range`, `child_age_range`, `infant_age_range`) y por precio (`adult_max_age`, `child_max_age`, `infant_max_age`); la UI pide **edades** y nunca categorías.
 
@@ -160,7 +160,7 @@ Cuerpo (variante cuenta corriente):
 
 - **Actividades: todos los viajeros.** «El pasajero principal y el titular son el de la referencia 0». `traveler_reference_id` aparece en los ejemplos y no en el esquema **(sin verificar)**.
 - `identification` «obligatoria para FLIGHT, TICKET»: la plataforma la pide para los tickets y la manda si la hay para los tours.
-- `invoices` está como obligatorio en la variante de cuenta corriente con el mismo esquema que ONE_CARD (CPF/fiscal). Se manda vacío; si Despegar lo exige, los datos fiscales de la agencia van en la cuenta BYOC como en hoteles **(sin verificar)**.
+- `invoices` está como obligatorio en la variante de cuenta corriente con el mismo esquema que ONE_CARD (CPF/fiscal). Como en hoteles, no se mandan ni `payment_units` ni `invoices` (el ejemplo de arriba es el de la spec); si Despegar los exige, los datos fiscales de la agencia van en la cuenta BYOC como en hoteles **(sin verificar)**.
 - Nombres con caracteres ISO-8859-1 (á, ñ, ç): la certificación pide probarlos. Se mandan tal cual.
 
 Respuesta 200: `reservation_id` (en las variantes del esquema aparece `reservationId`), `status` `SUCCESS|PROCESSING|ERROR`, `sub_status`, `message`, `products[] { type, platform_id (o `plataform_id`), pnr (número o texto) }`. El mapper acepta las dos grafías. `ERROR` llega con HTTP 200: `PRICE_JUMP`, `DUPLICATED_RESERVATION`, `INSUFFICIENT_FUNDS`, `PROVIDER_ERROR`…
@@ -184,8 +184,8 @@ Query: `reservation_id`, `product_type` (`HOTEL|FLIGHT|TICKET|TOUR`), `product_i
 «Una cancelación aplica a todos los participantes; no se permiten cancelaciones individuales.»
 
 1. `GET /reservations/{product_id}/cancels/allowance` → `product_allowance { allowance: ALLOWED|DISALLOWED|UNKNOWN, disallowed_reason, refund_policy, policy, expiration_date_time }`. No devuelve importes.
-2. `POST /reservations/cancels/quote` `{ transaction_id, quote_type: "BY_POLICIES" }` → `quote.product_quote { quote_id, resolution (MANUAL|AUTOMATIC), guaranteed, price_box { refunds[] { refund_method_price_box { currency, payment_amount, applied_penalty, refund_amount } } } }`.
-3. `POST /reservations/{product_id}/cancels` `{ reason }` → `{ flow_id (CAN-… = cancelada), product_id, product_type }`. **Irreversible.** El enum de `reason` no tiene un motivo propio de actividades: se usa `OTHER` por defecto.
+2. `POST /reservations/cancels/quote` `{ transaction_id, quote_type: "BY_POLICIES" }` → `quote.product_quote { quote_id, resolution (MANUAL|AUTOMATIC), guaranteed (obsoleto), price_box { refunds[] { refund_method_price_box { currency, payment_amount, applied_penalty, refund_amount } } } }`.
+3. `POST /reservations/{product_id}/cancels` `{ reason }` → `{ flow_id (CAN-… = solicitud recibida, no cancelada), product_id, product_type }`. **Irreversible.** El enum de `reason` no tiene un motivo propio de actividades: se usa `OTHER` por defecto.
 
 Los tipos de `product_id`/`transaction_id` cambian entre pasos (entero, texto, número): el ACL los trata como texto.
 

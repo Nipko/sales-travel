@@ -38,7 +38,7 @@ impacto:
 | #   | La primera pasada decía                                                           | El contrato dice                                                                                                                                                                                                                          | Dónde  |
 | --- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
 | 1   | «`errorHandlingPolicy` **no existe** en createBooking; es de `cancelBooking`»     | **Sí existe**, es un **array** de 8 valores diseñado exactamente para el éxito parcial                                                                                                                                                    | §5     |
-| 2   | «`AGENCY_IATA` es la FOP recomendada para el canal aéreo»                         | `AGENCY_IATA`/`AGENCY_NAME`/`CORPORATE`/`COMPANY_NAME`/`VIRTUAL_CARD` son **de hotel**. Para aéreo sin PAN la respuesta es **`CASH`**                                                                                                     | §7     |
+| 2   | «`AGENCY_IATA` es la FOP recomendada para el canal aéreo»                         | `AGENCY_IATA`/`AGENCY_NAME`/`CORPORATE`/`COMPANY_NAME` son **de hotel** (`VIRTUAL_CARD` también sirve para emitir aéreo). Para aéreo sin PAN la respuesta es **`CASH`**                                                                   | §7     |
 | 3   | «`title` es texto libre; `"Congressman"` rompe nuestro enum»                      | `TitleEnum` es un **enum cerrado de 18 valores** que **incluye** `Congressman`                                                                                                                                                            | §3.4   |
 | 4   | «no sabemos si `createBooking` devuelve `bookingSignature`»                       | **No lo devuelve.** Sólo `getBooking`. Hay que encadenar                                                                                                                                                                                  | §6.3   |
 | 5   | «`flightPricing[].qualifiers.validatingAirlineCode` fija la aerolínea validadora» | **Confirmado, con matiz:** `PricingQualifiers` hereda `TicketingQualifiers` por `allOf`, así que `validatingAirlineCode` y `commissionPercentage` **sí valen dentro de `qualifiers`** — pero **no** sueltos al nivel de `flightPricing[]` | §3.3.2 |
@@ -1592,7 +1592,7 @@ Tres conclusiones que sólo se ven mirando los dos enums a la vez:
    se pudieran usar al reservar, **no se puede emitir el billete con ellas**. La recomendación de
    la primera pasada (opción B) era inservible para el carril aéreo por partida doble.
 2. **`CASH` y `CHECK` existen en los dos pasos**, sin campos propios, sin datos de tarjeta.
-3. **`ON_ACCOUNT` e `INVOICE` sólo existen en fulfillment** y son exactamente el modelo
+3. **`ON_ACCOUNT` sólo existe en fulfillment** (`INVOICE` también se admite al reservar; corregido 2027-01-02). `ON_ACCOUNT` e `INVOICE` y son exactamente el modelo
    «facturar a la agencia» — es decir, el modelo consolidador. `ON_ACCOUNT` admite además
    `customPaymentCode` (ej. `CA/NOREF`) para el código de cuenta de la agencia.
 

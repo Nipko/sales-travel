@@ -48,6 +48,10 @@ interface Setup {
   payments?: unknown;
   book?: unknown;
   recordFails?: boolean;
+  /** Lo que Despegar muestra al leer la reserva; `'falla'` = la lectura lanza. */
+  leido?: string;
+  /** Hay una cancelación ya aceptada, o en curso, para esta orden. */
+  cancelacion?: 'success' | 'pending';
   panel?: 'all' | 'sales';
 }
 
@@ -68,7 +72,11 @@ function setup(s: Setup = {}) {
         },
       ),
     ),
-    findReservation: vi.fn(() => Promise.resolve({ productId: 'P1' })),
+    findReservation: vi.fn(() =>
+      s.leido === 'falla'
+        ? Promise.reject(new Error('timeout'))
+        : Promise.resolve({ productId: 'P1', status: s.leido ?? 'ISSUED' }),
+    ),
     previewCancellation: vi.fn(),
     cancelReservation: vi.fn(() => Promise.resolve({ success: true, flowId: 'CAN-1' })),
   };
@@ -85,7 +93,7 @@ function setup(s: Setup = {}) {
     findByProviderOrderId: vi.fn(() => Promise.resolve(s.owned)),
   };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
-  const updates: { set: unknown; wheres: unknown[][] }[] = [];
+  const updates: { table: string; set: unknown; wheres: unknown[][] }[] = [];
   const db = {
     db: {
       selectFrom: () => {
@@ -99,13 +107,32 @@ function setup(s: Setup = {}) {
       },
     },
     withTenant: (_t: string, fn: (trx: unknown) => unknown) => {
-      const u = { set: undefined as unknown, wheres: [] as unknown[][] };
+      const u = { table: '', set: undefined as unknown, wheres: [] as unknown[][] };
       const chain = {
         set: (v: unknown) => ((u.set = v), chain),
         where: (...args: unknown[]) => (u.wheres.push(args), chain),
+        returning: () => chain,
         execute: () => (updates.push(u), Promise.resolve([])),
+        executeTakeFirst: () => (updates.push(u), Promise.resolve({ id: 'order-1' })),
       };
-      return fn({ updateTable: () => chain });
+      const select = {
+        select: () => select,
+        where: () => select,
+        executeTakeFirst: () =>
+          Promise.resolve(s.cancelacion === 'success' ? { id: 'op-0' } : undefined),
+      };
+      const insert = {
+        values: () => insert,
+        onConflict: () => insert,
+        returning: () => insert,
+        executeTakeFirst: () =>
+          Promise.resolve(s.cancelacion === 'pending' ? undefined : { id: 'op-1' }),
+      };
+      return fn({
+        updateTable: (table: string) => ((u.table = table), chain),
+        selectFrom: () => select,
+        insertInto: () => insert,
+      });
     },
   };
   const killSwitches = { panelLevel: vi.fn(() => s.panel) };
@@ -377,15 +404,64 @@ describe('ActivitiesService', () => {
       expect(adapter.cancelReservation).not.toHaveBeenCalled();
     });
 
-    it('cancelar deja la orden cancelada, filtrando por tenant', async () => {
-      const { service, adapter, updates } = setup({
-        owned: { id: 'order-1', status: 'confirmed' },
-      });
+    const owned = { id: 'order-1', status: 'confirmed' };
+    const estados = (updates: { table: string; set: unknown }[]) =>
+      updates.filter((u) => u.table === 'orders').map((u) => u.set);
+
+    it('cancelar deja la orden cancelada si Despegar ya la muestra así, filtrando por tenant', async () => {
+      const { service, adapter, updates, audit } = setup({ owned, leido: 'CANCELLED' });
       const r = await service.cancel(TENANT, USER, 'R-1', { reason: 'OTHER' });
-      expect(r).toMatchObject({ success: true });
+      expect(r).toMatchObject({ success: true, settled: true });
       expect(adapter.cancelReservation).toHaveBeenCalledWith('R-1', 'OTHER');
-      expect(updates[0]?.set).toEqual({ status: 'cancelled' });
-      expect(updates[0]?.wheres).toContainEqual(['tenant_id', '=', TENANT]);
+      expect(estados(updates)).toEqual([{ status: 'pending' }, { status: 'cancelled' }]);
+      for (const u of updates) expect(u.wheres).toContainEqual(['tenant_id', '=', TENANT]);
+      expect(audit.emit).toHaveBeenCalledWith(
+        expect.objectContaining({ eventType: 'ActivityReservationCancelled' }),
+      );
+    });
+
+    it.each(['ISSUED', 'falla'])(
+      'si la relectura da %s, la cancelación queda en curso y no se da por hecha',
+      async (leido) => {
+        const { service, updates, audit } = setup({ owned, leido });
+        const r = await service.cancel(TENANT, USER, 'R-1', { reason: 'OTHER' });
+        expect(r).toMatchObject({ success: true, settled: false });
+        expect(estados(updates)).toEqual([{ status: 'pending' }]);
+        expect(audit.emit).toHaveBeenCalledTimes(1);
+        expect(audit.emit).toHaveBeenCalledWith(
+          expect.objectContaining({ eventType: 'ActivityReservationCancelRequested' }),
+        );
+      },
+    );
+
+    it.each(['success', 'pending'] as const)(
+      'una cancelación ya pedida (%s) no se manda dos veces',
+      async (cancelacion) => {
+        const { service, adapter } = setup({ owned, cancelacion });
+        await expect(
+          service.cancel(TENANT, USER, 'R-1', { reason: 'OTHER' }),
+        ).rejects.toMatchObject({ status: 409 });
+        expect(adapter.cancelReservation).not.toHaveBeenCalled();
+      },
+    );
+
+    it('si Despegar rechaza la cancelación, la orden no cambia y se puede volver a pedir', async () => {
+      const { service, adapter, updates } = setup({ owned });
+      adapter.cancelReservation.mockRejectedValueOnce(new Error('no permitida'));
+      await expect(service.cancel(TENANT, USER, 'R-1', { reason: 'OTHER' })).rejects.toThrow(
+        'no permitida',
+      );
+      expect(estados(updates)).toEqual([]);
+      expect(updates[0]).toMatchObject({ table: 'order_operations', set: { status: 'failed' } });
+    });
+
+    it('leer la reserva cierra una cancelación que estaba en curso', async () => {
+      const { service, updates } = setup({
+        owned: { id: 'order-1', status: 'pending' },
+        leido: 'CANCELLED',
+      });
+      await service.reservation(TENANT, 'R-1');
+      expect(estados(updates)).toEqual([{ status: 'cancelled' }]);
     });
 
     it('una reserva ya cancelada no se vuelve a mandar', async () => {

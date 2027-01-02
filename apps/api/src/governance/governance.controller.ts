@@ -21,6 +21,7 @@ import { SupervisionService } from '../platform-admins/supervision.service.js';
 import { ZodValidationPipe } from '../zod/zod-validation.pipe.js';
 import {
   GovernanceAdminService,
+  type PaymentBoardView,
   type ProfileView,
   type RuleView,
   type TenantGovernanceView,
@@ -145,6 +146,13 @@ export class GovernanceController implements OnModuleInit {
   async catalog(@CurrentUser() userId: string | undefined): Promise<readonly GovernedProvider[]> {
     await this.assertSuperadmin(userId);
     return this.governance.catalog();
+  }
+
+  /** El tablero: lo que ofrece cada API para pagar, con su estado (doc 23). */
+  @Get('payment-board')
+  async paymentBoard(@CurrentUser() userId: string | undefined): Promise<PaymentBoardView> {
+    await this.assertSuperadmin(userId);
+    return this.governance.paymentBoard();
   }
 
   @Get('profiles')

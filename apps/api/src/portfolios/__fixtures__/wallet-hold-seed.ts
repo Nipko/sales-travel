@@ -151,7 +151,7 @@ export interface OrderSeed {
   readonly accountId?: string | null;
   readonly vertical?: string;
   /** `selected_offer.pricing`; `null` = la orden no guarda neto. */
-  readonly pricing?: { netMinor: unknown; currency: unknown } | null;
+  readonly pricing?: { netMinor: unknown; currency: unknown; atCounterMinor?: unknown } | null;
   /** `selected_offer` entero, en vez del armado con `pricing` (p. ej. una oferta de vuelos). */
   readonly selectedOffer?: Record<string, unknown>;
   /** 'pending' abre un intent (sin desenlace y con create_request_key). */

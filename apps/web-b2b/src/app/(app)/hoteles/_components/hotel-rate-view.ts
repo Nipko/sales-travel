@@ -189,6 +189,8 @@ export interface HotelRateRow {
   readonly inclusion?: string;
   readonly transfers: boolean;
   readonly extraGuest?: Money;
+  /** Lo que el proveedor dijo del IVA; ausente si no lo informó. */
+  readonly vatNote?: string;
   readonly commission?: { amount: Money; percentage: number };
   readonly expiresAt?: string;
 }
@@ -242,6 +244,9 @@ function rowOf(pack: HotelRoompack, showProvider: boolean): HotelRateRow {
     promotions: uniq(pack.rooms.flatMap((r) => r.promotions ?? [])),
     ...(pack.inclusionText?.trim() ? { inclusion: pack.inclusionText.trim() } : {}),
     transfers: pack.includesTransfers === true,
+    ...(pack.price.vatIncluded === undefined
+      ? {}
+      : { vatNote: pack.price.vatIncluded ? 'IVA incluido' : 'El precio no incluye el IVA' }),
     ...(pack.price.extraGuestCharges ? { extraGuest: pack.price.extraGuestCharges } : {}),
     ...(pack.price.agencyCommission ? { commission: pack.price.agencyCommission } : {}),
     ...(pack.expiresAt ? { expiresAt: pack.expiresAt } : {}),

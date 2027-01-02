@@ -1,4 +1,4 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   DespegarApiError,
   DespegarReservationNotFoundError,
@@ -20,6 +20,7 @@ import {
   type RecoveryRequest,
   type RecoveryResult,
 } from '@sales-travel/despegar-hotels';
+import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
 import {
   supportsHotelPaymentOptions,
@@ -28,12 +29,20 @@ import {
   type HotelProviderCapability,
 } from '../providers/hotel-provider.types.js';
 import { DespegarHotelsProviderFactory } from '../providers-despegar/despegar-hotels.factory.js';
-import { DESPEGAR_HOTELS_PROVIDER_CODE } from '../providers-despegar/despegar-hotel-provider.adapter.js';
+import {
+  DESPEGAR_HOTELS_PROVIDER_CODE,
+  DESPEGAR_PAYMENT_METHOD,
+} from '../providers-despegar/despegar-hotel-provider.adapter.js';
 import { CircuitBreakerService, type CallScope } from '../search/circuit-breaker.service.js';
 import { DespegarReservationOwnership } from './despegar-reservation-ownership.js';
 import { HotelProviderCapabilityError } from './hotel-provider-errors.js';
 
 const CODE = DESPEGAR_HOTELS_PROVIDER_CODE;
+
+/** `option_type` → código del catálogo de gobierno, o `undefined` si no lo conocemos. */
+function paymentMethodOf(optionType: string): string | undefined {
+  return (DESPEGAR_PAYMENT_METHOD as Readonly<Record<string, string | undefined>>)[optionType];
+}
 
 /** Qué tiene que saber hacer Despegar para servir cada ruta. */
 type Requirement =
@@ -92,22 +101,43 @@ export class DespegarHotelReservationsService {
     private readonly factory: DespegarHotelsProviderFactory,
     private readonly breaker: CircuitBreakerService,
     private readonly ownership: DespegarReservationOwnership,
+    /** Gobierno de formas de pago (0089). En la app siempre está. */
+    @Optional() private readonly governance?: GovernancePaymentsService,
   ) {}
 
   prebook(tenantId: string, q: PrebookQuery): Promise<PrebookResult> {
     return this.call(tenantId, 'sales', undefined, (acl) => acl.prebook(q));
   }
 
-  getPaymentOptions(tenantId: string, q: PaymentOptionsQuery): Promise<PaymentModality[]> {
-    return this.call(
+  /**
+   * Los medios de pago de Despegar para el prebook, sin los que el gobierno apagó para el tenant: la
+   * pantalla no ofrece lo que el Book va a rechazar.
+   */
+  async getPaymentOptions(tenantId: string, q: PaymentOptionsQuery): Promise<PaymentModality[]> {
+    const modalities = await this.call(
       tenantId,
       'sales',
       { supports: supportsHotelPaymentOptions, operation: 'medios de pago por prebook' },
       (acl) => acl.getPaymentOptions(q),
     );
+    if (this.governance === undefined) return modalities;
+    const out: PaymentModality[] = [];
+    for (const m of modalities) {
+      const options = [];
+      for (const o of m.options) {
+        const method = paymentMethodOf(o.optionType);
+        // Un tipo que no conocemos no se puede reservar por acá (el borde lo rechaza): no se ofrece.
+        if (method !== undefined && (await this.governance.isEnabled(tenantId, CODE, method))) {
+          options.push(o);
+        }
+      }
+      if (options.length > 0) out.push({ ...m, options });
+    }
+    return out;
   }
 
   async book(tenantId: string, req: BookRequest, userId?: string): Promise<BookResult> {
+    await this.assertPaymentEnabled(tenantId, req.payment.optionType);
     const result = await this.call(tenantId, 'sales', undefined, (acl) => acl.book(req));
     if (result.reservationId) await this.ownership.record(tenantId, result.reservationId, userId);
     return result;
@@ -222,6 +252,8 @@ export class DespegarHotelReservationsService {
 
   async recoverBooking(tenantId: string, req: RecoveryRequest): Promise<RecoveryResult> {
     await this.assertOwned(tenantId, req.reservationId);
+    // Sólo elegir cómo se paga una reserva en espera; confirmar un salto de precio no elige nada.
+    if (req.paymentType !== undefined) await this.assertPaymentEnabled(tenantId, req.paymentType);
     return this.call(
       tenantId,
       'sales',
@@ -235,6 +267,12 @@ export class DespegarHotelReservationsService {
     if (!(await this.ownership.isOwned(tenantId, reservationId))) {
       throw new NotFoundException('No encontramos esa reserva de Despegar en tu agencia.');
     }
+  }
+
+  private async assertPaymentEnabled(tenantId: string, optionType: string): Promise<void> {
+    // Uno fuera del mapa va tal cual: no está en el catálogo, así que el gobierno lo rechaza.
+    const method = paymentMethodOf(optionType) ?? optionType.toLowerCase();
+    await this.governance?.assertEnabled(tenantId, CODE, method);
   }
 
   private async call<T>(

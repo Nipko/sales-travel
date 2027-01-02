@@ -10,6 +10,7 @@ import {
   type ProfileItem,
   type TenantGovernance,
 } from './governance';
+import { parsePaymentBoard, type PaymentBoard } from './payment-board';
 import type { Loaded } from './provider-enablement-client';
 import { readJson } from './read-json';
 
@@ -77,6 +78,10 @@ function profileUrl(id: string, action?: string): string {
 
 export function loadCatalog(): Promise<Loaded<GovernedProvider[]>> {
   return call(`${BASE}/catalog`, {}, parseCatalog);
+}
+
+export function loadPaymentBoard(): Promise<Loaded<PaymentBoard>> {
+  return call(`${BASE}/payment-board`, {}, parsePaymentBoard);
 }
 
 export function loadProfiles(): Promise<Loaded<GovernanceProfile[]>> {

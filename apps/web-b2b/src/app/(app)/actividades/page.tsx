@@ -181,7 +181,9 @@ export default function ActividadesPage() {
         >
           {status.reason === 'kill-switch'
             ? 'Las actividades están apagadas por operaciones en este momento.'
-            : 'Las actividades de Despegar todavía no están habilitadas: esperamos que Despegar active el acceso a la API.'}
+            : status.reason === 'not-enabled'
+              ? 'Las actividades de Despegar no están habilitadas para tu agencia. Pide al administrador de la plataforma que las habilite.'
+              : 'Las actividades de Despegar todavía no están habilitadas: esperamos que Despegar active el acceso a la API.'}
         </div>
       ) : null}
 

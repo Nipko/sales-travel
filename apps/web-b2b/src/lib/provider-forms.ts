@@ -209,12 +209,24 @@ const TRAVELPORT: ProviderForm = {
       ],
       defaultValue: 'CASH',
     },
+    {
+      key: 'invoiceNumber',
+      label: 'Número de factura (sólo si emites con factura)',
+      help: 'Travelport lo exige para emitir con factura y no comprueba que exista ni su saldo. Las reservas NDC no admiten factura.',
+    },
   ],
   initialStatus: 'sandbox',
   draftIssues: (payload) => {
     const issues: Record<string, string> = {};
+    if (
+      payload.config['ticketingFormOfPayment'] === 'INVOICE' &&
+      !payload.config['invoiceNumber']
+    ) {
+      issues[fieldKey('config', 'invoiceNumber')] =
+        'Carga el número de factura: Travelport lo exige para emitir con factura.';
+    }
     if (!payload.config['pcc'] && !payload.config['accessGroup']) {
-      issues['pcc'] =
+      issues[fieldKey('config', 'pcc')] =
         'Carga el PCC o el access group: Travelport exige uno de los dos en cada llamada.';
     }
     return issues;
@@ -479,6 +491,13 @@ const SABRE: ProviderForm = {
       ],
       help: 'Nunca con tarjeta: la plataforma no envía datos de tarjeta a Sabre. El cobro al cliente va por el checkout de pagos.',
     },
+    {
+      key: 'ticketingAccountCode',
+      label: 'Código de pago a cuenta (sólo con ON_ACCOUNT)',
+      placeholder: 'CA/NOREF',
+      maxLength: 40,
+      help: 'El código que Sabre exige para emitir a cuenta. Te lo da tu account manager de Sabre.',
+    },
     // Las impresoras de la emisión: las lee `sabrePrintersFromAccountConfig` en la API.
     {
       key: 'ticketPrinterCountry',
@@ -558,6 +577,15 @@ const SABRE: ProviderForm = {
       placeholder: 'https://webservices.cert.platform.sabre.com',
     },
   ],
+  draftIssues: (payload) => {
+    const { ticketingFormOfPayment, ticketingAccountCode } = payload.config;
+    return ticketingFormOfPayment === 'ON_ACCOUNT' && !ticketingAccountCode
+      ? {
+          [fieldKey('config', 'ticketingAccountCode')]:
+            'Carga el código de pago: Sabre lo exige para emitir a cuenta (ON_ACCOUNT).',
+        }
+      : {};
+  },
   // BYOC PURO: cero process.env en SabreProviderFactory. Sin cuenta resoluble queda AUSENTE,
   // no en modo mock — un tenant cotizando fixtures le pasa precios inventados a un cliente.
   fallsBackToPlatformCredentials: false,

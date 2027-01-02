@@ -28,6 +28,7 @@ Posicionamiento: **"El primer consolidador conversacional de LATAM."** Diferenci
 | ¿Cómo funciona el modelo consolidador/BYOC? ¿Qué nos falta vs mercado? ¿Plan? | `docs/platform/12-modelo-consolidador-y-plan.md` |
 | ¿Por qué decidimos X arquitectura/proveedor?                                  | `docs/research/05-arquitectura-referencia.md`    |
 | ¿Qué proveedor de hoteles/GDS/pagos usamos?                                   | `docs/research/03-integraciones-ecosistema.md`   |
+| ¿Qué formas de pago ofrece cada API y cómo se controlan?                      | `docs/platform/23-tablero-formas-de-pago.md`     |
 | ¿Qué exige DIAN/SUNAT/NF-e?                                                   | `docs/research/04-regulacion-fiscal-latam.md`    |
 | ¿Quién es la competencia? ¿Cuáles son los gaps?                               | `docs/research/06-competencia-latam.md`          |
 | ¿Cuándo se construye qué?                                                     | `docs/discovery/07-roadmap-olas.md`              |

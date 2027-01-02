@@ -241,6 +241,9 @@ export function RateItem({
         <RateExtras row={row} />
         <AtHotelCharges row={row} />
         <HotelPriceDetailView detail={hotelPriceDetail(row.pack)} />
+        {row.vatNote ? (
+          <p className="text-[11px] text-[var(--color-fg-muted)]">{row.vatNote}</p>
+        ) : null}
         {row.extraGuest ? (
           <p className="text-[11px] text-[var(--color-fg-muted)]">
             Cargo por huésped adicional: {formatMoney(row.extraGuest)}. Informativo, no está en el

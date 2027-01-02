@@ -42,4 +42,12 @@ describe('GovernanceAdminService.bootstrapItems (siembra del gobierno)', () => {
     expect(item('latam-ndc', 'card')?.enabled).toBe(false);
     expect(item('latam-ndc', 'payment_link')?.enabled).toBe(true);
   });
+
+  it('Despegar se siembra con lo que ya usaba para reservar; actividades nace apagado', () => {
+    expect(item('despegar-hotels', 'current_account')?.enabled).toBe(true);
+    expect(item('despegar-hotels', 'deferred')?.enabled).toBe(true);
+    expect(item('despegar-activities', '')?.enabled).toBe(false);
+    expect(item('despegar-activities', 'current_account')?.enabled).toBe(false);
+    expect(item('agent-cars', '')?.enabled).toBe(true);
+  });
 });

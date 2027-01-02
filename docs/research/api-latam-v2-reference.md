@@ -316,8 +316,9 @@ soporta `<Cash/>` o `<PaymentCard>` con CardBrandCode, CardHolderName,
 CardNumber, CVV, ExpirationDate.
 
 > **Importante PCI:** mandar PAN/CVV directamente al endpoint nos saca del
-> SAQ-A que tenemos comprometido en CLAUDE.md. Para producción hay que usar
-> tokenización vía Stripe/MP y mandar el token, no el PAN crudo.
+> SAQ-A que tenemos comprometido en CLAUDE.md. El camino es el enlace de pago
+> de LATAM (`/order/change/send/payment/link`). No hay evidencia de que LATAM
+> acepte un token de Stripe o Mercado Pago en lugar del PAN (2027-01-02).
 
 ---
 
@@ -470,7 +471,7 @@ Estado al 2026-11-05. El detalle por operación está en
 | ------------------------------------ | ------------------------------------------------- | ----------------------------------------------------- |
 | Token + cache                        | `auth/token.service.ts`                           | ✅                                                    |
 | HTTP client + headers                | `http/latam-http.client.ts`                       | ✅                                                    |
-| AirShopping                          | `airshopping/*`                                   | ✅ solo ida e ida y vuelta; sin multidestino          |
+| AirShopping                          | `airshopping/*`                                   | ✅ solo ida, ida y vuelta y multidestino              |
 | OfferPrice                           | `offerprice/*`                                    | ✅                                                    |
 | OrderCreate (sin pago)               | `ordercreate/*`                                   | 🟡 falta aceptar la recotización 70K (Change Booking) |
 | OrderRetrieve / Cancel / Cancel BNPL | `ordermanage/*`, `latam-flight-search.adapter.ts` | ✅                                                    |

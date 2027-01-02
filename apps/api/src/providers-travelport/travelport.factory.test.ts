@@ -159,6 +159,13 @@ describe('spec de credenciales', () => {
     expect(
       spec.accountIssues!({ credentials: {}, config: { environment: 'pp', pcc: '79JP' } }),
     ).toEqual([]);
+    const factura = { environment: 'pp', pcc: '79JP', ticketingFormOfPayment: 'INVOICE' };
+    expect(spec.accountIssues!({ credentials: {}, config: factura }).map((i) => i.path[1])).toEqual(
+      ['invoiceNumber'],
+    );
+    expect(
+      spec.accountIssues!({ credentials: {}, config: { ...factura, invoiceNumber: 'F-1' } }),
+    ).toEqual([]);
   });
 });
 

@@ -64,7 +64,7 @@ Query: `prebook_id` **o** `reservation_id` (no ambos), `input_points`, `include_
 
 Respuesta `modalities[]`: `modality` (`PAYINADVANCE`), `price_information`, `payment_options[]`:
 
-- `option_type`: `ONE_CARD` | `CURRENT_ACCOUNT` | `DEFERRED`.
+- `option_type`: `ONE_CARD` | `CURRENT_ACCOUNT` | `DEFERRED`. En sandbox apareció además `CASH`, que la documentación no nombra.
 - `group_plans[]` (no en `CURRENT_ACCOUNT`): `{ type (CARD|DEFERRED), plans[] { id, type (CREDIT|DEFERRED), price { currency, total }, installments, card_brand, deferred_conditions { deadline, reason } } }`.
 - `CURRENT_ACCOUNT` no trae plan: el Book no lleva `plan_id`.
 - `DEFERRED` sólo con `prebook_id` y si Despegar habilitó `REMOTE`.
@@ -79,9 +79,10 @@ Query opcional `test_case=pricejump` (sandbox). Body:
 - `contact_data { email, phones[] { country_code, area_code, number, type (HOME|MOBILE) } }`.
 - `travelers[] { traveler_reference_id, first_name, last_name, gender?, nationality?, birth_date?, identification? { type (LOCAL|PASSPORT), number, issue_country } }`. **Hoteles: un único huésped principal por habitación.** Nombres sólo con letras (latinas extendidas incluidas).
 - `payment`:
-  - `CURRENT_ACCOUNT`: `{ option_type, payment_units: [{ type: "CURRENT_ACCOUNT" }], invoices[] }` — `invoices` obligatorio.
+  - `CURRENT_ACCOUNT`: `{ option_type, payment_units: [{ type: "CURRENT_ACCOUNT" }], invoices[] }` — `invoices` obligatorio según la spec; el sandbox rechaza `payment_units` e `invoices`, así que no los mandamos.
   - `ONE_CARD`: `payment_units[] { type, plan_id, secure_token, invoice_reference, card_holder_identification { type, number } }` + `invoices[]`. El token sale de la tokenización de Koin; en producción exige certificado PCI.
   - `DEFERRED`: `payment_units: [{ type: "DEFERRED", plan_id }]`, sin `invoices`.
+- **Cancelación asíncrona desde el 2026-12-01:** el 200 sólo confirma que recibieron la solicitud; el resultado se ve en `/reservations` (`CANCELLED`) o con el `flow_id` en `GET /reservations/{productId}/cancels/{flowId}/quote`, cuyos valores de `status` Despegar no documenta. El código usa `/reservations`. Ver [23](../platform/23-tablero-formas-de-pago.md).
 - `invoices[]`: obligatorios `fiscal_status` (`PERSONA_FISICA`…) y `fiscal_identification { type, number, issue_country? }`; opcionales `reference`, `fiscal_name`, `first_name`, `last_name`, `fiscal_address { city_id, zip_code, street, number, neighbourhood, apartment, floor }`.
 
 Respuesta: `status` `SUCCESS` | `PROCESSING` | `ERROR` (+ `sub_status`: `PRICE_JUMP`, `INSUFFICIENT_FUNDS`, `NOT_ENOUGH_BALANCE`, `CHANNEL_REJECTED`, `DUPLICATED_RESERVATION`…), `reservationId` (a veces `reservation_id`), `products[] { type, plataform_id (sic), pnr }`.
@@ -123,8 +124,8 @@ Ruta: `POST /book` → `reservationId` → `GET /reservations?reservation_id=…
 ### Cancelación (tres pasos obligatorios, en orden)
 
 1. `GET /reservations/{productId}/cancels/allowance` → `product_allowance { allowance (ALLOWED|DISALLOWED|UNKNOWN), disallowed_reason (ALREADY_CANCELLED, CANCEL_IN_PROCESS, AFTERSALE_NOT_ALLOWED, INVALID_MINIMUM_HOURS, CHANGE_IN_PROGRESS…), refund_policy (TOTAL_REFUND|WITH_PENALTY|TAX_ONLY|NO_REFUND), policy (BY_POLICIES), expiration_date_time }`.
-2. `POST /reservations/cancels/quote` body `{ transaction_id, quote_type: "BY_POLICIES" }` → `allowance_info.quote.product_quote { quote_id, refund_policy, resolution (MANUAL|AUTOMATIC), guaranteed, status (QUOTING|QUOTED), price_box { payment_methods[], refunds[] { refund_method_price_box { payment_amount, applied_penalty, refund_amount } } } }`.
-3. `POST /reservations/{productId}/cancels` body `{ reason }` (`ILLNESS`, `FAMILY_OR_WORK_PROBLEM`, `TRAVEL_ANOTHER_DESTINATION`, `NATURAL_DISASTER`, `WRONG_PURCHASE_DATA`, `DUPLICATE_RESERVATION`, `CHANGE_PROBLEM`, `CREDIT_CARD_PROBLEM`, `HOTEL_PROBLEM`, `DEATH`, `OTHER`). Respuesta `{ flow_id, product_id, product_type }`; un `flow_id` `CAN-…` = cancelada. Irreversible. Esperar ≥ 60 s después de confirmar antes de cancelar. Sin cancelación parcial: un multi-habitación se cancela entero.
+2. `POST /reservations/cancels/quote` body `{ transaction_id, quote_type: "BY_POLICIES" }` → `allowance_info.quote.product_quote { quote_id, refund_policy, resolution (MANUAL|AUTOMATIC), guaranteed (obsoleto, no se lee), status (QUOTING|QUOTED), price_box { payment_methods[], refunds[] { refund_method_price_box { payment_amount, applied_penalty, refund_amount } } } }`.
+3. `POST /reservations/{productId}/cancels` body `{ reason }` (`ILLNESS`, `FAMILY_OR_WORK_PROBLEM`, `TRAVEL_ANOTHER_DESTINATION`, `NATURAL_DISASTER`, `WRONG_PURCHASE_DATA`, `DUPLICATE_RESERVATION`, `CHANGE_PROBLEM`, `CREDIT_CARD_PROBLEM`, `HOTEL_PROBLEM`, `DEATH`, `OTHER`). Respuesta `{ flow_id, product_id, product_type }`; un `flow_id` `CAN-…` = solicitud recibida, **no** cancelada. Irreversible. Esperar ≥ 60 s después de confirmar antes de cancelar. Sin cancelación parcial: un multi-habitación se cancela entero.
 
 ### Pedidos especiales
 

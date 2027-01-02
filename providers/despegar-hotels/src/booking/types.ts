@@ -234,7 +234,7 @@ export interface CancelReservationRequest {
 }
 
 export interface CancelReservationResult {
-  /** La cancelación se aceptó (no es recuperable). */
+  /** Despegar recibió la solicitud (no se puede deshacer). NO confirma que esté cancelada. */
   success: boolean;
   flowId?: string;
   productId?: string;
@@ -326,7 +326,6 @@ export interface CancelQuote {
   refundPolicy?: string;
   /** `AUTOMATIC` o `MANUAL` (la resuelve un agente de Despegar). */
   resolution?: string;
-  guaranteed?: boolean;
   currency?: string;
   refunds: CancelQuoteRefund[];
   /** La habilitación que vino con la cotización. */

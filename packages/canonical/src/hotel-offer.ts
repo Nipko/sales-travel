@@ -207,6 +207,8 @@ export const HotelPriceSchema = z.object({
   total: MoneySchema,
   taxes: MoneySchema.optional(),
   taxesDetail: z.array(HotelTaxSchema),
+  /** ¿El total incluye el IVA? Ausente = el proveedor no lo informó: no se afirma nada. */
+  vatIncluded: z.boolean().optional(),
   /**
    * Un único cargo en destino en la moneda del pack, como lo informa Despegar. Un proveedor con
    * varios cargos, por habitación o en otra moneda, usa `atPropertyCharges` y deja éste vacío

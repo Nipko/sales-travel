@@ -45,6 +45,8 @@ export interface HotelPrice {
   chargeAtDestinationDetail?: HotelTax[];
   /** Impuestos a pagar en el hotel. */
   taxesAtDestination?: Money;
+  /** ¿El total incluye el IVA? (`iva_condition`, sobre todo Colombia). Ausente = no lo dijo. */
+  vatIncluded?: boolean;
   /** Precio mínimo de venta (`binding_public_rate_value`). Sólo si Despegar lo activó. */
   minimumSellingPrice?: Money;
   /** Comisión B2B que expone Despegar (base para el waterfall del consolidador). */

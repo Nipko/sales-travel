@@ -101,6 +101,8 @@ export interface SabreTicketingAdapterSettings {
   readonly isolatedTargetPccSession?: boolean;
   /** Sólo con `INVOICE`. */
   readonly invoiceDescription?: string;
+  /** El código de la cuenta: sólo viaja con `ON_ACCOUNT`, que no emite sin él. */
+  readonly customPaymentCode?: string;
   readonly validatingAirlineCode?: string;
   readonly printers?: SabreFulfillPrinters;
   /**
@@ -374,6 +376,10 @@ export class SabreTicketingAdapter implements TicketingPort {
       ...(this.settings.invoiceDescription === undefined
         ? {}
         : { invoiceDescription: this.settings.invoiceDescription }),
+      // Una cuenta que volvió a CASH puede conservar el código: no le impide emitir.
+      ...(this.formOfPayment() === 'ON_ACCOUNT' && this.settings.customPaymentCode !== undefined
+        ? { customPaymentCode: this.settings.customPaymentCode }
+        : {}),
       ...(this.settings.validatingAirlineCode === undefined
         ? {}
         : { validatingAirlineCode: this.settings.validatingAirlineCode }),

@@ -23,6 +23,7 @@ interface RawPriceDetail {
   agency_commission?: { amount?: number | string; percentage?: number | string };
   binding_public_rate_enabled?: boolean;
   binding_public_rate_value?: number | string;
+  iva_condition?: string;
 }
 interface RawCancellationRule {
   type?: string;
@@ -140,6 +141,9 @@ function mapPrice(pd: RawPriceDetail | undefined, currency: string): HotelPrice 
   if (pd?.taxes_at_destination != null) {
     price.taxesAtDestination = Money.fromMajor(num(pd.taxes_at_destination), currency);
   }
+  // `UNKNOWN` o ausente no es «no incluido»: no se afirma nada.
+  if (pd?.iva_condition === 'INCLUDED') price.vatIncluded = true;
+  if (pd?.iva_condition === 'NOT_INCLUDED') price.vatIncluded = false;
   // Con el piso activo, el valor es el precio MÍNIMO al que se puede vender; `total` sigue
   // siendo el neto (certificación HotelDO, punto 12).
   if (pd?.binding_public_rate_enabled === true && num(pd.binding_public_rate_value) > 0) {

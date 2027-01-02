@@ -476,6 +476,47 @@ describe('emisión', () => {
     expect(JSON.stringify(calls.map((c) => c.body))).not.toMatch(/CardNumber|SeriesCode/);
   });
 
+  it('factura: manda el número de la cuenta y sin él no llama a Travelport', async () => {
+    const options = {
+      operations: new Set(['issue'] as const),
+      ticketingFormOfPayment: 'INVOICE',
+    } as const;
+    const con = adapter(routes(reservation({ locator: 'ABC123', tickets: ['1341234567890'] })), {
+      ...options,
+      invoiceNumber: 'F-100',
+    });
+    await con.a.issueTickets('ABC123', ctx, { travelerCount: 1 });
+    expect(con.calls.find((c) => c.url.includes('/formofpayment'))!.body).toMatchObject({
+      '@type': 'FormOfPaymentInvoice',
+      InvoiceNumber: 'F-100',
+    });
+
+    const sin = adapter(routes({}), options);
+    await expect(sin.a.issueTickets('ABC123', ctx, { travelerCount: 1 })).rejects.toMatchObject({
+      operation: 'issue-invoice-number',
+    });
+    expect(sin.calls.filter((c) => c.url.includes('reservation'))).toEqual([]);
+  });
+
+  it('factura en una reserva NDC: no paga, descarta el workbench y lo dice', async () => {
+    const ndc = JSON.parse(JSON.stringify(reservation({ locator: 'ABC123' }))) as {
+      ReservationResponse: { Reservation: { Offer: Record<string, unknown>[] } };
+    };
+    for (const o of ndc.ReservationResponse.Reservation.Offer) o['ContentSource'] = 'NDC';
+    const { a, calls } = adapter(
+      [
+        { method: 'POST', match: 'buildfromlocator', body: ndc },
+        { method: 'DELETE', match: 'reservationworkbench/', status: 204 },
+      ],
+      { operations: new Set(['issue']), ticketingFormOfPayment: 'INVOICE', invoiceNumber: 'F-100' },
+    );
+    await expect(a.issueTickets('ABC123', ctx, { travelerCount: 1 })).rejects.toMatchObject({
+      operation: 'issue-invoice-ndc',
+    });
+    expect(calls.some((c) => c.url.includes('/formofpayment'))).toBe(false);
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(true);
+  });
+
   it('ya emitida → ALREADY_ISSUED sin pagar de nuevo', async () => {
     const { a, calls } = adapter(
       [

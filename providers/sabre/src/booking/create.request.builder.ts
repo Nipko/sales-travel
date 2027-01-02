@@ -279,10 +279,12 @@ export type SabrePriceComparisonType = (typeof SABRE_PRICE_COMPARISON_TYPES)[num
  *
  * Fuera quedan, a propósito:
  *   - `PAYMENTCARD`: D1 lo prohíbe salvo detrás de un flag apagado por defecto y por tenant.
- *   - `VIRTUAL_CARD`, `AGENCY_NAME`, `AGENCY_IATA`, `CORPORATE`, `COMPANY_NAME`: el propio enum
+ *   - `AGENCY_NAME`, `AGENCY_IATA`, `CORPORATE`, `COMPANY_NAME`: el propio enum
  *     dice que son «used for **hotel** bookings» (`:8795-8797`), y ninguno existe en
  *     `FulfillFormOfPaymentTypeEnum` (`:8659-8674`) — es decir, **con ellos no se puede emitir el
  *     billete**. Ver docs/sabre/04 §7.7.
+ *   - `VIRTUAL_CARD`: sí está en el enum de fulfillment, pero pide `virtualCardCode` y un servicio de
+ *     tarjeta virtual que no tenemos contratado.
  *   - `VOUCHER`: «used for vehicle booking» (`:8798`).
  */
 export const SABRE_PANLESS_FORM_OF_PAYMENT_TYPES = [

@@ -203,7 +203,7 @@ GET /get-matrix
 | `companyCode` / `companyName` | Empresa arrendadora                   |
 | `rateAmount`                  | Precio                                |
 | `currency`                    | Moneda (ej: `USD`, `COP`)             |
-| `paymentOption`               | Tipo de pago                          |
+| `paymentOption`               | Índice de tarifa, no el tipo de pago  |
 | `carModel`                    | Modelo                                |
 | `doors`                       | Puertas                               |
 | `passengers`                  | Capacidad                             |
@@ -227,13 +227,14 @@ GET /get-selection
 
 **Params:** mismos que GetMatrix **+**
 
-| Parámetro     | Requerido | Descripción                                  |
-| ------------- | --------- | -------------------------------------------- |
-| `companyCode` | SÍ        | Código empresa seleccionada                  |
-| `sippCode`    | SÍ        | Código SIPP del auto seleccionado            |
-| `ccrc`        | NO        | Token del auto (viene de GetMatrix response) |
-| `tp`          | NO        | Tipo de pago específico                      |
-| `coupon`      | NO        | Cupón de descuento                           |
+| Parámetro                          | Requerido | Descripción                                  |
+| ---------------------------------- | --------- | -------------------------------------------- |
+| `companyCode`                      | SÍ        | Código empresa seleccionada                  |
+| `sippCode`                         | SÍ        | Código SIPP del auto seleccionado            |
+| `ccrc`                             | SÍ        | Token del auto (viene de GetMatrix response) |
+| `pickUpAddress` / `dropOffAddress` | SÍ        | `NA` si no aplica (§9)                       |
+| `tp`                               | NO        | Tipo de pago específico                      |
+| `coupon`                           | NO        | Cupón de descuento                           |
 
 **Response key:**
 
@@ -281,42 +282,43 @@ Content-Type: multipart/form-data
 
 **Body (form-data):**
 
-| Parámetro         | Requerido | Tipo    | Descripción / Ejemplo                      |
-| ----------------- | --------- | ------- | ------------------------------------------ |
-| `uniqid`          | SÍ        | string  | De GetSelection (ej: `58e7a97b506d4`)      |
-| `paymentType`     | SÍ        | string  | `ppd` o `pod`                              |
-| `rateType`        | SÍ        | string  | Índice de tarifa (ej: `3`)                 |
-| `companyCode`     | SÍ        | string  | Empresa (ej: `ZT`)                         |
-| `sippCode`        | SÍ        | string  | SIPP (ej: `CCAR`)                          |
-| `pickUpLocation`  | SÍ        | string  | Código IATA/oficina (ej: `LAX`)            |
-| `dropOffLocation` | SÍ        | string  | (ej: `LAX`)                                |
-| `pickUpDate`      | SÍ        | string  | `yyyy-mm-dd`                               |
-| `dropOffDate`     | SÍ        | string  | `yyyy-mm-dd`                               |
-| `pickUpHour`      | SÍ        | string  | HHMM (ej: `1200`)                          |
-| `dropOffHour`     | SÍ        | string  | HHMM                                       |
-| `pickUpAddress`   | SÍ        | string  | Dirección completa o `NA`                  |
-| `dropOffAddress`  | SÍ        | string  | Dirección completa o `NA`                  |
-| `firstName`       | SÍ        | string  | Nombre del conductor                       |
-| `lastName`        | SÍ        | string  | Apellido del conductor                     |
-| `age`             | SÍ        | int     | `1`=Mayor 25 / `2`=21-24 / `3`=Menor 21    |
-| `email`           | SÍ        | string  | Email del cliente                          |
-| `realBase`        | SÍ        | decimal | Base comisionable (ej: `118.00`)           |
-| `realTax`         | SÍ        | decimal | Impuestos no comisionables (ej: `20.00`)   |
-| `total`           | SÍ        | decimal | Total con impuestos                        |
-| `currency`        | SÍ        | string  | Moneda (ej: `USD`)                         |
-| `ccrc`            | NO        | string  | Token del auto (de GetMatrix/GetSelection) |
-| `cdCode`          | NO        | string  | Código descuento                           |
-| `pcCode`          | NO        | string  | Código promoción                           |
-| `cbs`             | NO        | string  | Silla niño 2-5 años: `"1"` / null          |
-| `cst`             | NO        | string  | Silla bebé 0-2 años: `"1"` / null          |
-| `gps`             | NO        | string  | GPS: `"1"` / null                          |
-| `skyracks`        | NO        | string  | Portaesquís: `"1"` / null                  |
-| `flight_number`   | NO        | string  | Número de vuelo (ej: `AA1234`)             |
-| `fFlyerNbr`       | NO        | string  | Número viajero frecuente                   |
-| `fFlyerCarrier`   | NO        | string  | Aerolínea viajero frecuente                |
-| `fmember`         | NO        | string  | Membresía (Avis, Hertz, National)          |
-| `on_hold`         | NO        | string  | `"1"` para crear reserva ON HOLD           |
-| `language`        | NO        | string  | ISO idioma respuesta                       |
+| Parámetro         | Requerido | Tipo    | Descripción / Ejemplo                                                                         |
+| ----------------- | --------- | ------- | --------------------------------------------------------------------------------------------- |
+| `uniqid`          | SÍ        | string  | De GetSelection (ej: `58e7a97b506d4`)                                                         |
+| `paymentType`     | SÍ        | string  | `ppd` o `pod`                                                                                 |
+| `rateType`        | SÍ        | string  | Índice de tarifa (ej: `3`)                                                                    |
+| `companyCode`     | SÍ        | string  | Empresa (ej: `ZT`)                                                                            |
+| `sippCode`        | SÍ        | string  | SIPP (ej: `CCAR`)                                                                             |
+| `pickUpLocation`  | SÍ        | string  | Código IATA/oficina (ej: `LAX`)                                                               |
+| `dropOffLocation` | SÍ        | string  | (ej: `LAX`)                                                                                   |
+| `pickUpDate`      | SÍ        | string  | `yyyy-mm-dd`                                                                                  |
+| `dropOffDate`     | SÍ        | string  | `yyyy-mm-dd`                                                                                  |
+| `pickUpHour`      | SÍ        | string  | HHMM (ej: `1200`)                                                                             |
+| `dropOffHour`     | SÍ        | string  | HHMM                                                                                          |
+| `pickUpAddress`   | SÍ        | string  | Dirección completa o `NA`                                                                     |
+| `dropOffAddress`  | SÍ        | string  | Dirección completa o `NA`                                                                     |
+| `firstName`       | SÍ        | string  | Nombre del conductor                                                                          |
+| `lastName`        | SÍ        | string  | Apellido del conductor                                                                        |
+| `age`             | SÍ        | int     | La tabla de AgentCars pide `1`/`2`/`3`; su ejemplo manda la edad, que es lo que mandamos (§9) |
+| `email`           | SÍ        | string  | Email del cliente                                                                             |
+| `realBase`        | SÍ        | decimal | Base comisionable (ej: `118.00`)                                                              |
+| `realTax`         | SÍ        | decimal | Impuestos no comisionables (ej: `20.00`)                                                      |
+| `total`           | SÍ        | decimal | Total con impuestos                                                                           |
+| `currency`        | SÍ        | string  | Moneda (ej: `USD`)                                                                            |
+| `ccrc`            | NO        | string  | Token del auto (de GetMatrix/GetSelection)                                                    |
+| `rateIdentifier`  | SÍ        | string  | El de la oferta de GetMatrix; sin él, `INCOMPLETE_REQUEST` (§9)                               |
+| `cdCode`          | NO        | string  | Código descuento                                                                              |
+| `pcCode`          | NO        | string  | Código promoción                                                                              |
+| `cbs`             | NO        | string  | Silla niño 2-5 años: `"1"` / null                                                             |
+| `cst`             | NO        | string  | Silla bebé 0-2 años: `"1"` / null                                                             |
+| `gps`             | NO        | string  | GPS: `"1"` / null                                                                             |
+| `skyracks`        | NO        | string  | Portaesquís: `"1"` / null                                                                     |
+| `flight_number`   | NO        | string  | Número de vuelo (ej: `AA1234`)                                                                |
+| `fFlyerNbr`       | NO        | string  | Número viajero frecuente                                                                      |
+| `fFlyerCarrier`   | NO        | string  | Aerolínea viajero frecuente                                                                   |
+| `fmember`         | NO        | string  | Membresía (Avis, Hertz, National)                                                             |
+| `on_hold`         | NO        | string  | `"1"` para crear reserva ON HOLD                                                              |
+| `language`        | NO        | string  | ISO idioma respuesta                                                                          |
 
 **Response fields:**
 

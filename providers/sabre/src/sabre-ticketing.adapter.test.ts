@@ -279,9 +279,21 @@ describe('issueTickets — lee la reserva antes de emitir, y emite una sola vez'
     });
   });
 
+  it('una cuenta que volvió a CASH emite aunque conserve el código de ON_ACCOUNT', async () => {
+    const h = wire(
+      {
+        [SABRE_GET_BOOKING_PATH]: [ok(notIssued())],
+        [SABRE_FULFILL_PATH]: [ok(fulfilledCash())],
+      },
+      { settings: { formOfPayment: 'CASH', customPaymentCode: 'CA/NOREF' } },
+    );
+    await h.adapter.issueTickets(PNR, CTX, { travelerCount: 1 });
+    expect(h.bodyAt(SABRE_FULFILL_PATH)['formsOfPayment']).toEqual([{ type: 'CASH' }]);
+  });
+
   it('la forma de pago es la de la cuenta: ON_ACCOUNT e INVOICE salen tal cual', async () => {
     for (const settings of [
-      { formOfPayment: 'ON_ACCOUNT' },
+      { formOfPayment: 'ON_ACCOUNT', customPaymentCode: 'CA/NOREF' },
       { formOfPayment: 'INVOICE', invoiceDescription: 'AGT INVOICE' },
     ] as const) {
       const h = wire(

@@ -94,13 +94,29 @@ describe('los flags de precio estricto viajan SIEMPRE', () => {
 });
 
 describe('la forma de pago es la de la cuenta, nunca tarjeta (D1)', () => {
-  it.each(['CASH', 'ON_ACCOUNT', 'INVOICE'] as const)(
-    '%s viaja sola, sin campos de tarjeta',
-    (type) => {
-      const body = build({ formOfPayment: type });
-      expect(body.formsOfPayment).toEqual([{ type }]);
-    },
-  );
+  it('ON_ACCOUNT lleva el código de la cuenta y sin él no se arma (Sabre 1.33)', () => {
+    const body = build({ formOfPayment: 'ON_ACCOUNT', customPaymentCode: 'CA/NOREF' });
+    expect(body.formsOfPayment).toEqual([{ type: 'ON_ACCOUNT', customPaymentCode: 'CA/NOREF' }]);
+    expect(ruleOf(() => build({ formOfPayment: 'ON_ACCOUNT' }))).toBe(
+      'CUSTOM_PAYMENT_CODE_REQUIRED',
+    );
+  });
+
+  it('el código de la cuenta no admite texto raro, una tarjeta ni otra forma de pago', () => {
+    for (const customPaymentCode of ['', 'á', 'x'.repeat(41), '4111111111111111', 'A 411111111']) {
+      expect(ruleOf(() => build({ formOfPayment: 'ON_ACCOUNT', customPaymentCode }))).toBe(
+        'CUSTOM_PAYMENT_CODE_INVALID',
+      );
+    }
+    expect(ruleOf(() => build({ formOfPayment: 'INVOICE', customPaymentCode: 'CA/NOREF' }))).toBe(
+      'CUSTOM_PAYMENT_CODE_WITHOUT_ON_ACCOUNT',
+    );
+  });
+
+  it.each(['CASH', 'INVOICE'] as const)('%s viaja sola, sin campos de tarjeta', (type) => {
+    const body = build({ formOfPayment: type });
+    expect(body.formsOfPayment).toEqual([{ type }]);
+  });
 
   it('PAYMENTCARD no compila y, si llega por un cast, no sale', () => {
     // @ts-expect-error — la emisión sólo admite CASH, ON_ACCOUNT o INVOICE.
@@ -303,7 +319,7 @@ describe('idempotencia: el mismo pedido da la misma clave', () => {
 
   it('un pedido distinto da una clave distinta', () => {
     const base = sabreFulfillIdempotencyKey(build());
-    expect(sabreFulfillIdempotencyKey(build({ formOfPayment: 'ON_ACCOUNT' }))).not.toBe(base);
+    expect(sabreFulfillIdempotencyKey(build({ formOfPayment: 'INVOICE' }))).not.toBe(base);
     expect(sabreFulfillIdempotencyKey(build({ confirmationId: 'ASDFGH' }))).not.toBe(base);
     expect(sabreFulfillIdempotencyKey(build({ commissionPercentage: 1 }))).not.toBe(base);
   });

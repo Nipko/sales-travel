@@ -387,6 +387,17 @@ describe('DespegarHotelProviderAdapter — lo que se paga en el hotel', () => {
     ]);
   });
 
+  it.each([
+    ['INCLUDED', true],
+    ['NOT_INCLUDED', false],
+    ['UNKNOWN', undefined],
+    [undefined, undefined],
+  ])('IVA de la tarifa: %s → %s, y nunca se inventa', async (iva_condition, esperado) => {
+    stubFetch(conPrecio(iva_condition === undefined ? {} : { iva_condition }));
+    const [pack] = (await pareja().neutral.getHotelRates(consulta, CTX)).roompacks;
+    expect(pack?.price.vatIncluded).toBe(esperado);
+  });
+
   it('sólo impuestos en destino: un cargo de impuestos; un total en cero no es cargo', async () => {
     stubFetch(conPrecio({ charge_at_destination: 0, taxes_at_destination: 3 }));
     const [pack] = (await pareja().neutral.getHotelRates(consulta, CTX)).roompacks;
@@ -976,7 +987,11 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
     });
   });
 
-  it('la cancelación hace los tres pasos y devuelve el reembolso que cotizó Despegar', async () => {
+  it.each([
+    ['ya la muestra cancelada', 'CANCELLED', 'final', 'CANCELLED'],
+    ['todavía la muestra emitida', 'ISSUED', 'in-progress', 'CANCELLATION_IN_PROGRESS'],
+    ['no se puede leer', undefined, 'in-progress', 'CANCELLATION_IN_PROGRESS'],
+  ])('tres pasos, reembolso cotizado y relectura: si %s', async (_, leido, settlement, estado) => {
     const { calls } = stubFetchSequence([
       {
         items: [
@@ -996,6 +1011,10 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
         },
       },
       { flow_id: 'CAN-7', product_id: 'p-1', product_type: 'HOTEL' },
+      // Una respuesta que no es la lista de reservas hace fallar la lectura.
+      leido === undefined
+        ? { items: 'ilegible' }
+        : { items: [{ id: 'i', product: { product_id: 'p-1', status: leido } }] },
     ]);
 
     const r = await pareja().neutral.cancelBooking(
@@ -1009,8 +1028,8 @@ describe('DespegarHotelProviderAdapter — post-venta', () => {
       success: true,
       warnings: [],
       refundAmount: { amountMinor: 15000, currency: 'USD' },
-      settlement: 'final',
-      bookingStatus: 'CANCELLED',
+      settlement,
+      bookingStatus: estado,
     });
   });
 

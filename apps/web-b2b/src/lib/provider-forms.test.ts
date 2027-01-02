@@ -66,7 +66,11 @@ describe('catálogo de proveedores', () => {
     });
     expect(payload.credentials['password']).toBe(' p ');
     expect(payload.config).toMatchObject({ environment: 'pp', gds: '1G', contentSources: 'GDS' });
-    expect(form.draftIssues!(payload)['pcc']).toBeDefined();
+    expect(form.draftIssues!(payload)['config.pcc']).toBeDefined();
+    const factura = { ...payload, config: { pcc: '79JP', ticketingFormOfPayment: 'INVOICE' } };
+    expect(Object.keys(form.draftIssues!(factura))).toEqual(['config.invoiceNumber']);
+    const completa = { ...factura, config: { ...factura.config, invoiceNumber: 'F-1' } };
+    expect(form.draftIssues!(completa)).toEqual({});
     expect(form.draftIssues!({ ...payload, config: { ...payload.config, pcc: '79JP' } })).toEqual(
       {},
     );
@@ -182,6 +186,17 @@ describe('catálogo de proveedores', () => {
     expect(payment?.defaultValue).toBe('CASH');
     // D1: la lista es cerrada y sin tarjeta, aunque el contrato de Sabre sí la admita.
     expect(payment?.options?.map((o) => o.value)).toEqual(['CASH', 'ON_ACCOUNT', 'INVOICE']);
+
+    // Sabre 1.33: a cuenta no se emite sin el código, así que no se guarda sin él.
+    const issuesOf = (config: Record<string, string>) =>
+      sabre().draftIssues!({ credentials: {}, config });
+    expect(Object.keys(issuesOf({ ticketingFormOfPayment: 'ON_ACCOUNT' }))).toEqual([
+      'config.ticketingAccountCode',
+    ]);
+    expect(
+      issuesOf({ ticketingFormOfPayment: 'ON_ACCOUNT', ticketingAccountCode: 'CA/NOREF' }),
+    ).toEqual({});
+    expect(issuesOf({ ticketingFormOfPayment: 'CASH' })).toEqual({});
   });
 
   it('el margen ofrece sólo horas enteras de 0 a 72, con 2 por defecto', () => {

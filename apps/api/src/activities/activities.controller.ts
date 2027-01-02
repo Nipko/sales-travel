@@ -57,8 +57,8 @@ export class ActivitiesController {
 
   /** Si está encendido y qué sabe hacer. La web lo usa para mostrar la sección o el aviso. */
   @Get('status')
-  status(): ActivitiesStatus {
-    return this.activities.status();
+  async status(@CurrentUser() userId: string | undefined): Promise<ActivitiesStatus> {
+    return this.activities.statusFor(await this.tenant(userId));
   }
 
   @SalesOperation()

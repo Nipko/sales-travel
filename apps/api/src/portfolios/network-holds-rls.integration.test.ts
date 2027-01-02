@@ -53,6 +53,7 @@ const HELPERS = [
   'wallet_hold_chain(uuid,integer)',
   'wallet_hold_net(jsonb,text,text)',
   'wallet_hold_level_cost(uuid,text,bigint,integer)',
+  'wallet_hold_at_counter(jsonb,text)',
   'wallet_hold_decide(agency_portfolios,bigint)',
   'wallet_hold_emit(uuid,uuid,text,uuid,jsonb)',
   'wallet_hold_level_event(wallet_hold_levels,text,uuid,text,text,jsonb)',
@@ -72,9 +73,9 @@ const HELPERS = [
 const ENTRY_POINTS = [
   'wallet_hold_retain(uuid,uuid)',
   'wallet_hold_settle(uuid,uuid,text)',
-  'wallet_hold_preview(text,uuid,text,text,bigint,bigint)',
+  'wallet_hold_preview(text,uuid,text,text,bigint,bigint,bigint)',
   'wallet_hold_report_block(uuid)',
-  'wallet_hold_report_preview_block(text,uuid,text,text,bigint,bigint)',
+  'wallet_hold_report_preview_block(text,uuid,text,text,bigint,bigint,bigint)',
   // 0086: el ajuste por servicios adicionales de una orden confirmada.
   'wallet_hold_adjust(uuid,uuid,uuid,bigint)',
 ];

@@ -2525,8 +2525,8 @@
   "que": "Autos: la cartera retiene el total aunque el cliente pague impuestos o todo en el mostrador (pago en destino)",
   "donde": "Revisión de código: búsqueda de vuelos, autos y hoteles de Despegar",
   "casos": "",
-  "estado": "confirmado",
-  "nota": "⬜ founder",
+  "estado": "corregido",
+  "nota": "✅ 0117: se retiene sólo lo que AgentCars le cobra a la agencia",
   "fecha": "2026-12-12"
  },
  {

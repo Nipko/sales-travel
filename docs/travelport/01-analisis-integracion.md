@@ -1,7 +1,7 @@
 ---
 titulo: 'Travelport TripServices (JSON Air v11): análisis para integrarlo junto a Sabre y LATAM NDC'
 fecha: 2026-11-26
-estado: borrador 1 — leído contra la documentación pública, sin credenciales ni llamadas reales
+estado: análisis previo a construir; el carril ya está implementado y se probó en preproducción en diciembre de 2026 (docs/qa/02). Correcciones del 2027-01-02
 ---
 
 # Travelport: análisis de integración como tercer carril aéreo
@@ -74,7 +74,7 @@ comerciales en la mano.
 | Formato                    | XML NDC                   | REST JSON (BFM, Booking Management)   | REST JSON propio (Catalog/Offer/Reservation), **no NDC XML**                |
 | Reserva                    | `OrderCreate` (1 llamada) | `createBooking` (1 llamada)           | Workbench: crear → oferta → viajeros → contacto → commit (stateful, 30 min) |
 | Emisión                    | Aerolínea                 | `fulfillTickets` desde PCC de emisión | GDS: Travelport; NDC: la aerolínea. Mismo `commit` con pago en el workbench |
-| Void                       | `OrderCancel`             | `cancelBooking` + void                | GDS `PUT ticket/tickets/updatestatus/{id}`; NDC cancel en workbench         |
+| Void                       | `OrderCancel`             | `cancelBooking` + void                | GDS `POST /11/documents/void`; NDC cancel en workbench                      |
 | Reembolso                  | Parcial                   | Por construir                         | **GDS no soportado por la API**; NDC sí (refund quote + cancel)             |
 | Asientos / ancillaries     | `ServiceList`             | Hecho (`seats/`, `ancillaries/`)      | Sí, GDS y NDC; sólo EMD-A                                                   |
 | Credencial por nodo (BYOC) | Cuenta LATAM              | EPR + PCC + PCC de emisión            | OAuth (user/pass/client) + access group o `TVP-PCC-CORE` `{PCC}_{GDS}`      |
@@ -162,7 +162,7 @@ Rutas relativas a `/11/air/` salvo aviso. Puertos en `packages/domain/src/ports/
   los de la búsqueda.
 - Modificadores útiles: `fareType` (`PublicAndPrivateFares` por defecto, `NetFaresOnly` en GDS), `currencyCode`,
   `validatingCarrier`, `OrganizationIdentifier` (account code), `SellCity`.
-- Con el BIN de la tarjeta (4–6 dígitos) devuelve cargos OB. **No mandamos BIN** en fase 1 (sin tarjetas, §6).
+- Con el BIN de la tarjeta (6–11 dígitos) devuelve cargos OB. **No mandamos BIN** en fase 1 (sin tarjetas, §6).
 - Reglas: `GET farerule/farerules` (corto, largo o estructurado ATPCO Cat 31/33/16). En NDC sólo penalidades.
 
 ### 4.3 Reserva → `OrderCreatePort` + `AuditedOrderCreatePort`
@@ -170,8 +170,8 @@ Rutas relativas a `/11/air/` salvo aviso. Puertos en `packages/domain/src/ports/
 Secuencia (VERIFICADO-DOC, Booking Guide):
 
 1. `POST book/session/reservationworkbench` → `workbenchID`.
-2. `POST book/airoffer/reservationworkbench/{id}/offers/buildfromcatalogofferings` (o `buildfromproducts`).
-3. `POST book/traveler/reservationworkbench/{id}/travelers/list` (todos los viajeros en una llamada; INF exige ADT).
+2. `POST book/airoffer/reservationworkbench/{id}/offers/buildfromcatalogproductofferings` (o `buildfromproducts`).
+3. `POST book/traveler/reservationworkbench/{id}/travelers` (uno por llamada; INF exige ADT).
 4. `POST book/primarycontact/reservationworkbench/{id}/primarycontacts`.
 5. Opcional: SSR (`specialservices/list`), remarks (`reservationcomments/list`), accounting, travel agency.
 6. `POST book/reservation/reservations/{id}` → **commit**: crea la reserva retenida (o emite si hay pago, §4.5).
@@ -213,7 +213,7 @@ Diseño del saga [INFERIDO]:
 - Emitir: workbench post-commit → `POST payment/reservationworkbench/{id}/formofpayment` → `POST
 paymentoffer/reservationworkbench/{id}/payments` (referencia a los offer IDs, una FOP por request) → commit.
 - Listar/leer tiquetes: `GET receipt/reservations/{locator}/receipts`, `POST ticket/tickets/getbylocator`.
-- **Void GDS:** `PUT ticket/tickets/updatestatus/{ticketID}` o en lote `POST /11/documents/void`. Encaja directo con
+- **Void GDS:** `POST /11/documents/void`, en lote. Encaja directo con
   `TICKET_OPERATIONS = ['VOID']` de `apps/api/src/providers/provider.types.ts`.
 - **Void/cancel NDC:** workbench post-commit → `POST receipt/reservation/{id}/receipts?OfferIdentifier=…`
   (⚠️ la cabecera común escribe `receipt/reservations`; confirmar).
@@ -259,7 +259,7 @@ paymentoffer/reservationworkbench/{id}/payments` (referencia a los offer IDs, un
 ## 6. Pagos y PCI
 
 - Fase 1 es SAQ-A: nunca PAN/CVV en servidor (`CLAUDE.md`). Con Travelport la emisión GDS se hace con FOP
-  **cash/agencia/factura** a BSP, igual que el carril Sabre. Las FOP con tarjeta quedan fuera.
+  **efectivo y factura** a BSP, igual que el carril Sabre. Las FOP con tarjeta quedan fuera.
 - Travelport Pay (tokenización, 3-D Secure) existe en el portal. **No lo evaluamos**; sería una decisión con el
   founder porque introduce un proveedor de pagos que no está en el stack.
 - Algunas FOP están restringidas por punto de venta (error 1593): lo descubre el sandbox.

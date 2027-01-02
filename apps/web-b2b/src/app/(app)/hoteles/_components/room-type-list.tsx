@@ -271,6 +271,7 @@ function hasConditions(row: HotelRateRow): boolean {
     row.transfers ||
     row.included.length > 0 ||
     row.atHotel.length > 0 ||
+    row.vatNote !== undefined ||
     row.extraGuest !== undefined ||
     row.commission !== undefined
   );
@@ -282,6 +283,9 @@ function PlanConditions({ row }: { row: HotelRateRow }) {
     <>
       <RateExtras row={row} withPromotions={false} />
       <AtHotelCharges row={row} />
+      {row.vatNote ? (
+        <p className="text-[11px] text-[var(--color-fg-muted)]">{row.vatNote}</p>
+      ) : null}
       {row.extraGuest ? (
         <p className="text-[11px] text-[var(--color-fg-muted)]">
           Cargo por huésped adicional: {formatMoney(row.extraGuest)}. Informativo, no está en el

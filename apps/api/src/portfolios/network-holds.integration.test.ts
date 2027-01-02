@@ -148,13 +148,14 @@ d('retención en cascada por la red (0060, como app_user)', () => {
       currency: string;
       sale: number;
       net: number | null;
+      atCounter?: number;
       vertical?: string;
       provider?: string;
     },
   ): Promise<{ status: string; reason: string | null }> {
     return as({ tenantId: seller }, async (c) => {
       const { rows } = await c.query<{ status: string; reason: string | null }>(
-        'SELECT * FROM wallet_hold_preview($1, $2::uuid, $3, $4, $5::bigint, $6::bigint)',
+        'SELECT * FROM wallet_hold_preview($1, $2::uuid, $3, $4, $5::bigint, $6::bigint, $7::bigint)',
         [
           q.provider ?? net.provider,
           q.account,
@@ -162,6 +163,7 @@ d('retención en cascada por la red (0060, como app_user)', () => {
           q.currency,
           q.sale,
           q.net,
+          q.atCounter ?? 0,
         ],
       );
       return rows[0]!;
@@ -178,7 +180,7 @@ d('retención en cascada por la red (0060, como app_user)', () => {
     owner: AccountOwner | null,
     opts: {
       currency?: string;
-      pricing?: { netMinor: unknown; currency: unknown } | null;
+      pricing?: { netMinor: unknown; currency: unknown; atCounterMinor?: unknown } | null;
       /** `selected_offer` entero (p. ej. una oferta de vuelos), en vez del armado con `pricing`. */
       selectedOffer?: Record<string, unknown>;
       /** `null` = la orden no dice su vertical (vuelos: la base asume 'flights'). */
@@ -381,6 +383,67 @@ d('retención en cascada por la red (0060, como app_user)', () => {
         [2, '105000'],
       ]);
       await closeFailed(id('S1'), orderId, net.sellers.S1);
+    });
+
+    it('lo que se paga en el mostrador no lo retiene ningún nivel, y al liberar vuelve lo mismo (0117)', async () => {
+      const before = await balances('USD');
+      const orderId = await openOrder('S1', 'P', {
+        pricing: { netMinor: 100_000, currency: 'USD', atCounterMinor: 20_000 },
+      });
+      await retain(id('S1'), orderId, net.sellers.S1);
+      expect((await levels(orderId)).map((l) => [l.depth, l.amount_minor])).toEqual([
+        [0, '119709'],
+        [1, '93400'],
+        [2, '85000'],
+      ]);
+      await closeFailed(id('S1'), orderId, net.sellers.S1);
+      expect(await balances('USD')).toEqual(before);
+    });
+
+    it('un mostrador ilegible o en otra moneda no descuenta nada; uno que cubre la venta no retiene', async () => {
+      for (const pricing of [
+        { netMinor: 100_000, currency: 'USD', atCounterMinor: -5 },
+        { netMinor: 100_000, currency: 'USD', atCounterMinor: '2e4' },
+      ]) {
+        const orderId = await openOrder('S1', 'P', { pricing });
+        await retain(id('S1'), orderId, net.sellers.S1);
+        expect((await levels(orderId))[0]?.amount_minor).toBe('139709');
+        await closeFailed(id('S1'), orderId, net.sellers.S1);
+      }
+      const all = await openOrder('S1', 'P', {
+        pricing: { netMinor: 100_000, currency: 'USD', atCounterMinor: 139_709 },
+      });
+      expect((await failure(retain(id('S1'), all, net.sellers.S1))).constraint).toBe(
+        'hold_amount_invalid',
+      );
+    });
+
+    it('el aviso previo descuenta el mostrador igual que la retención (0117)', async () => {
+      const q = { account: accountOf('P'), currency: 'USD', sale: 139_709, net: 100_000 };
+      // El cupo de S1 cubre justo la venta sin el mostrador.
+      await admin.query(
+        `UPDATE agency_portfolios SET credit_limit_minor = 119709 - balance_minor
+          WHERE tenant_id = $1 AND currency = 'USD'`,
+        [id('S1')],
+      );
+      try {
+        expect(await preview(id('S1'), q)).toMatchObject({ status: 'blocked' });
+        expect(await preview(id('S1'), { ...q, atCounter: 20_000 })).toMatchObject({
+          status: 'ok',
+        });
+        expect(await preview(id('S1'), { ...q, atCounter: 19_999 })).toMatchObject({
+          status: 'blocked',
+        });
+        expect(await preview(id('S1'), { ...q, atCounter: 139_709 })).toMatchObject({
+          status: 'unknown',
+        });
+      } finally {
+        await admin.query(
+          `UPDATE agency_portfolios SET credit_limit_minor = $2
+            WHERE tenant_id = $1 AND currency = 'USD'`,
+          [id('S1'), HUGE_CREDIT],
+        );
+      }
     });
 
     it('los eventos: uno por nivel en el dueño de la cartera, con actor sólo en depth 0 y sin nombres', async () => {

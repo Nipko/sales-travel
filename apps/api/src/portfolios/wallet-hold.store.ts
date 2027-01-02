@@ -254,6 +254,8 @@ function quoteParams(quote: BookingHoldQuote): unknown[] | undefined {
   if (account !== null && !UUID_RE.test(account)) return undefined;
   if (quote.netMinor !== null && !safePositive(quote.netMinor)) return undefined;
   if (!safePositive(quote.amount.amountMinor)) return undefined;
+  const atCounter = quote.atCounterMinor ?? 0;
+  if (atCounter !== 0 && !safePositive(atCounter)) return undefined;
   return [
     quote.providerCode,
     account,
@@ -261,6 +263,7 @@ function quoteParams(quote: BookingHoldQuote): unknown[] | undefined {
     quote.amount.currency,
     quote.amount.amountMinor,
     quote.netMinor,
+    atCounter,
   ];
 }
 
@@ -389,7 +392,7 @@ export class WalletHoldStore {
     const { rows } = await trx.executeQuery<unknown>(
       CompiledQuery.raw(
         `SELECT status, reason
-           FROM public.wallet_hold_preview($1::text, $2::uuid, $3::text, $4::text, $5::bigint, $6::bigint)`,
+           FROM public.wallet_hold_preview($1::text, $2::uuid, $3::text, $4::text, $5::bigint, $6::bigint, $7::bigint)`,
         params,
       ),
     );
@@ -428,7 +431,7 @@ export class WalletHoldStore {
       tenantId,
       'stage=prebook',
       `SELECT public.wallet_hold_report_preview_block(
-         $1::text, $2::uuid, $3::text, $4::text, $5::bigint, $6::bigint)`,
+         $1::text, $2::uuid, $3::text, $4::text, $5::bigint, $6::bigint, $7::bigint)`,
       params,
     );
   }

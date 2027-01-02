@@ -824,6 +824,7 @@ superadmin esté en el nodo que esté. Marcadas con ❌, las que siguen siendo d
 /admin/plataforma/reservas       -- Reservas de la red: búsqueda, ficha y post-venta del superadmin (0076)
 /admin/plataforma/carteras       -- cola de depósitos informados de toda la red
 /admin/plataforma/proveedores    -- habilitación, apagado de emergencia y circuito por proveedor (0048, 0077)
+/admin/plataforma/formas-de-pago -- tablero: lo que ofrece cada API y su interruptor global (doc 23)
 /admin/plataforma/gobierno       -- perfiles de gobierno y reglas globales (0089, doc 17)
 /admin/plataforma/superadmins    -- dar y quitar superadmins, pleno o supervisado; solicitudes (0092, doc 16)
 /admin/plataforma/sistema        -- procesos que corren solos
@@ -1210,7 +1211,7 @@ Implementado y sin el detalle de abajo (cada uno con su doc):
 
 ```
 -- Gobierno de proveedores y formas de pago (0089, doc 17). Escrituras: solicitud si el superadmin es supervisado.
-GET    /admin/governance/catalog · /profiles · /rules · /tenants/:tenantId
+GET    /admin/governance/catalog · /profiles · /rules · /tenants/:tenantId · /payment-board
 POST   /admin/governance/profiles · /profiles/:id/duplicate · /profiles/:id/archive
 PUT    /admin/governance/profiles/:id · /profiles/:id/default · /rules · /tenants/:tenantId/profile
 

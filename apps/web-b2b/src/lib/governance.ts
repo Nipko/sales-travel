@@ -10,7 +10,7 @@ import type { EnablementChangeDialog } from './provider-enablement';
  * y las frases con que la pantalla explica de dónde sale cada celda.
  */
 
-export type GovernanceVertical = 'flights' | 'hotels' | 'cars';
+export type GovernanceVertical = 'flights' | 'hotels' | 'cars' | 'activities';
 export type PaymentPciScope = 'none' | 'saq-a' | 'out-of-scope';
 
 export interface GovernedPaymentMethod {
@@ -97,7 +97,7 @@ export interface TenantGovernance {
 
 type Raw = Record<string, unknown>;
 
-const VERTICALS: readonly string[] = ['flights', 'hotels', 'cars'];
+const VERTICALS: readonly string[] = ['flights', 'hotels', 'cars', 'activities'];
 const PCI_SCOPES: readonly string[] = ['none', 'saq-a', 'out-of-scope'];
 
 function isRecord(value: unknown): value is Raw {
@@ -389,13 +389,14 @@ const VERTICAL_LABELS: Readonly<Record<GovernanceVertical, string>> = {
   flights: 'Vuelos',
   hotels: 'Hoteles',
   cars: 'Autos',
+  activities: 'Actividades',
 };
 
 /** Agrupa por vertical (vuelos, hoteles, autos), sin grupos vacíos. */
 export function groupCatalog(
   catalog: readonly GovernedProvider[],
 ): { vertical: GovernanceVertical; label: string; providers: GovernedProvider[] }[] {
-  return (['flights', 'hotels', 'cars'] as const)
+  return (['flights', 'hotels', 'cars', 'activities'] as const)
     .map((vertical) => ({
       vertical,
       label: VERTICAL_LABELS[vertical],

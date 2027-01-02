@@ -160,6 +160,7 @@ describe('navSections: la misma lista para el sidebar y la paleta', () => {
     ]);
     expect(group('Proveedores')).toEqual([
       ['Activación', '/admin/plataforma/proveedores'],
+      ['Formas de pago', '/admin/plataforma/formas-de-pago'],
       ['Gobierno', '/admin/plataforma/gobierno'],
       ['Credenciales', '/admin/proveedores'],
     ]);

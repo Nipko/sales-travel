@@ -52,6 +52,11 @@ export interface BookingHoldQuote {
    * esos niveles no se puede calcular y la retención se rechaza.
    */
   readonly netMinor: number | null;
+  /**
+   * Lo que el cliente le paga al proveedor en el mostrador (autos prepagados), incluido en `amount`
+   * y en `netMinor`: no se retiene en ningún nivel (0117). Sin él, se retiene todo.
+   */
+  readonly atCounterMinor?: number;
   readonly vertical: BookingHoldVertical;
   readonly providerCode: string;
   /**

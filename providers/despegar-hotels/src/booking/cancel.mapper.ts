@@ -13,8 +13,9 @@ interface RawCancelResponse {
 }
 
 /**
- * Mapea la respuesta de cancelación. Que el endpoint responda 2xx implica que la cancelación se
- * aceptó (es irreversible); el proveedor no devuelve montos/penalidad aquí.
+ * Mapea la respuesta de cancelación. Un 2xx sólo dice que Despegar RECIBIÓ la solicitud, que ya no
+ * se puede deshacer; no que la reserva esté cancelada (referencia de «Cancel», 2026-12-01). Eso lo
+ * dice después `/reservations`. El proveedor no devuelve montos ni penalidad aquí.
  */
 export function mapCancelResult(raw: RawCancelResponse): CancelReservationResult {
   const result: CancelReservationResult = { success: true };

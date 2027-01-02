@@ -589,6 +589,13 @@ export interface DespegarNeutralOptions {
   onMealPlanCatalogIssue?: (message: string) => void;
 }
 
+/** `option_type` de Despegar → código del catálogo de gobierno (`despegar-hotels`). */
+export const DESPEGAR_PAYMENT_METHOD = {
+  CURRENT_ACCOUNT: 'current_account',
+  DEFERRED: 'deferred',
+  ONE_CARD: 'card_token',
+} as const;
+
 // Lo lee el vendedor, que no puede arreglarlo: dice quién y dónde, sin nombres de campos internos.
 const MISSING_INVOICE =
   'Despegar no acepta reservas de tu agencia hasta que se carguen sus datos de facturación (Mi Red → Credenciales → Despegar). Avísale al administrador de tu agencia.';
@@ -867,6 +874,11 @@ export class DespegarHotelProviderAdapter
    */
   get accountEnvironment(): HotelAccountEnvironmentPort['accountEnvironment'] | undefined {
     return this.options.environment;
+  }
+
+  /** Con qué se paga una reserva `agency-credit` de esta cuenta, para el gobierno (doc 17). */
+  get bookPaymentMethod(): string {
+    return DESPEGAR_PAYMENT_METHOD[this.options.paymentType ?? 'CURRENT_ACCOUNT'];
   }
 
   /** Una ventana de un mes: `/reservations` pagina, pero una ventana corta acota cada lectura. */
@@ -1318,8 +1330,9 @@ export class DespegarHotelProviderAdapter
 
   /**
    * Los tres pasos de Despegar (habilitación, cotización, cancelación). El reembolso es el que
-   * cotizó Despegar; una cancelación con resolución `MANUAL` o un `flow_id` que no es `CAN-` queda
-   * en curso, no cancelada.
+   * cotizó Despegar. Un 2xx sólo confirma que recibieron la solicitud: la reserva se da por
+   * cancelada únicamente si la relectura ya la muestra `CANCELLED`. Si no, queda en curso y la
+   * cierra el calendario de verificación.
    */
   async cancelBooking(
     request: HotelCancelRequest,
@@ -1345,12 +1358,22 @@ export class DespegarHotelProviderAdapter
     const out: HotelCancelResult = { success: result.success, warnings: [] };
     const refund = refundOf(result.quote);
     if (refund !== undefined) out.refundAmount = refund;
-    const final =
-      result.flowId?.startsWith('CAN-') === true && result.quote?.resolution !== 'MANUAL';
+    const manual = result.quote?.resolution === 'MANUAL';
+    const final = !manual && (await this.readsCancelled(request.providerBookingId));
     out.settlement = final ? 'final' : 'in-progress';
     out.bookingStatus = final ? 'CANCELLED' : 'CANCELLATION_IN_PROGRESS';
-    if (result.quote?.resolution === 'MANUAL') out.warnings.push('cancel-manual-resolution');
+    if (manual) out.warnings.push('cancel-manual-resolution');
     return out;
+  }
+
+  /** La cancelación ya salió: si la relectura falla, no se sabe todavía, y nunca es un error. */
+  private async readsCancelled(providerBookingId: string): Promise<boolean> {
+    try {
+      const reservation = await this.acl.findHotelReservation(providerBookingId);
+      return reservation?.status === 'CANCELLED';
+    } catch {
+      return false;
+    }
   }
 
   /**

@@ -270,6 +270,7 @@ const SABRE_ACCOUNT_TICKETING_KEYS = {
   ticketingPolicy: 'policy',
   ticketingLeadHours: 'leadHours',
   ticketingFormOfPayment: 'formOfPayment',
+  ticketingAccountCode: 'customPaymentCode',
   pccTimeZone: 'pccTimeZone',
 } as const satisfies Record<string, keyof SabreTicketingSettings>;
 
@@ -1240,6 +1241,9 @@ export class SabreProviderFactory implements TenantProviderFactory<FlightProvide
       {
         // D1: la forma de pago es la de la cuenta (CASH, ON_ACCOUNT o INVOICE), nunca tarjeta.
         formOfPayment: ticketing.settings.formOfPayment,
+        ...(ticketing.settings.customPaymentCode === undefined
+          ? {}
+          : { customPaymentCode: ticketing.settings.customPaymentCode }),
         ...(ticketingPcc !== undefined && SABRE_PCC_PATTERN.test(ticketingPcc)
           ? { ticketingPcc }
           : {}),

@@ -114,7 +114,7 @@ describe('PortfoliosService.assertBookingHoldAffordable: el control previo, sin 
       {
         fn: 'wallet_hold_preview',
         tenantId: SUBAGENCIA,
-        params: ['tbo-hotels', CUENTA, 'hotels', 'USD', 34_012, 30_000],
+        params: ['tbo-hotels', CUENTA, 'hotels', 'USD', 34_012, 30_000, 0],
       },
     ]);
   });
@@ -289,7 +289,7 @@ describe('PortfoliosService.previewBookingHold: el aviso del PreBook, antes de c
     // En su propia transacción, después de la lectura; la base decide a quién y deduplica.
     expect(b.bank.log).toEqual(['wallet_hold_preview', 'wallet_hold_report_preview_block']);
     expect(b.bank.previewReports).toEqual([
-      { tenantId: SUBAGENCIA, params: ['tbo-hotels', CUENTA, 'hotels', 'USD', 34_012, 30_000] },
+      { tenantId: SUBAGENCIA, params: ['tbo-hotels', CUENTA, 'hotels', 'USD', 34_012, 30_000, 0] },
     ]);
     expect(b.bank.state.entries).toHaveLength(0);
   });

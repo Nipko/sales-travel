@@ -2,6 +2,7 @@ import { ConflictException, Logger } from '@nestjs/common';
 import { AgentCarsApiError } from '@sales-travel/agent-cars';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookingHoldRejectedError } from '../portfolios/booking-hold.js';
+import { carAgencyCharge, isPayAtDestinationCar } from './car-agency-charge.js';
 import { CarSelectionStore } from './car-selection.store.js';
 import type { ConfirmInput } from './cars.schemas.js';
 import { CarsService } from './cars.service.js';
@@ -53,10 +54,10 @@ const INPUT = {
 
 const BOOKED = { confirmationCode: 'ABC123', sippCode: 'ECMR', rateCode: 'B', status: 'confirmed' };
 
-async function setup(wired = true) {
+async function setup(wired = true, quoted: Record<string, unknown> = SELECTION) {
   const calls: string[] = [];
   const adapter = {
-    getSelection: vi.fn(() => Promise.resolve(SELECTION)),
+    getSelection: vi.fn(() => Promise.resolve(quoted)),
     confirm: vi.fn(() => {
       calls.push('confirm');
       return Promise.resolve<Record<string, string>>(BOOKED);
@@ -110,7 +111,7 @@ async function setup(wired = true) {
   };
   const audit = { emit: vi.fn(() => Promise.resolve()) };
   const selections = new CarSelectionStore();
-  await selections.remember(TENANT, SELECTION as never, INPUT);
+  await selections.remember(TENANT, quoted as never, INPUT);
   const service = new CarsService(
     factory as never,
     {} as never,
@@ -162,6 +163,8 @@ describe('CarsService.book: la cartera antes de AgentCars (CAMP-30)', () => {
       {
         amount: { amountMinor: 15000, currency: 'USD' },
         netMinor: 14350,
+        // Lo que el cliente paga en el mostrador no se retiene (CAMP-166).
+        atCounterMinor: 2550,
         vertical: 'cars',
         providerCode: 'agent-cars',
         providerAccountId: null,
@@ -182,7 +185,9 @@ describe('CarsService.book: la cartera antes de AgentCars (CAMP-30)', () => {
       currency: 'USD',
       providerAccountId: null,
       // La base lee de acá el neto para el costo de cada nivel de la red.
-      selectedOffer: { pricing: { netMinor: 14350, finalMinor: 15000, currency: 'USD' } },
+      selectedOffer: {
+        pricing: { netMinor: 14350, finalMinor: 15000, currency: 'USD', atCounterMinor: 2550 },
+      },
     });
   });
 
@@ -302,5 +307,105 @@ describe('CarsService.getSelection: el aviso de cartera antes del checkout (CAMP
       }),
       { reportNetworkBlock: true },
     );
+  });
+});
+
+/*
+ * CAMP-166 (decisión del founder del 2027-01-02): se retiene sólo lo que AgentCars le cobra a la
+ * agencia. En prepago, la venta menos lo del mostrador; con pago en destino, nada.
+ */
+describe('CarsService: qué retiene según el modo de pago (CAMP-166)', () => {
+  const POD = { ...SELECTION, paymentOption: 'pod' };
+  const POD_INPUT = { ...INPUT, paymentType: 'pod' } as ConfirmInput;
+  const SEARCH = {
+    pickUpLocation: 'MIA',
+    dropOffLocation: 'MIA',
+    pickUpDate: '2026-12-01',
+    dropOffDate: '2026-12-05',
+    pickUpHour: '1000',
+    dropOffHour: '1000',
+    rateType: 'best',
+    country: 'US',
+    companyCode: 'ZE',
+    sippCode: 'ECMR',
+  } as const;
+
+  it('pago en destino: abre la orden y confirma sin mirar ni retener la cartera', async () => {
+    const s = await setup(true, POD);
+    s.policy.assertBookingHoldAffordable.mockRejectedValue(
+      new BookingHoldRejectedError('PORTFOLIO_CURRENCY_NOT_ENABLED', { amountCurrency: 'USD' }),
+    );
+
+    const res = await s.service.book(TENANT, USER, POD_INPUT, KEY);
+
+    expect(res).toEqual({ ...BOOKED, recorded: true });
+    expect(s.calls).toEqual(['open', 'confirm', 'settle:confirmed']);
+    expect(s.policy.holdBookingIntent).not.toHaveBeenCalled();
+    // La orden sigue diciendo la venta entera, y nada de lo que se paga aparte.
+    const opened = (s.intents.openExternalCreateIntent.mock.calls[0] as unknown[])[2];
+    expect(opened).toMatchObject({
+      totalAmountMinor: 15000,
+      selectedOffer: { paymentType: 'pod', pricing: { finalMinor: 15000 } },
+    });
+    expect(JSON.stringify(opened)).not.toContain('atCounterMinor');
+  });
+
+  it('un prepago que se paga entero en el mostrador tampoco retiene', async () => {
+    const s = await setup(true, {
+      ...SELECTION,
+      base: { amountMinor: 0, currency: 'USD' },
+      tax: SELECTION.rateAmount,
+    });
+    await s.service.book(TENANT, USER, { ...INPUT, realBase: 0, realTax: 143.5 }, KEY);
+    expect(s.calls).toEqual(['open', 'confirm', 'settle:confirmed']);
+  });
+
+  it('la orden confirmada conserva lo del mostrador', async () => {
+    const s = await setup();
+    await s.service.book(TENANT, USER, INPUT, KEY);
+    expect(s.intents.settleExternalCreateIntent).toHaveBeenCalledWith(
+      TENANT,
+      expect.anything(),
+      expect.objectContaining({
+        snapshot: expect.objectContaining({
+          totalAmountMinor: 15000,
+          selectedOffer: expect.objectContaining({
+            pricing: expect.objectContaining({ atCounterMinor: 2550 }) as unknown,
+          }) as unknown,
+        }) as unknown,
+      }),
+    );
+  });
+
+  it('la selección con pago en destino no trae aviso de cartera', async () => {
+    const s = await setup(true, POD);
+    const internals = s.service as unknown as {
+      resolveSource: () => Promise<string>;
+      withPricing: (o: unknown[]) => Promise<unknown[]>;
+    };
+    vi.spyOn(internals, 'resolveSource').mockResolvedValue('CO');
+    vi.spyOn(internals, 'withPricing').mockImplementation((o) => Promise.resolve(o));
+
+    const selection = await s.service.getSelection(TENANT, { ...SEARCH, paymentType: 'pod' });
+
+    expect(selection.funding).toBeUndefined();
+    expect(s.policy.previewBookingHold).not.toHaveBeenCalled();
+  });
+
+  it('carAgencyCharge: un mostrador en otra moneda no se descuenta', () => {
+    const total = { amountMinor: 14350, currency: 'USD' };
+    expect(carAgencyCharge('ppd', total, { amountMinor: 2550, currency: 'USD' })).toEqual({
+      atCounterMinor: 2550,
+    });
+    expect(carAgencyCharge('ppd', total, { amountMinor: 2550, currency: 'COP' })).toEqual({
+      atCounterMinor: 0,
+    });
+    expect(carAgencyCharge('pod', total, { amountMinor: 0, currency: 'USD' })).toBeUndefined();
+  });
+
+  it('isPayAtDestinationCar lee el modo de pago guardado en la orden', () => {
+    expect(isPayAtDestinationCar({ paymentType: 'pod' })).toBe(true);
+    expect(isPayAtDestinationCar({ paymentType: 'ppd' })).toBe(false);
+    expect(isPayAtDestinationCar(null)).toBe(false);
   });
 });

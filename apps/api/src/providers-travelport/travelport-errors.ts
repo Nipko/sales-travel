@@ -13,6 +13,10 @@ const NOT_SUPPORTED: Readonly<Record<string, string>> = {
     'Los servicios adicionales (equipaje, asientos) todavía no están disponibles con Travelport.',
   reshop: 'Los cambios de itinerario todavía no están disponibles con Travelport.',
   issue: 'La emisión con Travelport todavía no está habilitada en la plataforma.',
+  'issue-invoice-number':
+    'La cuenta de Travelport emite con factura y le falta el número de factura. No se emitió nada. Cárgalo en Mi Red → Credenciales → Travelport y vuelve a pedir la emisión.',
+  'issue-invoice-ndc':
+    'Esta reserva es NDC y Travelport sólo admite factura en reservas GDS. No se emitió nada: hay que emitirla con una cuenta que use efectivo.',
   void: 'La anulación de tiquetes con Travelport todavía no está habilitada en la plataforma.',
   'void-ndc':
     'Esta reserva es NDC: la anulación la hace la aerolínea y no está disponible por Travelport.',

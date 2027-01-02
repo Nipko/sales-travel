@@ -98,6 +98,18 @@ describe('PortfoliosService.holdBooking', () => {
     expect(h.bank.state.entries).toHaveLength(0);
   });
 
+  it('no retiene un auto con pago en destino: lo cobra la arrendadora (CAMP-166)', async () => {
+    const h = harness({
+      order: { vertical: 'cars', provider: 'agent-cars', selected_offer: { paymentType: 'pod' } },
+    });
+
+    const err = await h.service.holdBooking(TENANT, ORDER, USER).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ConflictException);
+    expect((err as ConflictException).message).toMatch(/en el mostrador/);
+    expect(h.bank.state.entries).toHaveLength(0);
+  });
+
   it('un auto retiene aunque su código no liquide por la red de vuelos; una oferta real también', async () => {
     const car = harness({
       order: { vertical: 'cars', provider: 'agent-cars' },

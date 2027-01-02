@@ -234,6 +234,27 @@ describe('hotelRateRows — orden y contenido de cada fila', () => {
     expect(row?.included).toHaveLength(1);
   });
 
+  it('dice si el precio incluye el IVA sólo cuando el proveedor lo informó', () => {
+    const nota = (vatIncluded?: boolean) =>
+      hotelRateRows(
+        {
+          roompacks: [
+            tarifa('A', 100_00, 'despegar-hotels', {
+              price: {
+                total: { amountMinor: 100_00, currency: 'COP' },
+                taxesDetail: [],
+                ...(vatIncluded === undefined ? {} : { vatIncluded }),
+              },
+            }),
+          ],
+        },
+        false,
+      )[0]?.vatNote;
+    expect(nota(true)).toBe('IVA incluido');
+    expect(nota(false)).toBe('El precio no incluye el IVA');
+    expect(nota()).toBeUndefined();
+  });
+
   it('el cargo por huésped adicional queda aparte, nunca en el precio (RF-11 CA 4)', () => {
     const extra = { amountMinor: 30_00, currency: 'USD' };
     const [row] = hotelRateRows(
@@ -251,6 +272,7 @@ describe('hotelRateRows — orden y contenido de cada fila', () => {
       false,
     );
     expect(row?.extraGuest).toEqual(extra);
+    expect(row?.vatNote).toBeUndefined();
     expect(row?.sale.amountMinor).toBe(100_00);
   });
 
