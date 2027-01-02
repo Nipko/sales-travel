@@ -721,6 +721,16 @@ describe('BookingDetailsbasedondate: una ventana', () => {
     expect(report.bookings).toEqual([]);
   });
 
+  it('el 500 "No Booking exist…" de producción (2027-01-02) también: cero filas en una llamada', async () => {
+    const h = harness({
+      byDate: () =>
+        json({ Status: { Code: 500, Description: 'No Booking exist for the requested input' } }),
+    });
+    const report = await h.adapter.listBookingsByDateReport(WINDOW, CTX);
+    expect(report).toMatchObject({ window: WINDOW, bookings: [], attempts: 1 });
+    expect(h.calls).toHaveLength(1);
+  });
+
   it('es una lectura: un 500 se reintenta hasta 3 veces', async () => {
     const h = harness({ byDate: () => status(500) });
     await expect(h.adapter.listBookingsByDateReport(WINDOW, CTX)).rejects.toBeInstanceOf(

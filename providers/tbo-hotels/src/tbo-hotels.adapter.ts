@@ -710,8 +710,6 @@ export interface TboBookingsByDateReport extends TboBookingsByDateMapping {
   readonly durationMs: number;
 }
 
-const BY_DATE_PATH = TBO_OPERATIONS.bookingDetailsByDate.path;
-
 // ───────────────────────── Piezas ─────────────────────────
 
 const SEARCH_PATH = TBO_OPERATIONS.search.path;
@@ -1390,16 +1388,10 @@ export class TboHotelsAdapter
       requestSchema: TboBookingsByDateRequestSchema,
       responseSchema: TboBookingsByDateEnvelopeSchema,
     });
-    if (result.outcome !== 'SUCCESS') {
-      // Inalcanzable con la tabla actual; si alguien cambia la fila, un 201 tampoco es "vacío".
-      throw new TboResponseMappingError(
-        BY_DATE_PATH,
-        ['Status.Code:no_availability'],
-        result.requestId,
-      );
-    }
+    // El 500 "No Booking exist…" es la ventana sin reservas (04 §5.6): cero filas, por el mismo
+    // camino que un 200 con `BookingDetail` vacío. Un 201 no llega aquí: la fila no lo admite.
     const mapping = mapTboBookingsByDateResponse(
-      result.data,
+      result.outcome === 'SUCCESS' ? result.data : { BookingDetail: [] },
       { window, requestId: result.requestId },
       { metrics: this.#metrics, logger: this.#logger },
     );

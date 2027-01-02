@@ -39,6 +39,7 @@ vi.mock('./http/operations', async (importOriginal) => {
     sharedDeadline: false,
     lanes: ['background'],
     emptyOnNoHotelsFound: true,
+    emptyOnNoBookingExist: true,
   });
   return {
     ...original,
@@ -132,27 +133,30 @@ describe('Book y Cancel salen una vez aunque la tabla diga otra cosa', () => {
   });
 });
 
-describe('Book y Cancel: un 500 "No Hotels Found" sigue siendo incierto aunque la fila pida el vacío', () => {
-  const noHotelsFound = (): Response =>
-    new Response(JSON.stringify({ Status: { Code: 500, Description: 'No Hotels Found' } }), {
-      status: 200,
+describe.each(['No Hotels Found', 'No Booking exist for the requested input'])(
+  'Book y Cancel: un 500 "%s" sigue siendo incierto aunque la fila pida el vacío',
+  (description) => {
+    const empty = (): Response =>
+      new Response(JSON.stringify({ Status: { Code: 500, Description: description } }), {
+        status: 200,
+      });
+
+    it.each(GUARDED)('%s: UPSTREAM en una llamada, nunca un resultado vacío', async (op) => {
+      expect(TBO_OPERATIONS[op].emptyOnNoHotelsFound).toBe(true);
+      const { fetch, calls } = countingFetch(empty);
+      const error = await client(fetch)
+        .send(op, {})
+        .catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(TboApiError);
+      expect((error as TboApiError).kind).toBe('UPSTREAM');
+      expect(calls).toHaveLength(1);
     });
 
-  it.each(GUARDED)('%s: UPSTREAM en una llamada, nunca un resultado vacío', async (op) => {
-    expect(TBO_OPERATIONS[op].emptyOnNoHotelsFound).toBe(true);
-    const { fetch, calls } = countingFetch(noHotelsFound);
-    const error = await client(fetch)
-      .send(op, {})
-      .catch((err: unknown) => err);
-    expect(error).toBeInstanceOf(TboApiError);
-    expect((error as TboApiError).kind).toBe('UPSTREAM');
-    expect(calls).toHaveLength(1);
-  });
-
-  it('el control: en una lectura adulterada igual, la fila sí manda y es un vacío', async () => {
-    const { fetch, calls } = countingFetch(noHotelsFound);
-    const result = await client(fetch).send('bookingDetail', {});
-    expect(result).toMatchObject({ outcome: 'NO_AVAILABILITY', tboCode: 500 });
-    expect(calls).toHaveLength(1);
-  });
-});
+    it('el control: en una lectura adulterada igual, la fila sí manda y es un vacío', async () => {
+      const { fetch, calls } = countingFetch(empty);
+      const result = await client(fetch).send('bookingDetail', {});
+      expect(result).toMatchObject({ outcome: 'NO_AVAILABILITY', tboCode: 500 });
+      expect(calls).toHaveLength(1);
+    });
+  },
+);

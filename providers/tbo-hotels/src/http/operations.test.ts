@@ -99,6 +99,12 @@ describe('TBO_OPERATIONS: la tabla de 01 §3.1 y 08 RNF-01', () => {
     ]);
   });
 
+  it('sólo BookingDetailsbasedondate trata "No Booking exist…" como vacío (04 §5.6)', () => {
+    expect(NAMES.filter((name) => TBO_OPERATIONS[name].emptyOnNoBookingExist)).toEqual([
+      'bookingDetailsByDate',
+    ]);
+  });
+
   it('Status.Description no se loguea donde el request lleva datos personales (01 §11.1)', () => {
     expect(NAMES.filter((name) => !TBO_OPERATIONS[name].logDescription).sort()).toEqual([
       'book',

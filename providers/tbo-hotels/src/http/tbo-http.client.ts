@@ -537,6 +537,7 @@ export class TboHttpClient {
         envelope: spec.envelope,
         emptyOnNoAvailability: spec.emptyOnNoAvailability,
         emptyOnNoHotelsFound: !money && spec.emptyOnNoHotelsFound,
+        emptyOnNoBookingExist: !money && spec.emptyOnNoBookingExist,
         slowNoHotelsFoundMs:
           options.slowNoHotelsFoundMs !== undefined && Number.isFinite(options.slowNoHotelsFoundMs)
             ? Math.max(1, Math.floor(options.slowNoHotelsFoundMs))

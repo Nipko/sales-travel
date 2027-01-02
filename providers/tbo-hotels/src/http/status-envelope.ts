@@ -16,7 +16,9 @@ import type { TboOperationSpec } from './operations';
  * HotelDetails): un 500 "No Hotels Found" con HTTP 2xx es un vacío observado en producción —la
  * ciudad sin hoteles, el lote sin contenido en ese idioma (01 §8.5)—, pero sólo si llegó antes de
  * `slowNoHotelsFoundMs`. El mismo texto a los ≈ 5 s es el plazo interno de TBO vencido, no un
- * vacío, y sigue siendo el `UPSTREAM` de su código.
+ * vacío, y sigue siendo el `UPSTREAM` de su código. BookingDetailsbasedondate tiene la suya
+ * (`emptyOnNoBookingExist`): el 500 "No Booking exist for the requested input" de una ventana sin
+ * reservas, con las mismas condiciones.
  */
 
 /** Los 12 códigos de la tabla de p. 8-10, en el orden del PDF, con su desenlace (01 §8.3). */
@@ -43,12 +45,16 @@ export const TBO_DESCRIPTION_LOG_MAX = 120;
 
 /**
  * `NO_AVAILABILITY` es el resultado vacío de una operación que lo admite: el 201 de Search y el 500
- * "No Hotels Found" de TBOHotelCodeList y HotelDetails. Qué significa "vacío" lo decide quien llamó.
+ * "No Hotels Found" de TBOHotelCodeList y HotelDetails, o "No Booking exist…" de
+ * BookingDetailsbasedondate. Qué significa "vacío" lo decide quien llamó.
  */
 export type TboEnvelopeOutcome = 'SUCCESS' | 'NO_AVAILABILITY';
 
 /** `Status.Description` de la ciudad sin hoteles, sin espacios y en minúsculas (01 §8.5). */
 const NO_HOTELS_FOUND = 'nohotelsfound';
+
+/** La de una ventana sin reservas, igual: "No Booking exist for the requested input" (04 §5.6). */
+const NO_BOOKING_EXIST = 'nobookingexistfortherequestedinput';
 
 interface VerdictBase {
   /** `Status.Code` del cuerpo, sólo si hubo un envelope legible. */
@@ -63,7 +69,7 @@ interface VerdictBase {
  * Por qué una respuesta que la fila admitía como vacía se leyó como fallo. Va al log del intento
  * (`reason`), para distinguir en `tbo.http.error` el plazo vencido de TBO de cualquier otro 500.
  */
-export type TboVerdictReason = 'slow_no_hotels_found';
+export type TboVerdictReason = 'slow_no_hotels_found' | 'slow_no_booking_exist';
 
 export type TboEnvelopeVerdict =
   | (VerdictBase & {
@@ -80,10 +86,14 @@ export type TboEnvelopeVerdict =
 
 /** Las columnas de la fila que usa el clasificador, más el umbral de 01 §8.5 que fija el cliente. */
 export interface TboVerdictRules
-  extends Pick<TboOperationSpec, 'envelope' | 'emptyOnNoAvailability' | 'emptyOnNoHotelsFound'> {
+  extends Pick<
+    TboOperationSpec,
+    'envelope' | 'emptyOnNoAvailability' | 'emptyOnNoHotelsFound' | 'emptyOnNoBookingExist'
+  > {
   /**
    * Desde cuántos ms un "No Hotels Found" deja de ser la ciudad sin hoteles y es el plazo interno de
-   * TBO vencido (01 §8.5). Sólo lo lee la excepción de `emptyOnNoHotelsFound`.
+   * TBO vencido (01 §8.5). Sólo lo leen las excepciones de `emptyOnNoHotelsFound` y, por prudencia,
+   * de `emptyOnNoBookingExist`: de una ventana vacía se concluyen ausencias.
    */
   readonly slowNoHotelsFoundMs: number;
 }
@@ -148,8 +158,8 @@ function readDescription(raw: unknown): string | undefined {
 }
 
 /** Sobre el texto entero, no sobre el recorte del log: igual sin mayúsculas ni espacios, nada más. */
-function isNoHotelsFound(raw: unknown): boolean {
-  return typeof raw === 'string' && raw.replace(/\s+/g, '').toLowerCase() === NO_HOTELS_FOUND;
+function isText(raw: unknown, wanted: string): boolean {
+  return typeof raw === 'string' && raw.replace(/\s+/g, '').toLowerCase() === wanted;
 }
 
 type Envelope =
@@ -161,6 +171,7 @@ type Envelope =
       readonly casingVariant: boolean;
       readonly description: string | undefined;
       readonly noHotelsFound: boolean;
+      readonly noBookingExist: boolean;
     };
 
 function readEnvelope(value: unknown): Envelope {
@@ -185,7 +196,8 @@ function readEnvelope(value: unknown): Envelope {
     code: parsedCode,
     casingVariant,
     description: description.state === 'one' ? readDescription(description.value) : undefined,
-    noHotelsFound: description.state === 'one' && isNoHotelsFound(description.value),
+    noHotelsFound: description.state === 'one' && isText(description.value, NO_HOTELS_FOUND),
+    noBookingExist: description.state === 'one' && isText(description.value, NO_BOOKING_EXIST),
   };
 }
 
@@ -236,6 +248,20 @@ function isSlow(durationMs: number, slowMs: number): boolean {
   return !(durationMs < slowMs);
 }
 
+/**
+ * ¿Es el 500 que esta operación usa para decir "vacío"? Devuelve el motivo con que se registra si
+ * llegó demasiado tarde para creerlo, o `undefined` si es un 500 como cualquier otro.
+ */
+function emptyAs(
+  envelope: Extract<Envelope, { state: 'valid' }>,
+  operation: TboVerdictRules,
+): TboVerdictReason | undefined {
+  if (envelope.code !== 500) return undefined;
+  if (envelope.noHotelsFound && operation.emptyOnNoHotelsFound) return 'slow_no_hotels_found';
+  if (envelope.noBookingExist && operation.emptyOnNoBookingExist) return 'slow_no_booking_exist';
+  return undefined;
+}
+
 /** El algoritmo de 01 §10.3, pasos 4 a 6, con la excepción de 01 §8.5 en el paso 5. */
 export function classifyTboResponse(input: TboEnvelopeInput): TboEnvelopeVerdict {
   const { httpStatus, bodyText, operation } = input;
@@ -248,19 +274,15 @@ export function classifyTboResponse(input: TboEnvelopeInput): TboEnvelopeVerdict
     if (!parsed.ok) return { ...noEnvelope, ok: false, kind: 'MALFORMED_RESPONSE' };
     // Sólo con transporte 2xx, que es lo observado (01 §8.5): un HTTP de error con el mismo cuerpo
     // no se sabe qué es y sigue la regla general.
-    if (
-      envelope.state === 'valid' &&
-      envelope.code === 500 &&
-      envelope.noHotelsFound &&
-      operation.emptyOnNoHotelsFound
-    ) {
+    const slowReason = envelope.state === 'valid' ? emptyAs(envelope, operation) : undefined;
+    if (envelope.state === 'valid' && slowReason !== undefined) {
       const base = {
         tboCode: envelope.code,
         casingVariant: envelope.casingVariant,
         description: envelope.description,
       };
       if (isSlow(input.durationMs, operation.slowNoHotelsFoundMs)) {
-        return { ...base, ok: false, kind: 'UPSTREAM', reason: 'slow_no_hotels_found' };
+        return { ...base, ok: false, kind: 'UPSTREAM', reason: slowReason };
       }
       return { ...base, ok: true, outcome: 'NO_AVAILABILITY', data: parsed.value };
     }

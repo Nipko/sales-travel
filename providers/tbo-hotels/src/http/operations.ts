@@ -70,6 +70,13 @@ export interface TboOperationSpec {
    */
   readonly emptyOnNoHotelsFound: boolean;
   /**
+   * `Status.Code` 500 con `Description` "No Booking exist for the requested input", con las mismas
+   * condiciones que `emptyOnNoHotelsFound`: la ventana de BookingDetailsbasedondate sin reservas
+   * (producción, 2027-01-02; 04 §5.6). Sólo esa fila: en BookingDetail el mismo texto hablaría de UNA
+   * reserva, y que TBO no la encuentre no es un vacío inocuo. En Book y Cancel el cliente la ignora.
+   */
+  readonly emptyOnNoBookingExist: boolean;
+  /**
    * `Status.Description` puede ir al log, recortada, porque el request no lleva datos personales.
    * En Book, BookingDetail, Cancel y BookingDetailsbasedondate un 400 podría repetir un dato del
    * huésped (01 §11.1).
@@ -125,6 +132,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: true,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /** p. 19. 23 s (p. 8); segundo intento sólo tras un fallo rápido y dentro de los 23 s (C-24). */
@@ -140,6 +148,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /** p. 32. 120 s (p. 8). UN intento, siempre: la recuperación es BookingDetail a +120 s (p. 42). */
@@ -155,6 +164,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: false,
   }),
   /**
@@ -174,6 +184,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: false,
   }),
   /** p. 41. 60 s (INFERIDO, Q-09). UN intento, siempre: se concilia con BookingDetail. */
@@ -189,6 +200,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: false,
   }),
   /** p. 62, casing del PDF (Postman: `BookingDetailsBasedOnDate`). 60 s (INFERIDO). */
@@ -204,6 +216,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: true,
     logDescription: false,
   }),
   /** p. 51, GET. 30 s (INFERIDO). */
@@ -219,6 +232,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /** p. 53. 30 s (INFERIDO). */
@@ -234,6 +248,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /** p. 54-55, GET y en minúsculas. Devuelve todos los códigos: 180 s (INFERIDO). Sin `Status`. */
@@ -249,6 +264,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'optional',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: false,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /**
@@ -268,6 +284,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: true,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
   /**
@@ -288,6 +305,7 @@ export const TBO_OPERATIONS = Object.freeze({
     envelope: 'required',
     emptyOnNoAvailability: false,
     emptyOnNoHotelsFound: true,
+    emptyOnNoBookingExist: false,
     logDescription: true,
   }),
 });
