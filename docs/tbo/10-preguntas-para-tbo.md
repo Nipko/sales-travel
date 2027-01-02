@@ -1016,7 +1016,7 @@ different host?"_ ([01](./01-autenticacion-conectividad-y-errores.md) §2.4).
 
 **Por qué la necesitamos.** Es la base de la conciliación diaria y de la regla de "ausencia probada" que libera intentos inciertos (PV-C).
 
-**Postura si no responden.** Tramos de 60 días o menos, con un día de solapamiento hacia cada lado; vacío = `BookingDetail` ausente, `null` o `[]` con `Status.Code` 200; cualquier otro código es error, nunca "sin reservas" ([04](./04-post-venta-detalle-cancelacion-y-conciliacion.md) §5.3, §5.6, §9.5).
+**Postura si no responden.** Tramos de 60 días o menos, con un día de solapamiento hacia cada lado; vacío = `BookingDetail` ausente, `null` o `[]` con `Status.Code` 200; el 500 "No Booking exist for the requested input" es lo que TBO contesta a la parte (f) (observado en producción el 2027-01-02); cualquier otro código es error, nunca "sin reservas" ([04](./04-post-venta-detalle-cancelacion-y-conciliacion.md) §5.3, §5.6, §9.5).
 
 ### Q-58
 

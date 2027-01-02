@@ -193,6 +193,7 @@ function banco(
   const audit = new RecordingAuditService();
   const queue = new RecordingQueueService(opts.queueAccepts ?? true);
   const work = new InflightWorkRegistry();
+  const breaker = new CircuitBreakerService();
   const service = new ReconciliationService(
     hotelRegistry([proveedor], opts.flags ?? hotelFlags(false)),
     mem.asCredentials(),
@@ -202,12 +203,12 @@ function banco(
     mem.asIntents(),
     mem.asHolds(),
     mem.asHcn(),
-    new CircuitBreakerService(),
+    breaker,
     audit.asService(),
     queue.asService(),
     work,
   );
-  return { mem, proveedor, adapter: proveedor.listado, audit, queue, service, work };
+  return { mem, proveedor, adapter: proveedor.listado, audit, queue, service, work, breaker };
 }
 
 function correr(
@@ -427,6 +428,17 @@ describe('una respuesta que no vale no cambia nada (08 RF-28 CA)', () => {
     // En el último intento (o desde el barrido) no se relanza.
     b.mem.runs.length = 0;
     await expect(correr(b)).resolves.toMatchObject({ status: 'failed' });
+  });
+
+  it('por mucho que falle, no abre el circuito: las ventas del proveedor siguen saliendo', async () => {
+    const b = banco([]);
+    b.adapter.falla = Object.assign(new Error('socket hang up'), { retryable: true });
+
+    for (let i = 0; i < 6; i += 1) await correr(b);
+
+    expect(b.adapter.listBookingsByDate).toHaveBeenCalledTimes(6);
+    expect(b.breaker.snapshot()[PROVEEDOR]).toMatchObject({ state: 'closed', failures: 0 });
+    await expect(b.breaker.execute(PROVEEDOR, () => Promise.resolve('ok'))).resolves.toBe('ok');
   });
 
   it('con otra corrida en curso para la cuenta no hace nada', async () => {

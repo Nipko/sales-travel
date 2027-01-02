@@ -630,7 +630,9 @@ export class ReconciliationService implements OnApplicationBootstrap {
         const result = await this.breaker.execute(
           provider.code,
           () => adapter.listBookingsByDate({ from: window.from, to: window.to }, ctx),
-          { ...provider.circuit, scope: 'post-sale' },
+          // Pasiva: es un job por otro endpoint del proveedor. Que falle no dice que la búsqueda
+          // esté caída, y sus reintentos abrían el circuito y pausaban las ventas.
+          { ...provider.circuit, scope: 'post-sale', passive: true },
         );
         if (result.range.from !== window.from || result.range.to !== window.to) {
           throw new ReconciliationWindowMismatchError('range');
@@ -1393,7 +1395,7 @@ export class ReconciliationService implements OnApplicationBootstrap {
         this.breaker.execute(
           provider.code,
           () => provider.adapter.getBooking(locator, ctx, { purpose: 'background' }),
-          { ...provider.circuit, scope: 'post-sale' },
+          { ...provider.circuit, scope: 'post-sale', passive: true },
         ),
       );
       return { kind: 'read', view };

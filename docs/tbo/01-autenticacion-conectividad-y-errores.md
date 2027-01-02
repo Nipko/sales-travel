@@ -595,6 +595,13 @@ significa nada** hasta leer `Status.Code`.
   `UPSTREAM`. El respaldo en inglés y el aislamiento de un lote vacío entero son de `resolveTboHotelDetails`, no del
   cliente HTTP ([05](./05-contenido-estatico-e-inventario.md) §2.6.4, CE-23).
 
+- **BookingDetailsbasedondate, 500 "No Booking exist for the requested input"** (producción, 2027-01-02): una ventana
+  sin reservas llega como HTTP 200 con ese cuerpo de 80 bytes en ≈ 0,2 s. Hasta ese día el cliente lo leía como
+  `UPSTREAM`: la conciliación diaria falló todas las noches desde el 2026-09-29 y sus reintentos abrían el circuito que
+  comparte con las ventas. Desde entonces es una ventana con cero reservas, con la misma regla de tiempo (lento:
+  `UPSTREAM`, `reason: "slow_no_booking_exist"`) y sólo en esa fila (`emptyOnNoBookingExist`). Además, las llamadas de
+  la conciliación son pasivas para el breaker: respetan un circuito abierto, pero ya no lo mueven.
+
 **Códigos observados por operación** en la primera corrida del sync en producción, con la cuenta de test de TBO y
 `countries=CO`, `max_calls=200` (2026-09-29; log del workflow `Sync TBO inventory → Postgres`, líneas de la lista
 blanca de §11.1, nunca cuerpos):

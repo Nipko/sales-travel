@@ -309,6 +309,59 @@ describe('TBOHotelCodeList: 500 "No Hotels Found" es la ciudad sin hoteles (01 �
   });
 });
 
+describe('BookingDetailsbasedondate: 500 "No Booking exist…" es la ventana sin reservas (04 §5.6)', () => {
+  const BY_DATE = TBO_OPERATIONS.bookingDetailsByDate;
+  // El cuerpo literal de producción del 2027-01-02.
+  const TEXT = 'No Booking exist for the requested input';
+  const body = (description: unknown, code = 500): unknown => ({
+    Status: { Code: code, Description: description },
+  });
+
+  it('con HTTP 200 y rápido es un vacío', () => {
+    expect(classify(body(TEXT), 200, BY_DATE, 197)).toMatchObject({
+      ok: true,
+      outcome: 'NO_AVAILABILITY',
+      tboCode: 500,
+    });
+  });
+
+  it('lento no prueba que no haya reservas', () => {
+    expect(classify(body(TEXT), 200, BY_DATE, TBO_SLOW_NO_HOTELS_FOUND_MS)).toMatchObject({
+      ok: false,
+      kind: 'UPSTREAM',
+      reason: 'slow_no_booking_exist',
+    });
+  });
+
+  it.each(['Unexpected Error', 'No Booking exist', `${TEXT}.`, 'No Hotels Found', '', null])(
+    'otro 500 (%j) sigue siendo un fallo',
+    (description) => {
+      expect(classify(body(description), 200, BY_DATE)).toMatchObject({
+        ok: false,
+        kind: 'UPSTREAM',
+      });
+    },
+  );
+
+  it('con HTTP de error o con otro código sigue la regla general', () => {
+    expect(classify(body(TEXT), 500, BY_DATE)).toMatchObject({ ok: false, kind: 'UPSTREAM' });
+    expect(classify(body(TEXT, 400), 200, BY_DATE)).toMatchObject({
+      ok: false,
+      kind: 'CLIENT_BUG',
+    });
+  });
+
+  it.each(['bookingDetail', 'book', 'cancel', 'search', 'tboHotelCodeList'] as const)(
+    'en %s es UPSTREAM',
+    (name) => {
+      expect(classify(body(TEXT), 200, TBO_OPERATIONS[name])).toMatchObject({
+        ok: false,
+        kind: 'UPSTREAM',
+      });
+    },
+  );
+});
+
 describe('Status.Description (01 §8.6)', () => {
   it('no decide nada: el mismo código con otro texto da el mismo desenlace', () => {
     const a = classify({ Status: { Code: 207, Description: 'Successful' } }, 200, PREBOOK);
