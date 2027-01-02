@@ -53,7 +53,14 @@ export interface HotelProviderAdapter
     HotelPrebookPort,
     HotelBookPort,
     HotelBookingReadPort,
-    HotelCancelPort {}
+    HotelCancelPort {
+  /**
+   * Con qué forma de pago del catálogo de gobierno (`packages/domain/src/governance/catalog.ts`) se
+   * le paga al proveedor una reserva `agency-credit`. Depende de la cuenta, como
+   * `issueFormOfPayment` en vuelos. Sin ella no hay forma de pago elegible que gobernar (TBO).
+   */
+  readonly bookPaymentMethod?: string;
+}
 
 /**
  * Qué sabe hacer un proveedor de hoteles. Estático por proveedor: sirve para gatear la

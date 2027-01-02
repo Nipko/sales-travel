@@ -16,7 +16,7 @@ export interface GovernanceSnapshot {
   readonly rows: readonly GovernanceRow[];
 }
 
-interface ChainRow {
+export interface ChainRow {
   source: string;
   provider_code: string;
   payment_method: string;
@@ -25,6 +25,19 @@ interface ChainRow {
   enabled: boolean;
   profile_id: string | null;
   profile_name: string | null;
+}
+
+export function toGovernanceRow(r: ChainRow): GovernanceRow {
+  return {
+    source: r.source === 'profile' ? 'profile' : 'rule',
+    provider: r.provider_code,
+    method: r.payment_method,
+    tenantId: r.tenant_id,
+    depth: Number(r.lvl),
+    enabled: r.enabled,
+    profileId: r.profile_id,
+    profileName: r.profile_name,
+  };
 }
 
 /** Lo que el decisor de proveedores necesita. Existe para poder probarlo sin base. */
@@ -79,16 +92,7 @@ export class GovernanceStore implements GovernanceSource {
     ]);
     return {
       bootstrapped: Number(state.rows[0]?.n ?? 0) > 0,
-      rows: chain.rows.map((r) => ({
-        source: r.source === 'profile' ? 'profile' : 'rule',
-        provider: r.provider_code,
-        method: r.payment_method,
-        tenantId: r.tenant_id,
-        depth: Number(r.lvl),
-        enabled: r.enabled,
-        profileId: r.profile_id,
-        profileName: r.profile_name,
-      })),
+      rows: chain.rows.map(toGovernanceRow),
     };
   }
 }

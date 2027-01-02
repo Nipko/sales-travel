@@ -1,7 +1,7 @@
 ---
 titulo: 'Travelport JSON Air v11: referencia usada por el ACL y pendientes de sandbox'
 fecha: 2026-11-26
-estado: implementado sin credenciales; contrastado con el DevKit oficial v26.11.1 (2026-11-27), sin llamadas reales
+estado: implementado y probado en preproducción en diciembre de 2026 (docs/qa/02); contrastado con el DevKit v26.11.1 y con las notas de versión hasta el 2027-01-02
 ---
 
 # Travelport: referencia de la API y pendientes de sandbox
@@ -76,9 +76,9 @@ CatalogProductOfferingSelection[]{CatalogProductOfferingIdentifier, ProductIdent
 
 | Paso        | Llamada                                                                                                                          | Fuente                                |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| Crear       | `POST /11/air/book/session/reservationworkbench` cuerpo `{"ReservationID":{}}`                                                   | Verificado                            |
+| Crear       | `POST /11/air/book/session/reservationworkbench` cuerpo `{"@type":"ReservationID"}`                                              | Verificado                            |
 | Oferta      | `POST …/book/airoffer/reservationworkbench/{id}/offers/buildfromcatalogproductofferings`                                         | Verificado                            |
-| Viajeros    | `POST …/book/traveler/reservationworkbench/{id}/travelers/list` con `TravelerListRequest`                                        | Verificado (sin ejemplo de respuesta) |
+| Viajeros    | `POST …/book/traveler/reservationworkbench/{id}/travelers`, uno por llamada                                                      | Verificado (sin ejemplo de respuesta) |
 | Commit      | `POST /11/air/book/reservation/reservations/{id}` + `ReservationQueryCommitReservation`                                          | Verificado                            |
 | Descartar   | `DELETE /11/air/book/session/reservationworkbench/{id}`                                                                          | Lista de endpoints                    |
 | Post-commit | `POST …/reservationworkbench/buildfromlocator?Locator=` sin cuerpo                                                               | Verificado                            |
@@ -88,7 +88,7 @@ CatalogProductOfferingSelection[]{CatalogProductOfferingIdentifier, ProductIdent
 ### Emisión y void
 
 - FOP: `POST /11/air/payment/reservationworkbench/{id}/formofpayment` con `FormOfPaymentCash` o
-  `FormOfPaymentInvoice`; respuesta `FormofPaymentResponse.Identifier` (así escrito en la doc).
+  `FormOfPaymentInvoice` (la doc exige `InvoiceNumber`: la cuenta no se guarda ni emite sin él, y en NDC se corta antes de pagar); respuesta `FormofPaymentResponse.Identifier` (así escrito en la doc).
 - Pago: `POST /11/air/paymentoffer/reservationworkbench/{id}/payments` con
   `Payment{Amount{code,value}, FormOfPaymentIdentifier, OfferIdentifier[]}`.
 - Commit: el tiquete vuelve en `Receipt[@type=ReceiptPayment].Document[].Number`.
@@ -131,13 +131,13 @@ y `src/devkit.test.ts` las recorre.
 6. Una reserva **emitida y luego cancelada** queda sin `Offer`, con `ReceiptCancellation` y el tiquete aún en
    `ReceiptPayment`: se lee como cancelada, no emitida.
 
-## 4. Pendientes de sandbox (necesitan credenciales)
+## 4. Pendientes de sandbox
 
 1. **Host** `.net` (el DevKit usa variables; las URLs de autenticación son `.net`).
 2. **Viajeros**: si GDS acepta `NationalIdentityDocument` (cédula) y cómo se asocia un INF a su ADT (el DevKit no
    lo muestra).
 3. **Commit en dos pasos**: forma exacta de «Not Processed» con cambio de precio (sin ejemplo en el DevKit).
-4. **Void en lote con BSP** y `DocumentVoidListResponse` (el DevKit sólo trae el void individual, ARC).
+4. (Resuelto en diciembre de 2026: el void en lote funciona; un tiquete no anulable da el error 2999.) **Void en lote con BSP** y `DocumentVoidListResponse` (el DevKit sólo trae el void individual, ARC).
 5. **Códigos de error reales** de «sin disponibilidad», «oferta vencida», «reserva no encontrada».
 6. **Opciones por cuenta** que rompan en producción, como el TJR de Sabre (H-07).
 7. **Credenciales**: Travelport manda sólo `client_id`/`client_secret`; usuario y contraseña los crea el admin

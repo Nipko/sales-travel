@@ -172,6 +172,9 @@ export function humanizeSabreError(err: unknown): string {
 
   if (err instanceof SabreTicketingNotSentError) return EMISION_NO_ENVIADA[err.code];
   if (err instanceof SabreFulfillBuildError) {
+    if (err.rule === 'CUSTOM_PAYMENT_CODE_REQUIRED') {
+      return 'La cuenta de Sabre emite a cuenta (ON_ACCOUNT) y le falta el código de pago que Sabre exige. No se emitió nada. Cárgalo en Mi Red → Credenciales → Sabre y vuelve a pedir la emisión.';
+    }
     // Como la cancelación: la regla es nuestra y cerrada, y dice qué dato no permitió armarla.
     return `No pudimos armar la emisión de esta reserva (${err.rule}). No se emitió nada; ya quedó registrado para el equipo.`;
   }

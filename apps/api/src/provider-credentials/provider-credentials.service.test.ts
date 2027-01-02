@@ -142,6 +142,7 @@ describe('listSafe — `config` no sale verbatim', () => {
       ticketingPolicy: 'FUTURE_TICKETING',
       ticketingLeadHours: '6',
       ticketingFormOfPayment: 'ON_ACCOUNT',
+      ticketingAccountCode: 'CA/NOREF',
       pccTimeZone: 'America/Lima',
     };
     const service = servicioCon([

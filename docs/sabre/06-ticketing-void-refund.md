@@ -239,16 +239,16 @@ Semántica oficial:
 
 `FulfillFormOfPaymentTypeEnum` (VERIFICADO-SPEC `:8659`) — **ocho valores**:
 
-| `type`          | Campos asociados                                                                                                                                 |       Toca PAN        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------: |
-| `PAYMENTCARD`   | `cardTypeCode`, `cardNumber`, `cardSecurityCode`, `expiryDate`, `extendedPayment`, `cardHolder` (NDC), `manualApprovalCode`, `authentications[]` |        **SÍ**         |
-| `VIRTUAL_CARD`  | `virtualCardCode` (ej. `"SABREVIRTUAL"`)                                                                                                         | no (código de cuenta) |
-| `CASH`          | `customPaymentCode` (ej. `"CA/NOREF"`)                                                                                                           |          no           |
-| `CHECK`         | —                                                                                                                                                |          no           |
-| `INVOICE`       | `invoiceDescription`, `addInvoiceDescriptionPrefix` (prefijo `INV/`)                                                                             |          no           |
-| `ON_ACCOUNT`    | `customPaymentCode`                                                                                                                              |          no           |
-| `MISCELLANEOUS` | `miscellaneousCreditCode`, `extendedPayment`. **Requiere activación por agencia.**                                                               |          no           |
-| `INSTALLMENTS`  | `numberOfInstallments` (1–96), `airlinePlanCode`, `installmentAmount`. **Sólo BSP Brasil — el "parcelado".**                                     |     (con tarjeta)     |
+| `type`          | Campos asociados                                                                                                                                           |       Toca PAN        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------: |
+| `PAYMENTCARD`   | `cardTypeCode`, `cardNumber`, `cardSecurityCode`, `expiryDate`, `extendedPayment`, `cardHolder` (NDC), `manualApprovalCode`, `authentications[]`           |        **SÍ**         |
+| `VIRTUAL_CARD`  | `virtualCardCode` (ej. `"SABREVIRTUAL"`)                                                                                                                   | no (código de cuenta) |
+| `CASH`          | `customPaymentCode` (ej. `"CA/NOREF"`)                                                                                                                     |          no           |
+| `CHECK`         | —                                                                                                                                                          |          no           |
+| `INVOICE`       | `invoiceDescription`, `addInvoiceDescriptionPrefix` (prefijo `INV/`)                                                                                       |          no           |
+| `ON_ACCOUNT`    | `customPaymentCode`, **obligatorio desde 1.33 (2026-07-14)**; sale de `ticketingAccountCode` de la cuenta ([23](../platform/23-tablero-formas-de-pago.md)) |          no           |
+| `MISCELLANEOUS` | `miscellaneousCreditCode`, `extendedPayment`. **Requiere activación por agencia.**                                                                         |          no           |
+| `INSTALLMENTS`  | `numberOfInstallments` (1–96), `airlinePlanCode`, `installmentAmount`. **Sólo BSP Brasil — el "parcelado".**                                               |     (con tarjeta)     |
 
 Además, transversal a todos: **`referenceId`** — _«The ID of the stored wallet form of payment referenced by `itemId` obtained from the Get Booking response»_ (VERIFICADO-SPEC `:7473`). Es decir, **Sabre tiene una wallet de FOP almacenada en el booking a la que se apunta por id.**
 

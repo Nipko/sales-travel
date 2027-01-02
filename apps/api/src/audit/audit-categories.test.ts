@@ -56,6 +56,7 @@ const EXPECTED: Readonly<Record<string, PlatformAuditCategory>> = {
   CarReservationUnrecorded: 'orders',
   ActivityReservationCreated: 'orders',
   ActivityReservationUnrecorded: 'orders',
+  ActivityReservationCancelRequested: 'orders',
   ActivityReservationCancelled: 'orders',
   'platform.order.viewed': 'orders',
   'platform.order.action': 'orders',

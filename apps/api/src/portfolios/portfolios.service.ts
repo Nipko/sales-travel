@@ -8,6 +8,7 @@ import type { Money } from '@sales-travel/canonical';
 import { sql, type Transaction } from 'kysely';
 import { DatabaseService } from '../database/database.service.js';
 import type { DB, DepositReportStatus } from '../database/database.types.js';
+import { isPayAtDestinationCar } from '../cars/car-agency-charge.js';
 import { OrdersService } from '../orders/orders.service.js';
 import { FlightProviderRegistry } from '../providers/flight-provider.registry.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
@@ -289,7 +290,8 @@ export class PortfoliosService {
   /**
    * La misma regla con que la saga de vuelos decide si retiene (`OrdersService.retainsWallet`): una
    * reserva de la cuenta de pruebas no se factura (SAB-FD-2 A), y un vuelo de un proveedor que no
-   * liquida por la red (LATAM: lo cobra él) no compromete la cartera. Los autos y los hoteles
+   * liquida por la red (LATAM: lo cobra él) no compromete la cartera. Un auto con pago en destino lo
+   * cobra la arrendadora en el mostrador y tampoco retiene (CAMP-166); los demás autos y los hoteles
    * retienen siempre que la cuenta no sea de pruebas.
    */
   private holdBookingRefusal(order: HoldableOrderFacts): string | undefined {
@@ -306,6 +308,12 @@ export class PortfoliosService {
       return (
         `El proveedor '${order.provider}' cobra la reserva directamente: no retiene saldo de ` +
         'cartera. No se modificó el saldo.'
+      );
+    }
+    if (order.vertical === 'cars' && isPayAtDestinationCar(order.selectedOffer)) {
+      return (
+        'El cliente paga este auto en el mostrador al retirarlo: no retiene saldo de cartera. ' +
+        'No se modificó el saldo.'
       );
     }
     return undefined;

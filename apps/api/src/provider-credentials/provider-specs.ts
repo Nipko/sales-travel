@@ -13,7 +13,11 @@
  * `safeConfigView` y `accountReadiness`).
  */
 
-import { SABRE_HOSTS, sabreHostEnvironment } from '@sales-travel/sabre';
+import {
+  SABRE_CUSTOM_PAYMENT_CODE_PATTERN,
+  SABRE_HOSTS,
+  sabreHostEnvironment,
+} from '@sales-travel/sabre';
 import { TboConfigError, parseTboConfig } from '@sales-travel/tbo-hotels';
 import { travelportHostEnvironment } from '@sales-travel/travelport';
 
@@ -161,6 +165,22 @@ function sabreAccountIssues(account: {
       });
     }
   }
+  const accountCode = config['ticketingAccountCode'];
+  const hasCode = nonEmptyString(accountCode);
+  if (hasCode && !SABRE_CUSTOM_PAYMENT_CODE_PATTERN.test(accountCode)) {
+    issues.push({
+      path: ['config', 'ticketingAccountCode'],
+      message:
+        'El código de pago a cuenta admite letras, números, espacio y los signos . / * -, hasta 40 caracteres y sin 9 números seguidos.',
+    });
+  }
+  if (config['ticketingFormOfPayment'] === 'ON_ACCOUNT' && !hasCode) {
+    issues.push({
+      path: ['config', 'ticketingAccountCode'],
+      message:
+        'Para emitir a cuenta (ON_ACCOUNT) Sabre exige un código de pago. Cárgalo o elige otra forma de pago.',
+    });
+  }
   return issues;
 }
 
@@ -270,6 +290,7 @@ const SABRE: ProviderSpec = {
     'ticketingPolicy',
     'ticketingLeadHours',
     'ticketingFormOfPayment',
+    'ticketingAccountCode',
     'pccTimeZone',
     // Las impresoras de la emisión (`sabrePrintersFromAccountConfig`).
     'ticketPrinterCountry',
@@ -575,6 +596,13 @@ function travelportAccountIssues(account: {
       path: ['config', 'pcc'],
       message:
         'Falta `pcc` o `accessGroup`. Travelport exige uno de los dos en cada llamada (XAUTH_TRAVELPORT_ACCESSGROUP o TVP-PCC-CORE); sin ellos la cuenta autentica pero toda búsqueda falla.',
+    });
+  }
+  if (config['ticketingFormOfPayment'] === 'INVOICE' && !nonEmptyString(config['invoiceNumber'])) {
+    issues.push({
+      path: ['config', 'invoiceNumber'],
+      message:
+        'Para emitir con factura Travelport exige el número de factura. Cárgalo o elige efectivo.',
     });
   }
   return issues;

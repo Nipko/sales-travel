@@ -36,6 +36,10 @@ export function catalogTarget(): TenantAdminProxyTarget {
   return { ok: true, path: `${BASE}/catalog` };
 }
 
+export function paymentBoardTarget(): TenantAdminProxyTarget {
+  return { ok: true, path: `${BASE}/payment-board` };
+}
+
 export function profilesTarget(): TenantAdminProxyTarget {
   return { ok: true, path: `${BASE}/profiles` };
 }

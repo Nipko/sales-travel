@@ -5,6 +5,7 @@ import {
   type SabreBookingSource,
 } from '../booking/get.request.builder';
 import {
+  SABRE_CUSTOM_PAYMENT_CODE_PATTERN,
   SABRE_TICKETING_FORMS_OF_PAYMENT,
   type SabreTicketingFormOfPayment,
 } from '../booking/ticketing-policy';
@@ -122,6 +123,9 @@ export type SabreFulfillRule =
   | 'COMMISSION_INVALID'
   | 'INVOICE_DESCRIPTION_WITHOUT_INVOICE'
   | 'INVOICE_DESCRIPTION_INVALID'
+  | 'CUSTOM_PAYMENT_CODE_REQUIRED'
+  | 'CUSTOM_PAYMENT_CODE_WITHOUT_ON_ACCOUNT'
+  | 'CUSTOM_PAYMENT_CODE_INVALID'
   | 'ANCILLARY_ID_INVALID'
   | 'VALIDATING_AIRLINE_INVALID'
   | 'TARGET_PCC_INVALID'
@@ -189,6 +193,8 @@ export interface SabreFulfillInput extends SabreFulfillCardFree {
   readonly formOfPayment: SabreTicketingFormOfPayment;
   /** Sólo con `INVOICE`: el texto de la factura de la agencia. */
   readonly invoiceDescription?: string;
+  /** Con `ON_ACCOUNT`, y obligatorio: «The ON_ACCOUNT FOP requires customPaymentCode» (1.33). */
+  readonly customPaymentCode?: string;
   /**
    * Ancillares de la reserva para emitir como EMD, por `itemId` de `getBooking`. Vacío o ausente:
    * sólo tiquetes. Van en una segunda entrada de `fulfillments[]`, como en el ejemplo oficial.
@@ -205,7 +211,7 @@ export interface SabreFulfillInput extends SabreFulfillCardFree {
 /** `FulfillFormOfPayment` sin tarjeta, tal como sale al cable. */
 export type SabreFulfillFormOfPaymentWire =
   | { readonly type: 'CASH' }
-  | { readonly type: 'ON_ACCOUNT' }
+  | { readonly type: 'ON_ACCOUNT'; readonly customPaymentCode: string }
   | { readonly type: 'INVOICE'; readonly invoiceDescription?: string };
 
 /** `FulfillmentDetails` (`:7439-7471`). `primaryFormOfPayment` es 1-based y sale de `indices.ts`. */
@@ -260,6 +266,7 @@ const FulfillInputSchema = z
     confirmationId: z.string(),
     formOfPayment: z.string(),
     invoiceDescription: z.string().optional(),
+    customPaymentCode: z.string().optional(),
     ancillaryItemIds: z.array(z.string()).max(ANCILLARY_IDS_MAX).optional(),
     validatingAirlineCode: z.string().optional(),
     // `unknown` y no `z.number()`: Zod rechaza `NaN` como tipo, y aquí tiene que salir la regla
@@ -304,7 +311,14 @@ export function formatSabreCommissionPercentage(value: number): string {
 function buildFormOfPayment(
   type: SabreTicketingFormOfPayment,
   invoiceDescription: string | undefined,
+  customPaymentCode: string | undefined,
 ): SabreFulfillFormOfPaymentWire {
+  if (type !== 'ON_ACCOUNT' && customPaymentCode !== undefined) {
+    throw new SabreFulfillBuildError(
+      'CUSTOM_PAYMENT_CODE_WITHOUT_ON_ACCOUNT',
+      'customPaymentCode sólo se manda con ON_ACCOUNT (booking-management-v1.yml:7516-7520)',
+    );
+  }
   if (type !== 'INVOICE') {
     if (invoiceDescription !== undefined) {
       throw new SabreFulfillBuildError(
@@ -312,7 +326,21 @@ function buildFormOfPayment(
         'invoiceDescription sólo se usa con INVOICE (booking-management-v1.yml:7507-7510)',
       );
     }
-    return { type };
+    if (type === 'CASH') return { type };
+    if (customPaymentCode === undefined) {
+      throw new SabreFulfillBuildError(
+        'CUSTOM_PAYMENT_CODE_REQUIRED',
+        'ON_ACCOUNT exige customPaymentCode (Booking Management 1.33, 2026-07-14)',
+      );
+    }
+    if (!SABRE_CUSTOM_PAYMENT_CODE_PATTERN.test(customPaymentCode)) {
+      throw new SabreFulfillBuildError(
+        'CUSTOM_PAYMENT_CODE_INVALID',
+        'customPaymentCode es texto corto: letras, dígitos, espacio, punto, barra, asterisco y ' +
+          'guion, hasta 40, y sin tiradas de 9 dígitos (D1)',
+      );
+    }
+    return { type, customPaymentCode };
   }
   if (invoiceDescription === undefined) return { type };
   if (
@@ -415,7 +443,9 @@ export function buildSabreFulfillRequest(input: SabreFulfillInput): SabreFulfill
       'la emisión sólo admite CASH, ON_ACCOUNT o INVOICE: nunca tarjeta (D1)',
     );
   }
-  const formsOfPayment = [buildFormOfPayment(formOfPaymentType, data.invoiceDescription)];
+  const formsOfPayment = [
+    buildFormOfPayment(formOfPaymentType, data.invoiceDescription, data.customPaymentCode),
+  ];
   const primaryFormOfPayment = indexValue(sabreIndexIn(formsOfPayment, 0));
 
   const qualifiers: { commissionPercentage?: string; validatingAirlineCode?: string } = {};

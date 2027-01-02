@@ -36,7 +36,7 @@ Las fuentes y su procedencia están en [00-fuentes.md](./00-fuentes.md). Lo que 
 7. Si el `Book` falla por timeout, error de red, error HTTP u otra falla, es **obligatorio** llamar a `BookingDetail` con `BookingReferenceId` pasados 120 s (p. 42) VERIFICADO-PDF. Por eso el `BookingReferenceId` se genera y se **persiste antes** del `Book`, y el `Book` nunca se reintenta de forma automática (§3.3, §4).
 8. `OrdersService.recordExternalOrder` (`apps/api/src/orders/orders.service.ts:278-322`) no sirve para TBO: persiste después de que el proveedor confirma, sin intent previo. TBO necesita el patrón de intent de vuelos (`insertCreateIntent`, `orders.service.ts:694-799`) VERIFICADO-CODIGO.
 9. El timeout de 120 s del `Book` (p. 8) no cabe en una petición HTTP síncrona detrás de Cloudflare. La postura es un `Book` híbrido que responde `202` y sigue en segundo plano (§4.5).
-10. La regla ESLint D1 (`eslint.config.mjs:50-75`) cubre archivos `*.request.builder.ts`, pero su lista de claves es camelCase y **no reconocería** los campos PascalCase de TBO (`CardNumber`, `CvvNumber`, `PaymentInfo`) aunque el archivo esté bien nombrado VERIFICADO-CODIGO. Hay que extenderla (§7.3).
+10. La regla ESLint D1 (`eslint.config.mjs:50-75`) cubre archivos `*.request.builder.ts`, pero su lista de claves es camelCase y **no reconocería** los campos PascalCase de TBO (`CardNumber`, `CvvNumber`, `PaymentInfo`) aunque el archivo esté bien nombrado VERIFICADO-CODIGO. Resuelto: la lista ya incluye las claves de TBO (comprobado 2027-01-02).
 11. **Tarifas no reembolsables (decisión del founder del 2026-09-29, APLICADO).** El servidor decide de forma conservadora qué tarifa es no reembolsable (declarada, contradictoria o con el 100 % ya vigente), el checkout la avisa con el monto exacto y el Book exige `nonRefundableAcknowledged`, que queda en la orden y en la auditoría. Quien financia a cada agencia puede bloquearlas (0055) (§2.13).
 
 ---
@@ -892,6 +892,8 @@ Son los nombres del plan ([09](./09-plan-implementacion.md) PR-4.1 y PR-4.2) y d
 Las barreras 3 y 4 solo corren en CI si el paquete las declara. CI ejecuta `pnpm lint` y `pnpm test` vía turbo (`.github/workflows/ci.yml:46`, `:135`), que solo llegan a los paquetes con esos scripts. `providers/despegar-hotels/package.json` declara `lint` pero no `test`; Sabre declara los dos (`providers/sabre/package.json:23`, `:25`) VERIFICADO-CODIGO. `providers/tbo-hotels/package.json` tiene que declarar `"lint": "eslint src"` y `"test": "vitest run"`.
 
 ### 7.3 Hallazgo: la regla D1 no reconocería los campos de TBO
+
+> **Resuelto** (comprobado 2027-01-02): `eslint.config.mjs` ya lista `CardNumber`, `CvvNumber` y las demás claves de TBO. Lo que sigue es el análisis original.
 
 La regla prohíbe claves que coincidan con `^(cardNumber|cardSecurityCode|cardTypeCode|cardHolder|authentications|virtualCard|cvv|cvc|securityCode|unmaskPaymentCardNumbers)$` en tres selectores: `Property[key.name=…]`, `Property[key.value=…]` y `MemberExpression[property.name=…]` (`eslint.config.mjs:57`, `:63`, `:69`) VERIFICADO-CODIGO. La expresión no tiene indicador de mayúsculas y minúsculas, y todas sus alternativas son camelCase. Las claves de TBO son PascalCase: `PaymentInfo`, `CardNumber`, `CvvNumber`, `CardHolderFirstName` (p. 33–34) VERIFICADO-PDF. Ninguna coincide. Un `book.request.builder.ts` que escribiera `{ PaymentInfo: { CardNumber: pan, CvvNumber: cvv } }` pasaría el lint INFERIDO, por lectura de la expresión.
 

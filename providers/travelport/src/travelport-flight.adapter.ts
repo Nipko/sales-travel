@@ -114,6 +114,10 @@ export interface TravelportAdapterOptions {
   readonly now?: () => Date;
 }
 
+function isNdcReservation(reservation: ReturnType<typeof reservationOf>): boolean {
+  return objs(reservation?.['Offer']).some((o) => str(o['ContentSource'])?.toUpperCase() === 'NDC');
+}
+
 /** Lo mismo que `OrderCancelAudit` de `apps/api`, por forma: el ACL no importa de `apps/`. */
 export interface TravelportCancelAudit {
   readonly result: OrderCancelResult;
@@ -404,9 +408,7 @@ export class TravelportFlightAdapter
       ...trace(ctx),
     });
     const reservation = reservationOf(before.data);
-    if (
-      objs(reservation?.['Offer']).some((o) => str(o['ContentSource'])?.toUpperCase() === 'NDC')
-    ) {
+    if (isNdcReservation(reservation)) {
       throw new TravelportOperationNotSupportedError('void-ndc');
     }
     const voidRes = await this.http
@@ -543,6 +545,9 @@ export class TravelportFlightAdapter
   ): Promise<TicketIssueResult> {
     if (!this.operations.has('issue')) throw new TravelportOperationNotSupportedError('issue');
     const fop = this.issueFormOfPayment as TravelportTicketingFop;
+    if (fop === 'INVOICE' && !this.options.invoiceNumber?.trim()) {
+      throw new TravelportOperationNotSupportedError('issue-invoice-number');
+    }
     const base = {
       idempotencyKey: `travelport:issue:${orderId}`,
       formOfPaymentType: fop,
@@ -574,6 +579,11 @@ export class TravelportFlightAdapter
         warnings: ['already-fulfilled'],
         issues: [],
       };
+    }
+    // «FOPs of agent invoice … are supported for GDS only»: en NDC se rechazaría con el pago a medias.
+    if (fop === 'INVOICE' && isNdcReservation(reservation)) {
+      await this.discardWorkbench(workbenchId, ctx);
+      throw new TravelportOperationNotSupportedError('issue-invoice-ndc');
     }
     const offers = offersOf(reservation);
     if (offers.length === 0 || new Set(offers.map((o) => o.currency)).size !== 1) {
@@ -676,9 +686,7 @@ export class TravelportFlightAdapter
     });
     const reservation = reservationOf(res.data);
     const tickets = documentsOf(reservation).filter((d) => d.kind === 'TICKET');
-    const isGds = !objs(reservation?.['Offer']).some(
-      (o) => str(o['ContentSource'])?.toUpperCase() === 'NDC',
-    );
+    const isGds = !isNdcReservation(reservation);
     // La ventana de anulación la decide la aerolínea/BSP y TripServices no la expone, así que no
     // se puede declarar cada tiquete «anulable». Pero la anulación en lote sí existe en GDS y,
     // fuera de la ventana, Travelport la rechaza sin cobrar nada: se ofrece el intento (una

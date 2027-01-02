@@ -103,7 +103,7 @@ export interface ActivityOffer {
 
 export interface ActivitiesStatus {
   enabled: boolean;
-  reason?: 'flag-off' | 'kill-switch';
+  reason?: 'flag-off' | 'kill-switch' | 'not-enabled';
 }
 
 // ───────────────────────── Formato ─────────────────────────

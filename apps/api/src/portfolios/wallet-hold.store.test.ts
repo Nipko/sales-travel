@@ -340,7 +340,26 @@ describe('WalletHoldStore.preview: sólo ok, exempt, blocked con su motivo, o no
       'USD',
       139_709,
       100_000,
+      0,
     ]);
+  });
+
+  it('manda lo del mostrador aparte, y con uno inválido no pregunta', async () => {
+    const f = fakeDb(() => [{ status: 'ok', reason: null }]);
+    const store = new WalletHoldStore(f.db);
+
+    await f.db.withTenant(TENANT, (trx) =>
+      store.preview(trx as never, { ...quote, atCounterMinor: 25_000 }),
+    );
+    const asked = f.calls.filter((c) => c.sql.includes('wallet_hold_preview'));
+    expect(asked[0]?.parameters[6]).toBe(25_000);
+
+    await expect(
+      f.db.withTenant(TENANT, (trx) =>
+        store.preview(trx as never, { ...quote, atCounterMinor: -1 }),
+      ),
+    ).resolves.toBeUndefined();
+    expect(f.calls.filter((c) => c.sql.includes('wallet_hold_preview'))).toHaveLength(1);
   });
 
   it('exempt: la cuenta propia del nodo, que no retiene nada', async () => {

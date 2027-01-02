@@ -5,6 +5,7 @@ import {
   Calendar,
   CalendarCheck,
   Car,
+  CreditCard,
   FileText,
   Gauge,
   History,
@@ -123,6 +124,8 @@ export const platformGroups: readonly NavSection[] = [
       // Fuera de `/admin/proveedores` a propósito: el sidebar marca activo por prefijo y esa ruta es
       // la de las credenciales (abajo, con la plataforma activa).
       { label: 'Activación', href: '/admin/plataforma/proveedores', icon: Plug },
+      // Lo que ofrece cada API para pagar, y su interruptor para toda la plataforma.
+      { label: 'Formas de pago', href: '/admin/plataforma/formas-de-pago', icon: CreditCard },
       // Qué proveedores y formas de pago puede usar cada nodo: perfiles y reglas globales.
       { label: 'Gobierno', href: '/admin/plataforma/gobierno', icon: Scale },
     ],

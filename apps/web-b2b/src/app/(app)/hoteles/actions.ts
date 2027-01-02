@@ -112,6 +112,8 @@ export interface HotelPrice {
   total: Money;
   taxes?: Money;
   taxesDetail: HotelTax[];
+  /** ¿El total incluye el IVA? Ausente = el proveedor no lo informó. */
+  vatIncluded?: boolean;
   /** Un único cargo en destino en la moneda de la tarifa (Despegar). */
   chargeAtDestination?: Money;
   agencyCommission?: { amount: Money; percentage: number };

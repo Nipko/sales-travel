@@ -123,7 +123,13 @@ export function isSabrePccTimeZone(value: string): boolean {
   }
 }
 
-/** Lo que la cuenta decide sobre la emisión. Todos los campos tienen valor por defecto. */
+/**
+ * `customPaymentCode` (`booking-management-v1.yml:7516-7520`, ejemplo `CA/NOREF`). El contrato no le
+ * pone patrón: el rail es nuestro. Sin tiradas de 9 dígitos, que es la forma de una tarjeta (D1).
+ */
+export const SABRE_CUSTOM_PAYMENT_CODE_PATTERN = /^(?!.*[0-9]{9})[A-Za-z0-9 ./*-]{1,40}$/;
+
+/** Lo que la cuenta decide sobre la emisión. Sólo `customPaymentCode` no tiene valor por defecto. */
 export const SabreTicketingSettingsSchema = z
   .object({
     policy: z.enum(SABRE_BOOKING_TICKETING_POLICIES).default('TICKETING_TIME_LIMIT'),
@@ -134,6 +140,8 @@ export const SabreTicketingSettingsSchema = z
       .max(SABRE_TICKETING_LEAD_HOURS_MAX)
       .default(SABRE_DEFAULT_TICKETING_LEAD_HOURS),
     formOfPayment: z.enum(SABRE_TICKETING_FORMS_OF_PAYMENT).default('CASH'),
+    /** El código de la cuenta. Obligatorio para emitir con `ON_ACCOUNT` (Sabre 1.33). */
+    customPaymentCode: z.string().regex(SABRE_CUSTOM_PAYMENT_CODE_PATTERN).optional(),
     pccTimeZone: z
       .string()
       .refine(isSabrePccTimeZone, 'no es una zona horaria IANA')

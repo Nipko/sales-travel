@@ -254,6 +254,7 @@ const ENTRADAS: [string, Clase][] = [
     'PUT /admin/governance/profiles/:id/default',
     'GET /admin/governance/rules',
     'PUT /admin/governance/rules',
+    'GET /admin/governance/payment-board',
     'GET /admin/governance/tenants/:tenantId',
     'PUT /admin/governance/tenants/:tenantId/profile',
   ),

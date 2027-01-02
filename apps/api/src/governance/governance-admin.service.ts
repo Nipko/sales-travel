@@ -4,14 +4,18 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   type OnApplicationBootstrap,
 } from '@nestjs/common';
 import {
   GOVERNANCE_CATALOG,
   governanceItems,
   isGovernedItem,
+  PROVIDER_PAYMENT_STUDIES,
   type GovernanceItemKey,
   type GovernedProvider,
+  type PaymentOffer,
+  type ProviderPaymentStudy,
 } from '@sales-travel/domain';
 import { sql, type Transaction } from 'kysely';
 import { AuditService } from '../audit/audit.service.js';
@@ -21,8 +25,18 @@ import { EnvProviderFlags } from '../providers/providers.module.js';
 import { EnvHotelProviderFlags } from '../providers/hotel-providers.module.js';
 import { FlightProviderRegistry } from '../providers/flight-provider.registry.js';
 import { HotelProviderRegistry } from '../providers/hotel-provider.registry.js';
-import { effectiveMatrix, type GovernanceCell } from './governance.policy.js';
-import { GovernanceStore } from './governance.store.js';
+import { ACTIVITIES_PROVIDER, activitiesGate } from '../activities/activities.capabilities.js';
+import { KillSwitchStore } from '../provider-enablement/kill-switch.store.js';
+import { killLevel } from '../search/circuit-breaker.service.js';
+import {
+  decide,
+  effective,
+  effectiveMatrix,
+  type GovernanceCell,
+  type GovernanceDecision,
+  type GovernanceRow,
+} from './governance.policy.js';
+import { GovernanceStore, toGovernanceRow, type ChainRow } from './governance.store.js';
 
 /**
  * Eventos de auditoría del gobierno. Van al tenant plataforma (donde cuelga el superadmin) y caen en
@@ -50,6 +64,8 @@ const BOOTSTRAP_METHODS_ON: readonly GovernanceItemKey[] = [
   { provider: 'sabre', method: 'cash' },
   { provider: 'sabre', method: 'on_account' },
   { provider: 'sabre', method: 'invoice' },
+  { provider: 'despegar-hotels', method: 'current_account' },
+  { provider: 'despegar-hotels', method: 'deferred' },
   { provider: 'despegar-hotels', method: 'card_token' },
   { provider: 'agent-cars', method: 'prepaid' },
   { provider: 'agent-cars', method: 'pay_at_destination' },
@@ -86,6 +102,50 @@ export interface TenantGovernanceView {
   readonly effective: readonly (GovernanceCell & { readonly originTenantName: string | null })[];
 }
 
+/** Un nodo que decide distinto que la plataforma. */
+export interface BoardException {
+  readonly tenantId: string;
+  readonly name: string;
+  readonly enabled: boolean;
+}
+
+/** El estado de un proveedor o de una forma de pago en el tablero. */
+export interface BoardState {
+  /** Lo que vale para la plataforma (y para todo nodo que no diga otra cosa). */
+  readonly decision: GovernanceDecision;
+  /** Lo que está puesto, aunque el proveedor apagado lo deje sin efecto. */
+  readonly configured: boolean;
+  /** Hay una regla global a mano (se puede quitar). */
+  readonly hasGlobalRule: boolean;
+  /** Nodos activos donde de hecho se puede usar. */
+  readonly enabledNodes: number;
+  /** Los nodos que difieren de la plataforma: los primeros {@link BOARD_EXCEPTIONS_MAX}. */
+  readonly exceptions: readonly BoardException[];
+  readonly exceptionCount: number;
+}
+
+export type BoardMethod = PaymentOffer & {
+  /** `null`: la API la ofrece pero no tiene interruptor (no está integrada). */
+  readonly state: BoardState | null;
+};
+
+export type BoardProvider = Omit<ProviderPaymentStudy, 'methods'> & {
+  readonly state: BoardState;
+  /** Algo por encima del gobierno lo tiene apagado: operaciones o la variable de actividades. */
+  readonly blockedBy: 'kill-switch' | 'sales-kill-switch' | 'flag-off' | null;
+  readonly methods: readonly BoardMethod[];
+};
+
+export interface PaymentBoardView {
+  /** Sin la siembra el gobierno todavía no decide nada. */
+  readonly bootstrapped: boolean;
+  /** Nodos activos, sin la plataforma. */
+  readonly nodeCount: number;
+  readonly providers: readonly BoardProvider[];
+}
+
+export const BOARD_EXCEPTIONS_MAX = 50;
+
 export interface ProfileInput {
   readonly name: string;
   readonly description?: string | null;
@@ -112,6 +172,7 @@ export class GovernanceAdminService implements OnApplicationBootstrap {
     private readonly hotels: HotelProviderRegistry,
     private readonly legacyFlights: EnvProviderFlags,
     private readonly legacyHotels: EnvHotelProviderFlags,
+    @Optional() private readonly killSwitches?: KillSwitchStore,
   ) {}
 
   // ---- Siembra ---------------------------------------------------------------------------------
@@ -171,8 +232,11 @@ export class GovernanceAdminService implements OnApplicationBootstrap {
         return { provider: key.provider, method: key.method, enabled: on };
       }
       const reg = registered.find((p) => p.code === key.provider);
-      // AgentCars no pasa por los registries: hoy está disponible si tiene credenciales.
-      if (reg === undefined) return { provider: key.provider, method: '', enabled: true };
+      // AgentCars no pasa por los registries: hoy está disponible si tiene credenciales. Las
+      // actividades tampoco, pero nacen apagadas: nunca se vendieron.
+      if (reg === undefined) {
+        return { provider: key.provider, method: '', enabled: key.provider === 'agent-cars' };
+      }
       const enabled =
         reg.callPolicy !== 'opt-in' || reg.legacy.describe(key.provider).allTenants === true;
       return { provider: key.provider, method: '', enabled };
@@ -294,6 +358,83 @@ export class GovernanceAdminService implements OnApplicationBootstrap {
             : null,
       })),
     };
+  }
+
+  /**
+   * El tablero de formas de pago: todo lo que ofrece cada API con su estado en la plataforma y en
+   * cuántos nodos se puede usar. Resuelve la cadena de todos los nodos activos en una consulta, con
+   * el mismo plegado que usan las ventas.
+   */
+  async paymentBoard(): Promise<PaymentBoardView> {
+    const [tenants, chains, seeded, globalRules] = await Promise.all([
+      sql<{ id: string; name: string; tenant_type: string }>`
+        SELECT id, name, tenant_type FROM tenants
+        WHERE status = 'active' OR tenant_type = 'platform'
+        ORDER BY lower(name)
+      `.execute(this.db.db),
+      sql<ChainRow & { node_id: string }>`
+        SELECT t.id AS node_id, c.* FROM tenants t CROSS JOIN LATERAL governance_chain(t.id) c
+        WHERE t.status = 'active' OR t.tenant_type = 'platform'
+      `.execute(this.db.db),
+      sql`SELECT 1 FROM governance_state`.execute(this.db.db),
+      this.rules(null),
+    ]);
+    const rowsOf = new Map<string, GovernanceRow[]>();
+    for (const r of chains.rows) {
+      const list = rowsOf.get(r.node_id) ?? [];
+      list.push(toGovernanceRow(r));
+      rowsOf.set(r.node_id, list);
+    }
+    const root = tenants.rows.find((t) => t.tenant_type === 'platform');
+    const nodes = tenants.rows.filter((t) => t.tenant_type !== 'platform');
+    const platformRows = (root && rowsOf.get(root.id)) ?? [];
+
+    const stateOf = (key: GovernanceItemKey): BoardState => {
+      const decision = effective(platformRows, key);
+      const exceptions: BoardException[] = [];
+      let enabledNodes = 0;
+      for (const n of nodes) {
+        const { enabled } = effective(rowsOf.get(n.id) ?? [], key);
+        if (enabled) enabledNodes += 1;
+        if (enabled !== decision.enabled)
+          exceptions.push({ tenantId: n.id, name: n.name, enabled });
+      }
+      return {
+        decision,
+        configured: decide(platformRows, key)?.enabled ?? false,
+        hasGlobalRule: globalRules.some(
+          (r) => r.provider === key.provider && r.method === key.method,
+        ),
+        enabledNodes,
+        exceptions: exceptions.slice(0, BOARD_EXCEPTIONS_MAX),
+        exceptionCount: exceptions.length,
+      };
+    };
+
+    return {
+      bootstrapped: seeded.rows.length > 0,
+      nodeCount: nodes.length,
+      providers: PROVIDER_PAYMENT_STUDIES.map((study) => ({
+        ...study,
+        state: stateOf({ provider: study.provider, method: '' }),
+        blockedBy: this.blockedBy(study.provider),
+        methods: study.methods.map((m) => {
+          const key = { provider: study.provider, method: m.code };
+          return { ...m, state: isGovernedItem(key) ? stateOf(key) : null };
+        }),
+      })),
+    };
+  }
+
+  private blockedBy(provider: string): BoardProvider['blockedBy'] {
+    const panel = this.killSwitches?.panelLevel(provider);
+    const level = killLevel(provider, panel);
+    if (level === 'all') return 'kill-switch';
+    if (level === 'sales') return 'sales-kill-switch';
+    if (provider === ACTIVITIES_PROVIDER && !activitiesGate('sale', panel).enabled) {
+      return 'flag-off';
+    }
+    return null;
   }
 
   // ---- Perfiles --------------------------------------------------------------------------------

@@ -1,10 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type { HotelRoompack, Money } from '@sales-travel/canonical';
 import type { HotelRateConditionCategory, HotelRateSignal } from '@sales-travel/domain';
 import { randomUUID } from 'node:crypto';
 import { AuditService } from '../audit/audit.service.js';
 import { BookingPermissionsService } from '../booking-permissions/booking-permissions.service.js';
 import { BrandingService } from '../branding/branding.service.js';
+import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import type { BookingHoldPreview } from '../portfolios/booking-hold.js';
 import { PortfoliosService } from '../portfolios/portfolios.service.js';
 import { PricingService, rulesForCurrency } from '../pricing/pricing.service.js';
@@ -177,6 +178,8 @@ export class HotelPrebookService {
     private readonly portfolios: PortfoliosService,
     private readonly permissions: BookingPermissionsService,
     private readonly branding: BrandingService,
+    /** Gobierno de formas de pago (0089). En la app siempre está. */
+    @Optional() private readonly governance?: GovernancePaymentsService,
   ) {}
 
   async prebook(
@@ -188,6 +191,10 @@ export class HotelPrebookService {
     const { code, adapter, circuit, searchProfile } = provider;
     if (!supportsHotelPrebookContext(adapter)) {
       throw new HotelProviderCapabilityError(code, OPERATION);
+    }
+    // Lo mismo que exige el Book, dicho antes de que el vendedor cargue a los huéspedes.
+    if (adapter.bookPaymentMethod !== undefined) {
+      await this.governance?.assertEnabled(tenantId, code, adapter.bookPaymentMethod);
     }
 
     const offer = await this.searchContexts.resolveOffer(

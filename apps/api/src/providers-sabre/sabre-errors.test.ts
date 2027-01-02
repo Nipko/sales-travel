@@ -228,6 +228,10 @@ describe('humanizeSabreError — tú neutro', () => {
       'SabreFulfillBuildError',
       humanizeSabreError(new SabreFulfillBuildError('TARGET_PCC_INVALID', 'x')),
     ],
+    [
+      'SabreFulfillBuildError sin código de ON_ACCOUNT',
+      humanizeSabreError(new SabreFulfillBuildError('CUSTOM_PAYMENT_CODE_REQUIRED', 'x')),
+    ],
     ['desconocido', humanizeSabreError(new Error('x'))],
     ['501', new SabreOperationNotSupportedError('pagar la reserva').message],
   ];

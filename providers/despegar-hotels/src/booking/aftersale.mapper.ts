@@ -206,7 +206,6 @@ interface RawProductQuote {
   status?: string;
   refund_policy?: string;
   resolution?: string;
-  guaranteed?: boolean;
   product_data?: { currency?: string; product_id?: string | number };
   price_box?: { refunds?: { refund_method_price_box?: RawRefundPriceBox }[] };
 }
@@ -245,7 +244,6 @@ export function mapCancelQuote(raw: RawQuoteResponse, productId: string): Cancel
   if (q?.status) out.status = q.status;
   if (q?.refund_policy) out.refundPolicy = q.refund_policy;
   if (q?.resolution) out.resolution = q.resolution;
-  if (typeof q?.guaranteed === 'boolean') out.guaranteed = q.guaranteed;
   if (currency) out.currency = currency;
   if (info?.product_allowance)
     out.allowance = mapProductAllowance(info.product_allowance, productId);

@@ -10,7 +10,7 @@
  * proveedor; el cupo `Limit` de TBO tampoco. Por eso no aparecen.
  */
 
-export const GOVERNANCE_VERTICALS = ['flights', 'hotels', 'cars'] as const;
+export const GOVERNANCE_VERTICALS = ['flights', 'hotels', 'cars', 'activities'] as const;
 export type GovernanceVertical = (typeof GOVERNANCE_VERTICALS)[number];
 
 /**
@@ -26,14 +26,15 @@ export type PaymentPciScope = 'none' | 'saq-a' | 'out-of-scope';
  * - `order-pay`: pagar una orden sin pagar desde la plataforma (`POST /orders/:id/pay`).
  * - `order-payment-link`: el proveedor le manda al pagador un enlace (`POST /orders/:id/payment-link`).
  * - `ticket-issue`: la forma de pago con que emite la cuenta (Sabre).
- * - `hotel-book` / `car-book`: se elige al reservar.
+ * - `hotel-book` / `car-book` / `activity-book`: se paga al reservar.
  */
 export type PaymentMethodUse =
   | 'order-pay'
   | 'order-payment-link'
   | 'ticket-issue'
   | 'hotel-book'
-  | 'car-book';
+  | 'car-book'
+  | 'activity-book';
 
 export interface GovernedPaymentMethod {
   readonly code: string;
@@ -68,14 +69,15 @@ export const GOVERNANCE_CATALOG: readonly GovernedProvider[] = [
         code: 'cash',
         use: 'order-pay',
         label: 'Efectivo / BSP',
-        description: 'Pago de agencia (Cash), liquidado por BSP.',
+        description:
+          'Pago de agencia (Cash), sin tarjeta. Liquidación y habilitación por confirmar con LATAM.',
         pci: 'none',
       },
       {
         code: 'gov',
         use: 'order-pay',
         label: 'GOV',
-        description: 'Forma de pago GOV de LATAM.',
+        description: 'Pago de agencia con TypeCode GOV; requiere habilitación de LATAM.',
         pci: 'none',
       },
       {
@@ -104,7 +106,8 @@ export const GOVERNANCE_CATALOG: readonly GovernedProvider[] = [
         code: 'on_account',
         use: 'ticket-issue',
         label: 'Emisión a cuenta',
-        description: 'Forma de pago de emisión ON_ACCOUNT.',
+        description:
+          'Forma de pago de emisión ON_ACCOUNT. Sabre exige un código de pago, que se carga en la cuenta.',
         pci: 'none',
       },
       {
@@ -143,11 +146,41 @@ export const GOVERNANCE_CATALOG: readonly GovernedProvider[] = [
     vertical: 'hotels',
     paymentMethods: [
       {
+        code: 'current_account',
+        use: 'hotel-book',
+        label: 'Cuenta corriente',
+        description: 'Despegar carga la reserva a la cuenta de la agencia (CURRENT_ACCOUNT).',
+        pci: 'none',
+      },
+      {
+        code: 'deferred',
+        use: 'hotel-book',
+        label: 'Pago diferido',
+        description:
+          'La reserva queda en espera y se paga después (DEFERRED). Despegar tiene que habilitarlo en la cuenta.',
+        pci: 'none',
+      },
+      {
         code: 'card_token',
         use: 'hotel-book',
         label: 'Tarjeta tokenizada',
-        description: 'Tarjeta capturada en el checkout alojado de Despegar; llega como token.',
+        description:
+          'Tarjeta que llega como token de un tokenizador externo (ONE_CARD). Nunca número ni CVV; hoy no hay pantalla que lo genere.',
         pci: 'saq-a',
+      },
+    ],
+  },
+  {
+    code: 'despegar-activities',
+    label: 'Despegar actividades',
+    vertical: 'activities',
+    paymentMethods: [
+      {
+        code: 'current_account',
+        use: 'activity-book',
+        label: 'Cuenta corriente',
+        description: 'Despegar carga la actividad a la cuenta de la agencia (CURRENT_ACCOUNT).',
+        pci: 'none',
       },
     ],
   },

@@ -36,15 +36,17 @@
 
 ## 2. Qué se gobierna: el catálogo
 
-El catálogo vive en código (`packages/domain/src/governance/catalog.ts`), así que un proveedor o una forma de pago nueva entra con un PR y nace **apagada**.
+El catálogo vive en código (`packages/domain/src/governance/catalog.ts`), así que un proveedor o una forma de pago nueva entra con un PR y nace **apagada**. Lo que cada API ofrece y no tenemos está en el estudio (`payment-offer.ts`) y se ve en Plataforma → Formas de pago: [23](./23-tablero-formas-de-pago.md).
 
-| Proveedor            | Formas de pago que gobierna                                                                                                                            |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `latam-ndc` (vuelos) | `payment_link` (enlace de LATAM, SAQ-A) · `cash` (agencia/BSP) · `gov` · `card` (tarjeta digitada: PAN y CVV por nuestro servidor, **fuera de SAQ-A**) |
-| `sabre` (vuelos)     | Forma de pago de emisión: `cash` · `on_account` · `invoice`                                                                                            |
-| `despegar-hotels`    | `card_token` (tarjeta tokenizada en checkout alojado, sin UI hoy)                                                                                      |
-| `tbo-hotels`         | No tiene forma de pago elegible: cupo `Limit` + cartera de la red. Se gobierna solo el proveedor.                                                      |
-| `agent-cars` (autos) | `prepaid` · `pay_at_destination`                                                                                                                       |
+| Proveedor             | Formas de pago que gobierna                                                                                                                                                                   |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `latam-ndc` (vuelos)  | `payment_link` (enlace de LATAM, SAQ-A) · `cash` (agencia/BSP) · `gov` · `card` (tarjeta digitada: PAN y CVV por nuestro servidor, **fuera de SAQ-A**)                                        |
+| `sabre` (vuelos)      | Forma de pago de emisión: `cash` · `on_account` · `invoice`                                                                                                                                   |
+| `travelport` (vuelos) | Forma de pago de emisión: `cash` · `invoice`                                                                                                                                                  |
+| `despegar-hotels`     | `current_account` (cuenta corriente, la de siempre) · `deferred` (en espera, se completa aparte) · `card_token` (tarjeta tokenizada, sin UI hoy). Exigidas en PreBook y Book desde 2027-01-02 |
+| `tbo-hotels`          | No tiene forma de pago elegible: cupo `Limit` + cartera de la red. Se gobierna solo el proveedor.                                                                                             |
+| `agent-cars` (autos)  | `prepaid` · `pay_at_destination`                                                                                                                                                              |
+| `despegar-activities` | `current_account`                                                                                                                                                                             |
 
 La **cartera de la red** no es una forma de pago elegible: es cómo se liquida con el proveedor, y sigue como está.
 
@@ -107,7 +109,9 @@ Se reutiliza el patrón de `provider_enablement` (0048): una función SQL `gover
 | `POST /orders/:id/pay`                    | Forma de pago encendida. El body pasa a ser una unión con `method`.                    |
 | `POST /orders/:id/payment-link` (nuevo)   | `latam-ndc` + `payment_link`.                                                          |
 | Emisión Sabre                             | La forma de pago de la cuenta está encendida para el nodo.                             |
-| Autos                                     | `prepaid` / `pay_at_destination`.                                                      |
+| Autos                                     | `prepaid` / `pay_at_destination`, al buscar y al reservar.                             |
+| Despegar hoteles                          | PreBook, Book y recuperación: la forma de la cuenta encendida para el nodo.            |
+| Actividades                               | Proveedor al buscar; `current_account` en PreBook y Book. La posventa no se corta.     |
 | `GET /orders/:id/payment-options` (nuevo) | Lo que la orden admite **y** está encendido: es lo único que muestra la UI.            |
 
 ## 5. Panel superadmin

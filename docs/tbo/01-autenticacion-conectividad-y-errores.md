@@ -943,7 +943,7 @@ Para TBO eso significa solo `PaymentMode: "Limit"`. Como última barrera, el cli
 - contenga en cualquier profundidad una clave que, normalizada, empiece por `card`, contenga `cvv`, o sea
   `paymentinfo`.
 
-Motivo: la regla ESLint de D1 compara con claves camelCase exactas (`cardNumber`, `cvv`…) y solo en ficheros
+Motivo (resuelto: la regla ya lista las claves de TBO, comprobado 2027-01-02): la regla ESLint de D1 comparaba con claves camelCase exactas (`cardNumber`, `cvv`…) y solo en ficheros
 `**/request.builder.ts`, `**/*.request.builder.ts` y `**/*.serializer.ts` (`eslint.config.mjs:50-75`), así que no
 detectaría las PascalCase de TBO (`CardNumber`, `CvvNumber`, `PaymentInfo`, p. 33). **VERIFICADO-CODIGO** (regla) y
 **VERIFICADO-PDF** (campos). El detalle y el ajuste de la regla están en [03](./03-prebook-y-book.md). Precedentes

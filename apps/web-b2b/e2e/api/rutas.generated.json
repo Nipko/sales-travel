@@ -289,6 +289,18 @@
  },
  {
   "method": "GET",
+  "path": "/api/admin/governance/payment-board",
+  "controller": "GovernanceController",
+  "file": "apps/api/src/governance/governance.controller.ts",
+  "public": false,
+  "roles": "PLATFORM_ROLES",
+  "sale": false,
+  "recentMfa": false,
+  "allowWithoutMfa": false,
+  "superadmin": true
+ },
+ {
+  "method": "GET",
   "path": "/api/admin/governance/profiles",
   "controller": "GovernanceController",
   "file": "apps/api/src/governance/governance.controller.ts",

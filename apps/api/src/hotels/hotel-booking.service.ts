@@ -22,6 +22,7 @@ import {
 } from '../orders/order-create-intent.store.js';
 import { ORDER_EVENTS } from '../orders/order-events.js';
 import type { OrderRow } from '../orders/orders.service.js';
+import { GovernancePaymentsService } from '../governance/governance-payments.service.js';
 import { PortfoliosService } from '../portfolios/portfolios.service.js';
 import { PricingService, rulesForCurrency } from '../pricing/pricing.service.js';
 import { withProviderPayloadScope } from '../provider-payloads/provider-payload-scope.js';
@@ -473,6 +474,8 @@ export class HotelBookingService {
     private readonly hcn: HcnTrackingService,
     private readonly permissions: BookingPermissionsService,
     @Optional() @Inject(HOTEL_BOOK_OPTIONS) options?: HotelBookOptions,
+    /** Gobierno de formas de pago (0089). En la app siempre está. */
+    @Optional() private readonly governance?: GovernancePaymentsService,
   ) {
     if (options?.syncWaitMs !== undefined) {
       this.syncWaitMs = options.syncWaitMs;
@@ -500,6 +503,11 @@ export class HotelBookingService {
     const { adapter } = provider;
     if (!supportsHotelBookingContext(adapter) || !supportsHotelPrebookContext(adapter)) {
       throw new HotelProviderCapabilityError(provider.code, OPERATION);
+    }
+    // Gobierno de formas de pago: la de la cuenta tiene que estar encendida para el nodo antes de
+    // abrir la orden y comprometer el dinero.
+    if (adapter.bookPaymentMethod !== undefined) {
+      await this.governance?.assertEnabled(tenantId, provider.code, adapter.bookPaymentMethod);
     }
 
     const snapshot = await this.snapshots.get(tenantId, input.prebookRef);

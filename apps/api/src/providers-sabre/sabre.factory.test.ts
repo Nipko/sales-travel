@@ -20,6 +20,7 @@ import pg from 'pg';
 import { DatabaseService } from '../database/database.service.js';
 import { encryptCredentials } from '../provider-credentials/credentials-cipher.js';
 import { ProviderCredentialsService } from '../provider-credentials/provider-credentials.service.js';
+import { providerSpecFor } from '../provider-credentials/provider-specs.js';
 import type { ResolvedProviderAccount } from '../provider-credentials/provider-credentials.service.js';
 import { FlightProviderRegistry } from '../providers/flight-provider.registry.js';
 import {
@@ -1309,6 +1310,29 @@ describe('SabreProviderFactory — política de emisión por cuenta', () => {
     });
   });
 
+  it('el código de ON_ACCOUNT se lee, y uno con forma de tarjeta se descarta', () => {
+    const read = (ticketingAccountCode: string) =>
+      sabreTicketingSettingsFromAccountConfig({
+        ticketingFormOfPayment: 'ON_ACCOUNT',
+        ticketingAccountCode,
+      });
+    expect(read('CA/NOREF').settings.customPaymentCode).toBe('CA/NOREF');
+    const card = read('4111111111111111');
+    expect(card.invalidFields).toEqual(['ticketingAccountCode']);
+    expect(card.settings).toMatchObject({ formOfPayment: 'ON_ACCOUNT' });
+    expect(card.settings.customPaymentCode).toBeUndefined();
+  });
+
+  it('no se guarda una cuenta ON_ACCOUNT sin su código', () => {
+    const issues = (config: Record<string, unknown>) =>
+      providerSpecFor('sabre')!.accountIssues!({ credentials: {}, config }).map((i) => i.path[1]);
+    expect(issues({ ticketingFormOfPayment: 'ON_ACCOUNT' })).toEqual(['ticketingAccountCode']);
+    expect(issues({ ticketingAccountCode: '4111111111111111' })).toEqual(['ticketingAccountCode']);
+    expect(
+      issues({ ticketingFormOfPayment: 'ON_ACCOUNT', ticketingAccountCode: 'CA/NOREF' }),
+    ).toEqual([]);
+  });
+
   it('cada valor inválido vuelve a SU default y sólo se nombra el campo', () => {
     const parsed = sabreTicketingSettingsFromAccountConfig({
       ticketingPolicy: 'FUTURE_TICKETING',
@@ -2151,10 +2175,12 @@ describe('SabreProviderFactory — la emisión está CABLEADA al ACL, sin tarjet
 
   it('la forma de pago es la de la cuenta (ON_ACCOUNT), nunca la del llamador', async () => {
     const { emisiones, result } = await emitir({
-      config: { ticketingFormOfPayment: 'ON_ACCOUNT' },
+      config: { ticketingFormOfPayment: 'ON_ACCOUNT', ticketingAccountCode: 'CA/NOREF' },
     });
 
-    expect(emisiones[0]).toMatchObject({ formsOfPayment: [{ type: 'ON_ACCOUNT' }] });
+    expect(emisiones[0]).toMatchObject({
+      formsOfPayment: [{ type: 'ON_ACCOUNT', customPaymentCode: 'CA/NOREF' }],
+    });
     expect(result).toMatchObject({ formOfPaymentType: 'ON_ACCOUNT' });
   });
 

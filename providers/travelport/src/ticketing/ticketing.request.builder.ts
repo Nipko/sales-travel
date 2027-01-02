@@ -18,7 +18,10 @@ export type TravelportTicketingFop = (typeof TRAVELPORT_TICKETING_FOPS)[number];
 
 const FOP_ID = 'formOfPayment_1';
 
-/** Forma del DevKit v26.11.1: `@type` en la raíz (`FormOfPaymentCash` / `FormOfPaymentInvoice`). */
+/**
+ * Forma del DevKit v26.11.1: `@type` en la raíz (`FormOfPaymentCash` / `FormOfPaymentInvoice`).
+ * La factura exige `InvoiceNumber`: el adapter no llega aquí sin él.
+ */
 export function buildFormOfPaymentRequest(
   fop: TravelportTicketingFop,
   invoiceNumber?: string,
